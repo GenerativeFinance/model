@@ -85,6 +85,7 @@ def _heads(values: object) -> dict[str, tuple[int, str]]:
     for value in values:  # type: ignore[attr-defined]
         item = _record(value, {"chain", "seq", "digest"})
         _need(isinstance(item["chain"], str) and _CHAIN.fullmatch(item["chain"]) and _count(item["seq"]) > 0)
+        _need(item["chain"] not in out)
         out[item["chain"]] = (item["seq"], _hash(item["digest"]))
     return out
 
@@ -94,6 +95,13 @@ def _lines(raw: bytes) -> list[bytes]:
     return raw.split(b"\n")[:-1]
 
 
+def _remember(signed: dict[str, dict[int, str]], heads: dict[str, tuple[int, str]]) -> None:
+    for chain, (seq, value) in heads.items():
+        known = signed.setdefault(chain, {})
+        _need(known.get(seq, value) == value)
+        known[seq] = value
+
+
 def _points(raw: bytes, host: _Host) -> tuple[int, str | None, dict[str, dict[int, str]]]:
     """How many checkpoints there are, the digest of the last one, and every head that still counts."""
     previous: str | None = None
@@ -101,16 +109,16 @@ def _points(raw: bytes, host: _Host) -> tuple[int, str | None, dict[str, dict[in
     lines = _lines(raw)
     for number, line in enumerate(lines, 1):
         point = _record(host.open(line), _POINT_FIELDS)
-        _need(point["contract"] == _POINT and point["seq"] == number and point["previous"] == previous)
+        _need(point["contract"] == _POINT and _count(point["seq"]) == number and point["previous"] == previous)
         if point["restored"] is not None:  # What came after the backup is gone, and its heads count no more.
-            kept = _heads(_record(point["restored"], {"manifest_digest", "heads"})["heads"])
+            restore = _record(point["restored"], {"manifest_digest", "heads"})
+            _hash(restore["manifest_digest"])
+            kept = _heads(restore["heads"])
             for chain, known in signed.items():
                 end = kept[chain][0] if chain in kept else 0
                 signed[chain] = {seq: value for seq, value in known.items() if seq <= end}
-            for chain, (seq, value) in kept.items():
-                signed.setdefault(chain, {})[seq] = value
-        for chain, (seq, value) in _heads(point["heads"]).items():
-            signed.setdefault(chain, {})[seq] = value
+            _remember(signed, kept)
+        _remember(signed, _heads(point["heads"]))
         previous = digest(point)
     return len(lines), previous, signed
 
@@ -134,7 +142,12 @@ def _manifest(folder: Path, host: _Host) -> dict[str, Any]:
         _record(item, {"chain", "events", "head"})
         _need(isinstance(item["chain"], str) and _CHAIN.fullmatch(item["chain"]) and _count(item["events"]) > 0)
         _hash(item["head"])
-    _count(_record(body["checkpoints"], {"count", "head"})["count"])
+    _need(len(body["chains"]) == len({item["chain"] for item in body["chains"]}))
+    points = _record(body["checkpoints"], {"count", "head"})
+    if _count(points["count"]):
+        _hash(points["head"])
+    else:
+        _need(points["head"] is None)
     for item in body["files"]:
         _record(item, {"name", "sha256", "bytes"})
         _need(isinstance(item["name"], str))

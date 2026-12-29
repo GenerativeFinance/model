@@ -115,8 +115,10 @@ def test_a_ticket_does_not_outlive_a_poll_that_let_the_run_go_on(world: World) -
 
 
 @pytest.mark.parametrize("call", ["poll", "decision"])
-def test_a_thread_that_reads_the_clock_and_then_waits_is_not_late(world: World, call: str) -> None:
-    """Between the reading of one thread and its comparison, another thread sees the next second."""
+def test_a_later_observation_only_blocks_work_that_has_not_finished(
+    world: World, call: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A poll answers at its snapshot. A decision confirms the time again before it commits."""
     grant = world.register()
     first, second = threading.Event(), threading.Event()
 
@@ -126,6 +128,15 @@ def test_a_thread_that_reads_the_clock_and_then_waits_is_not_late(world: World, 
         first.set()
         second.wait(0.5)  # The other thread gets its turn here, if nothing keeps it out.
         return NOW
+
+    if call == "decision":
+        read_source = world.source.read
+
+        def wait_for_poll(path: str, limit: int | None) -> bytes | None:
+            assert second.wait(10)
+            return read_source(path, limit)
+
+        monkeypatch.setattr(world.source, "read", wait_for_poll)
 
     found: list[str | None] = []
 
@@ -144,8 +155,50 @@ def test_a_thread_that_reads_the_clock_and_then_waits_is_not_late(world: World, 
     fast.start()
     slow.join()
     fast.join()
-    assert found == [{"poll": None, "decision": "allowed"}[call]]
+    assert found == [{"poll": None, "decision": "clock_moved_backwards"}[call]]
     assert floor(world) == 1
+
+
+@pytest.mark.parametrize("operation", ["repo_read", "patch_propose"])
+def test_a_decision_that_crosses_expiry_commits_only_the_denial(
+    world: World, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    grant = world.register()
+    before = world.state()
+    original = world.source.read
+
+    def slow(path: str, limit: int | None) -> bytes | None:
+        data = original(path, limit)
+        world.now = END
+        return data
+
+    monkeypatch.setattr(world.source, "read", slow)
+    args = {"path": "docs/readme.md"} if operation == "repo_read" else {"path": "app/main.py", "content": "x = 1"}
+    assert answer(lambda: world.invoke(grant, operation, **args)) == "authority_expired_during_decision"
+    assert world.state() == before
+    assert calls(world, grant) == 1
+    assert floor(world) == 3600
+    world.now = END - 1
+    world.open()
+    assert read(world, grant) == "clock_moved_backwards"
+    assert world.ledger.audit_records()[-2]["reason"] == "authority_expired_during_decision"
+
+
+def test_a_checkpoint_also_protects_the_time_of_an_unlogged_observation(world: World) -> None:
+    grant = world.register()
+    initial = world.ledger.audit_checkpoint()
+    world.now = END
+    assert world.ledger.still_authorized(grant) == "grant_expired"
+    noted = world.ledger.audit_checkpoint()
+    assert noted.head == initial.head
+    assert noted.last_time == END
+    assert world.ledger.verify_audit(noted.head, minimum_time=noted.last_time) == noted.head
+
+    with closing(sqlite3.connect(world.path)) as conn, conn:
+        conn.execute("UPDATE control SET last_time = ?", (initial.last_time,))
+    assert world.ledger.verify_audit(noted.head) == noted.head
+    checked = answer(lambda: world.ledger.verify_audit(noted.head, minimum_time=noted.last_time))
+    assert checked == "ledger_integrity_failed"
 
 
 def test_a_refusal_undoes_its_work_and_is_paid_once(world: World) -> None:
@@ -356,14 +409,15 @@ def test_a_control_row_below_a_refusal_is_found(world: World) -> None:
 # A ledger of an earlier version
 
 
-def old(world: World, last: int, unbudgeted: int = 0) -> None:
+def old(world: World, last: int, unbudgeted: int | None = None) -> None:
     """What a version from before the floor leaves behind: no floors, and a control row that forgot refusals."""
 
     def forget(rows: list[dict[str, Any]]) -> None:
         for row in rows:
             del row["floor"]
 
-    rewrite(world, forget, (last, unbudgeted))
+    count = world.ledger.status()["unbudgeted_denials"] if unbudgeted is None else unbudgeted
+    rewrite(world, forget, (last, count))
 
 
 def test_an_older_ledger_takes_the_time_of_its_refusals(world: World) -> None:

@@ -212,6 +212,8 @@ class Supervisor:
                 if fingerprint(checked.root) != checked.seen:
                     raise Denied("image_not_approved")  # Nobody knows which bytes the guest had.
                 record = self._record(run_id, key, checked, result, proven, started, verdict)
+                if result.state == "exited" and (reason := self._stop_reason(run_id, run.grant_digest)):
+                    raise Denied(reason)
             except Denied as error:
                 record = RunRecord(self._receipt(run_id, key.request_digest, "refused", error.code, started=started))
         finally:
@@ -299,9 +301,7 @@ class Supervisor:
             if now < newest:
                 return "clock_moved_backwards"  # The end of the grant would otherwise move away.
             newest = now
-            if self.journal.cancelled(run_id):
-                return "run_cancelled"
-            return self._ledger.still_authorized(run.grant_digest)
+            return self._stop_reason(run_id, run.grant_digest)
 
         if reason := stop():
             raise Denied(reason)
@@ -315,9 +315,16 @@ class Supervisor:
             cpu -= cpu / 2 if base.cpu_ms is None else base.cpu_ms / 1000
             left = replace(spec.limits, wall_seconds=max(wall, 0.01), cpu_seconds=max(cpu, 0.01))
             spec = replace(spec, limits=left)
+            if reason := stop():
+                raise Denied(reason)
         result = self._backend.run(spec, stop)
         verdict = self._independent(checked, notes, base, result, scopes, spec.limits.storage_bytes)
         return (result if base is None else _both(base, result)), verdict
+
+    def _stop_reason(self, run_id: str, grant_digest: str) -> str | None:
+        if self.journal.cancelled(run_id):
+            return "run_cancelled"
+        return self._ledger.still_authorized(grant_digest)
 
     def _spec(
         self,
@@ -358,6 +365,10 @@ class Supervisor:
                 "scopes": list(scopes),
                 "command": run.ticket["command_digest"],
                 "tests": run.ticket["test_manifest_digest"],
+                "image": checked.image.digest,
+                "fingerprint": checked.seen,
+                "harness": sha256_hex(HARNESSES[checked.command.harness].read_bytes()),
+                "recorder": sha256_hex(RECORDER.read_bytes()),
             }
         )
         if known in self._notes:
@@ -403,10 +414,13 @@ class Supervisor:
         found = judge(harness, notes, files, run.files, tree)
         verdict, codes = found.verdict, set(found.codes)
         held = {} if notes is None else notes.tests
-        missing = {
-            item["test_id"] for item in _outcomes(checked.manifest.test_ids, result) if item["outcome"] == "not_run"
-        }
-        if result.state == "exited" and any(held.get(test_id, "not_run") != "not_run" for test_id in missing):
+        outcomes = _outcomes(checked.manifest.test_ids, result)
+        changed = any(
+            (item["outcome"] == "not_run" and held.get(item["test_id"], "not_run") != "not_run")
+            or (item["outcome"] == "skipped" and held.get(item["test_id"]) in ("passed", "failed"))
+            for item in outcomes
+        )
+        if result.state == "exited" and changed:
             codes.add("discovery_changed")
             verdict = "not_independent"
         certified = self.boundary is Boundary.CERTIFIED_VM

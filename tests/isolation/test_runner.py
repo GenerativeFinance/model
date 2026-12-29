@@ -286,6 +286,67 @@ def test_a_run_stops_when_its_authority_ends(bench: Bench, script: Script, how: 
     assert bench.left_behind() == []
 
 
+def test_revocation_after_the_last_guest_poll_withholds_the_result(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = bench.backend.run
+
+    def revoked(spec: GuestSpec, stop: StopReason) -> GuestResult:
+        result = original(spec, stop)
+        with bench.world.ledger.connect() as conn:
+            identity = conn.execute("SELECT digest FROM grants").fetchone()[0]
+        bench.world.revoke(identity)
+        return result
+
+    monkeypatch.setattr(bench.backend, "run", revoked)
+    record = bench.run()
+    assert (record.receipt["state"], record.receipt["reason"]) == ("refused", "grant_revoked")
+    assert not record.artifacts
+    assert not record.tests
+    assert bench.left_behind() == []
+
+
+@pytest.mark.parametrize(
+    ("base_outcome", "outcome"),
+    [("failed", "passed"), ("failed", "failed"), ("failed", "skipped"), ("skipped", "not_run")],
+)
+def test_independence_checks_that_the_base_test_still_runs(
+    bench: Bench, script: Script, base_outcome: str, outcome: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench.independence = True
+    bench.restart()
+    script.result = replace(script.result, exit_code=1 if outcome in ("failed", "not_run") else 0)
+    script.outcomes = {TEST_ID: outcome}
+    notes = {
+        "tests": {TEST_ID: base_outcome},
+        "files": [[None, "read", "checks/__init__.py", True]],
+        "names": [],
+        "folders": [],
+        "started": [],
+        "roots": [],
+    }
+
+    def report_base() -> None:
+        if script.seen and "/in/recorder.py" in script.seen.argv:
+            script.artifacts = {"setup.json": json.dumps(notes).encode()}
+        else:
+            script.artifacts = {}
+
+    script.during = report_base
+    # The base recorder exits zero when its notes are complete, even when a test on the base fails.
+    original = bench.backend.run
+
+    def completed(spec: GuestSpec, stop: StopReason) -> GuestResult:
+        result = original(spec, stop)
+        return replace(result, exit_code=0) if "/in/recorder.py" in spec.argv else result
+
+    monkeypatch.setattr(bench.backend, "run", completed)
+    receipt = bench.run().receipt
+    expected = "not_independent" if outcome in ("skipped", "not_run") else "independent"
+    assert receipt["independence"]["verdict"] == expected
+    assert receipt["independence"]["integration"] == "mock"
+
+
 def test_a_cancel_that_arrives_before_the_start_prevents_it(
     bench: Bench, script: Script, monkeypatch: pytest.MonkeyPatch
 ) -> None:

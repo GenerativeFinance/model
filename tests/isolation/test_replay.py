@@ -310,6 +310,37 @@ def test_what_no_event_shows_is_refused_as_before(two: World, statement: str, na
     assert answers(two.path) == ("refused", "refused")
 
 
+def test_a_grant_body_must_still_match_its_stored_identity(path: Path) -> None:
+    edit(path, "UPDATE grants SET body = CAST(replace(body, 'agent-1', 'agent-2') AS BLOB)")
+    old, new = answers(path)
+    assert old != "refused"
+    assert new == "refused"
+
+
+def test_an_unbudgeted_denial_count_cannot_drop_below_audited_refusals(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    with pytest.raises(Denied, match="halt"):
+        world.register()
+    edit(world.path, "UPDATE control SET unbudgeted = 0")
+    assert answers(world.path)[1] == "refused"
+
+
+def test_a_large_corrupt_row_never_enters_python(path: Path) -> None:
+    edit(path, "UPDATE audit SET body = zeroblob(4000000) WHERE seq = 2")
+    with closing(sqlite3.connect(path)) as conn:
+        original = conn.getlimit(sqlite3.SQLITE_LIMIT_LENGTH)
+        conn.execute("BEGIN")
+        tracemalloc.start()
+        try:
+            with pytest.raises(Denied, match="ledger_integrity_failed"):
+                verify(conn, None)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        assert conn.getlimit(sqlite3.SQLITE_LIMIT_LENGTH) == original
+    assert peak < 512 * 1024
+
+
 def test_one_content_has_one_form(path: Path) -> None:
     """The old replay looked at the content of a row only, and did not see that its bytes were others."""
     edit(path, "UPDATE audit SET body = CAST(body || ' ' AS BLOB) WHERE seq = 9")
@@ -375,6 +406,7 @@ def test_refusals_and_reads_take_no_memory(path: Path) -> None:
         return [*rows, *(dict(body) for _ in range(20_000))]
 
     rechain(path, add)
+    edit(path, "UPDATE control SET unbudgeted = unbudgeted + 20000")
     tracemalloc.start()
     try:
         with closing(sqlite3.connect(path)) as conn:

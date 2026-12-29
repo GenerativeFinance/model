@@ -203,10 +203,10 @@ class Broker:
         approval, reviewer, expires, consumed = row
         if consumed:
             raise Denied("approval_consumed")
-        if tx.now >= expires:
-            raise Denied("approval_expired")
+        tx.limit_until(expires, "approval_expired")
         tx.conn.execute("UPDATE approvals SET consumed = 1 WHERE approval_id = ?", (approval,))
         until = min(tx.now + MAX_TICKET_SECONDS, seconds(grant.expires_at), expires)
+        tx.limit_until(until, "ticket_expired")
         ticket = {
             "contract": "gefi.model.execution-ticket.v1",
             "grant_digest": grant_digest,

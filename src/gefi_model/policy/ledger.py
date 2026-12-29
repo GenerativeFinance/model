@@ -61,6 +61,14 @@ CREATE TRIGGER tickets_single_use BEFORE UPDATE ON tickets WHEN OLD.redeemed = 1
 
 
 @dataclass(frozen=True)
+class AuditCheckpoint:
+    """An audit head and floor from one verified snapshot, for recording outside the ledger."""
+
+    head: str | None
+    last_time: int
+
+
+@dataclass(frozen=True)
 class RedeemedRun:
     """Everything a supervisor needs for one run. `files` are the exact approved bytes."""
 
@@ -150,8 +158,12 @@ class Ledger:
                     if require_running and conn.execute("SELECT halted FROM control").fetchone()[0]:
                         raise Denied("emergency_halt")
                     yield tx
+                    if not stops:
+                        self._finish_decision(tx)
                 except Denied as error:
+                    observed_floor = conn.execute("SELECT last_time FROM control").fetchone()[0]
                     conn.execute("ROLLBACK TO work")
+                    _raise_floor(conn, observed_floor)
                     tx.record_denial(error.code)
                     conn.execute("COMMIT")
                     raise
@@ -179,6 +191,17 @@ class Ledger:
         tx.now = floor if stops else now  # A refusal shows what the clock said. The row names the floor beside it.
         return behind and not stops
 
+    def _finish_decision(self, tx: Transaction) -> None:
+        """A source read or signature check can run across a deadline while the writer lock is held."""
+        now, seen = self._look()
+        if seen > tx.now:
+            _raise_floor(tx.conn, seen)
+        tx.now = now
+        if now < seen:
+            raise Denied("clock_moved_backwards")
+        if tx.valid_until is not None and now >= tx.valid_until:
+            raise Denied("authority_expired_during_decision")
+
     # Authority operations. Each takes a signed document.
 
     def register_grant(self, envelope: object) -> str:
@@ -190,8 +213,7 @@ class Ledger:
             tx.grant_digest, tx.task = identity, grant.task_id
             if grant.policy_epoch != tx.epoch():
                 raise Denied("grant_stale_epoch")
-            if tx.now >= seconds(grant.expires_at):
-                raise Denied("grant_expired")
+            tx.limit_until(seconds(grant.expires_at), "grant_expired")
             known = tx.conn.execute("SELECT digest FROM grants WHERE grant_id = ?", (grant.grant_id,)).fetchone()
             if known and known[0] != identity:
                 raise Denied("grant_identity_conflict")
@@ -212,8 +234,9 @@ class Ledger:
                 raise Denied("reviewer_not_authorized")
             if approval.policy_epoch != tx.epoch():
                 raise Denied("grant_stale_epoch")
-            if not seconds(approval.issued_at) <= tx.now < seconds(approval.expires_at):
+            if tx.now < seconds(approval.issued_at):
                 raise Denied("approval_expired")
+            tx.limit_until(seconds(approval.expires_at), "approval_expired")
             if tx.conn.execute("SELECT 1 FROM approvals WHERE approval_id = ?", (approval.approval_id,)).fetchone():
                 raise Denied("approval_identity_conflict")
             tx.conn.execute(
@@ -286,8 +309,7 @@ class Ledger:
             if row[3]:
                 raise Denied("ticket_consumed")
             grant = tx.live_grant(row[0])
-            if tx.now >= row[2]:
-                raise Denied("ticket_expired")
+            tx.limit_until(row[2], "ticket_expired")
             ticket = json.loads(row[1])
             if command_digest(ticket["command"]) != ticket["command_digest"]:
                 raise Denied("command_policy_changed")
@@ -370,14 +392,19 @@ class Ledger:
             rows = conn.execute("SELECT digest, body FROM audit ORDER BY seq").fetchall()
         return [{**json.loads(body), "digest": identity} for identity, body in rows]
 
-    def verify_audit(self, expected_head: str | None = None) -> str | None:
-        """Recompute the chain, compare the other tables with it, and return its head.
-
-        A chain alone cannot show a cut tail, so pass a head recorded elsewhere when you have one.
-        """
+    def verify_audit(self, expected_head: str | None = None, *, minimum_time: int | None = None) -> str | None:
+        """Check the chain and projections, including any independently retained head and authority time."""
         with _naming_damage(), self.connect() as conn:
-            conn.execute("BEGIN")  # One moment for all reads, or a writer in between would look like an edit.
-            return verify(conn, expected_head)
+            conn.execute("BEGIN")
+            return verify(conn, expected_head, minimum_time=minimum_time)
+
+    def audit_checkpoint(self, expected_head: str | None = None, *, minimum_time: int | None = None) -> AuditCheckpoint:
+        """Verify and read both values from the same SQLite snapshot."""
+        with _naming_damage(), self.connect() as conn:
+            conn.execute("BEGIN")
+            head = verify(conn, expected_head, minimum_time=minimum_time)
+            last_time = conn.execute("SELECT last_time FROM control").fetchone()[0]
+            return AuditCheckpoint(head, last_time)
 
 
 @contextmanager
@@ -407,6 +434,7 @@ class Transaction:
     def __init__(self, conn: sqlite3.Connection, operation: str, actor: str | None) -> None:
         self.conn, self.operation, self.actor = conn, operation, actor
         self.now = 0
+        self.valid_until: int | None = None
         self.resource: str | None = None
         self.task: str | None = None
         self.grant_digest: str | None = None
@@ -431,9 +459,13 @@ class Transaction:
             raise Denied("grant_stale_epoch")
         if self.now < seconds(grant.not_before):
             raise Denied("grant_not_yet_valid")
-        if self.now >= seconds(grant.expires_at):
-            raise Denied("grant_expired")
+        self.limit_until(seconds(grant.expires_at), "grant_expired")
         return grant
+
+    def limit_until(self, deadline: int, reason: str) -> None:
+        if self.now >= deadline:
+            raise Denied(reason)
+        self.valid_until = deadline if self.valid_until is None else min(self.valid_until, deadline)
 
     def candidate(self, identity: str, grant: Grant) -> dict[str, Any]:
         """The exact proposed change: base, paths, and before and after digests."""

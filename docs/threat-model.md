@@ -96,7 +96,8 @@ audit row commit together, and if the row cannot be written the action does not 
 - Anyone with access to the host can engage it, without a key, because stopping must work when keys do not.
 - Release needs an operator signature that names the current halt. An old release cannot be replayed.
 - Release moves the policy epoch on. Every earlier grant, approval and ticket is then stale and must be issued again.
-- The supervisor polls `still_authorized` and stops a run when the halt engages or its grant ends.
+- The supervisor polls `still_authorized` and stops a run when the halt engages or its grant ends. It checks again
+  between the clean-base probe and the candidate run, and before returning a completed candidate result.
 - Halting, revoking and blocking also work while the clock is behind the newest row. Everything that permits something is
   refused then with `clock_moved_backwards`, and running guests are stopped.
 
@@ -104,6 +105,9 @@ audit row commit together, and if the row cannot be written the action does not 
 
 The ledger keeps the latest time at which anybody asked, the floor. It only rises. A refusal undoes its work and keeps
 its time, so a grant that was refused as expired does not work again when the clock is set back, also after a restart.
+A decision checks the clock again before commit. If a grant, approval or ticket expired during the work, the decision
+rolls it back, preserves the observed time and records `authority_expired_during_decision`. A broker call that reached
+the charge point still spends one call.
 
 | Who saw the time | What stays |
 | --- | --- |
@@ -113,8 +117,10 @@ its time, so a grant that was refused as expired does not work again when the cl
 | `still_authorized`, the poll of a supervisor | The floor, without a row. The poll that ends a run waits for the file. Others try again at the next poll |
 | A decision with a clock behind the floor | The floor as it was. The row shows what the clock said as `at`, beside `floor` |
 
-`verify_audit` refuses a chain whose floor goes down, and a control row below the last floor. A floor that only a poll or a
-refusal above the cap has raised is in no row. Nobody can show that it was lowered.
+`verify_audit` refuses a chain whose floor goes down and a control row below the last audited floor. A poll or a refusal
+above the cap can raise the floor without an audit row. An operator can record the verified head and floor from
+`ops status` in independent storage. A later check with `--audit-time` also detects a rollback of that recorded floor.
+Observations that fail to reach durable storage survive only in the running process.
 
 Versions before this forgot the time of a refusal. The first start brings such a ledger over and leaves a row
 `adopt_time_floor`. The floor becomes the latest time in any row. If there were refusals above the cap, their times are
@@ -143,10 +149,11 @@ with `ledger_integrity_failed`. Rows name the digest of each approval and ticket
 found too. Rows from before this change name none and are only counted. A grant that `block_grants` revoked is not found
 here. The trust register knows it.
 
-Every start replays the whole chain. It keeps no row in memory, and it reads each other table once. A row must also have the
-one form that its content can have. There is no checkpoint and no cache: a file beside the ledger that says "checked up to
-here" could be edited together with it, and a full replay of 100,000 rows takes about two seconds. The tests keep the
-earlier, slower replay and compare both.
+Every start replays the whole chain in one SQLite snapshot, holding one row at a time and reading each projection once.
+The verifier limits the size of one SQLite record during replay, checks stored grant bodies against their recorded
+identities, and checks that the unaffiliated refusal count covers at least the audited refusals. An external checkpoint adds
+an integrity check to full replay. A locally cached verdict supplies no authority. The tests compare the old and current
+verifiers and cover the additional refusals.
 
 The event ledger is compared in the same way: runs, usage, cost, and the decision and repository of each task. Retention
 leaves an event about what it removed, so a beginning that somebody cut off is told from it. Not found is an edited
@@ -174,8 +181,9 @@ whole file was put back to an earlier state. For that, note the head somewhere e
   limits in [policy/runner.md](../policy/runner.md).
 - A local administrator can change the code, the database and the clock.
 - **Hostile code can forge the outcome of a test that runs it.** It shares that test's process, and the receipt says that
-  only the guest saw the tests. The harness keeps it from reporting for another test, but files that it leaves in `/tmp`
-  stay. In Rust, build scripts and macros can forge every outcome, and `Cargo.lock` does not show which crates have them.
+  only the guest saw the tests. A test that ran on the clean base and disappears or reports a skip on the candidate
+  disqualifies the independence verdict. The harness keeps code from reporting for another test, but files that it leaves
+  in `/tmp` stay. In Rust, build scripts and macros can forge every outcome, and `Cargo.lock` does not show which crates have them.
 - **An image that changed during a run** voids the run, and so do packages that its contract does not name. Changes are
   found by change times. An administrator who sets the clock or writes the disk directly can hide one.
 - **A simulated host contains nothing.** Its receipts are never verified.

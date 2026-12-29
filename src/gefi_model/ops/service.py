@@ -22,7 +22,7 @@ from gefi_model.ops.events import EventLedger
 from gefi_model.ops.trust import AuthorityTarget, TrustRegister, WithdrawalTarget, highest_epoch, problems, reconcile
 from gefi_model.policy.common import Denied
 from gefi_model.policy.grants import parse_as
-from gefi_model.policy.ledger import Ledger
+from gefi_model.policy.ledger import AuditCheckpoint, Ledger
 from gefi_model.policy.signing import Keyring
 
 # When one of these fails, stored state cannot be trusted, so nothing may even be read from it.
@@ -50,6 +50,7 @@ class Operations:
         trust: TrustRegister,
         noted_trust_head: str | None,
         noted_audit_head: str | None = None,
+        noted_audit_time: int | None = None,
         noted_event_head: str | None = None,
         targets: Sequence[WithdrawalTarget] = (),
         limits: OpsLimits | None = None,
@@ -69,6 +70,7 @@ class Operations:
         self.limits, self._runtime, self._stop_worker, self._clock = limits, runtime, stop_worker, clock
         self.noted_trust_head = noted_trust_head
         self._noted_audit_head, self._noted_event_head = noted_audit_head, noted_event_head
+        self._noted_audit_time = noted_audit_time
         self._draining = False
         with suppress(Refused):  # Finish a withdrawal that a crash cut short. `health` reports a broken register.
             reconcile(self._trusted(), self.targets)
@@ -78,9 +80,12 @@ class Operations:
 
     # Health
 
+    def audit_checkpoint(self) -> AuditCheckpoint:
+        return self.ledger.audit_checkpoint(self._noted_audit_head, minimum_time=self._noted_audit_time)
+
     def health(self) -> HealthReport:
         checks = [
-            attempt("authority_audit", lambda: self.ledger.verify_audit(self._noted_audit_head)),
+            attempt("authority_audit", self.audit_checkpoint),
             attempt("event_ledger", lambda: self.events.verify(self._noted_event_head)),
             attempt("trust_register", self._trusted),
             self._guarded("withdrawals", lambda: problems(self._trusted(), self.targets)),
