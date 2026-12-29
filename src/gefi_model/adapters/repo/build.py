@@ -24,13 +24,13 @@ import shutil
 import sqlite3
 import time
 from bisect import bisect_right
+from collections import Counter
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache, lru_cache
 from importlib import metadata
-from itertools import batched, groupby
-from operator import attrgetter
+from itertools import batched
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +95,8 @@ LOGICAL = (
     ),
 )
 READ_AT_ONCE = 500
+SHARED_BLOBS = 4096
+SHARED_BYTES = 8 * 1024 * 1024
 
 _WORD = re.compile(r"[A-Za-z][A-Za-z0-9]*|\d+")
 _CAMEL = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
@@ -348,21 +350,33 @@ class Builder:
                 numbers[_clean(plan.path)] = following
         todo = [p for p in plans if p.status == "ok" and p.path not in same]
         parsed, units = 0, 0
-        by_blob = attrgetter("blob")
-        unique = ((blob, list(group)) for blob, group in groupby(sorted(todo, key=by_blob), key=by_blob))
-        for batch in batched(unique, READ_AT_ONCE):
-            contents = self.git.blobs(blob for blob, _ in batch)
-            for blob, group in batch:
-                data = contents[blob]
-                text = extract.text_of(data)
-                for plan in group:
-                    if plan.key not in facts:
-                        facts[plan.key] = _facts(plan, text)
-                        if text is not None:
-                            self.db.execute("INSERT INTO facts VALUES(?,?,?)", (*plan.key, json.dumps(facts[plan.key])))
-                        parsed += 1
+        # Keep path order for SQLite writes. Share verified bytes across batches only while another path needs them.
+        remaining = Counter(p.blob for p in todo)
+        shared: dict[str, bytes] = {}
+        shared_bytes = 0
+        for batch in batched(todo, READ_AT_ONCE):
+            counts = Counter(p.blob for p in batch)
+            contents = self.git.blobs(blob for blob in counts if blob not in shared)
+            contents.update((blob, shared[blob]) for blob in counts if blob in shared)
+            texts = {blob: extract.text_of(data) for blob, data in contents.items()}
+            for plan in batch:
+                text = texts[plan.blob]
+                if plan.key not in facts:
+                    facts[plan.key] = _facts(plan, text)
                     if text is not None:
-                        units += self._text(numbers[_clean(plan.path)], plan, text, data)
+                        self.db.execute("INSERT INTO facts VALUES(?,?,?)", (*plan.key, json.dumps(facts[plan.key])))
+                    parsed += 1
+                if text is not None:
+                    units += self._text(numbers[_clean(plan.path)], plan, text, contents[plan.blob])
+            for blob, count in counts.items():
+                remaining[blob] -= count
+                if not remaining[blob]:
+                    shared_bytes -= len(shared.pop(blob, b""))
+                elif blob not in shared and len(shared) < SHARED_BLOBS:
+                    data = contents[blob]
+                    if shared_bytes + len(data) <= SHARED_BYTES:
+                        shared[blob] = data
+                        shared_bytes += len(data)
         self.work = {
             "reuse": self.reused,
             "files": len(plans),
