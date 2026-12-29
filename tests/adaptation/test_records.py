@@ -166,6 +166,45 @@ def test_a_proven_gain_is_proposed_only_where_it_was_measured() -> None:
     assert made.decision.effective is False
 
 
+def test_reordered_cases_keep_the_same_control_and_domain_denominators() -> None:
+    reordered = reseal({
+        **NEW, "dataset": {**NEW["dataset"], "cases": list(reversed(NEW["dataset"]["cases"]))},
+        "runs": list(reversed(NEW["runs"])),
+    })  # fmt: skip
+    made = imported(OLD, reordered)
+    assert made.decision == imported(NEW, OLD).decision
+    assert proposed(made)["research"] == WORDS
+
+
+def test_the_ledger_flags_a_proposal_whose_evidence_expired() -> None:
+    expires = "2026-02-01T00:00:00Z"
+    moment = NOW
+    candidate = record(WORDS, expires_at=expires)
+    with DecisionLedger(":memory:", clock=lambda: moment) as ledger:
+        ledger.propose([OLD, candidate], statement(OLD, candidate), LIMITS, clean, actor="ann", record=True)
+        moment = expires
+        latest = ledger.latest()
+        assert latest is not None
+        assert latest[1] == ["evidence_expired"]
+
+
+def test_evidence_expiring_during_import_does_not_enter_the_ledger() -> None:
+    expires, moment = "2026-02-01T00:00:00Z", NOW
+    candidate = record(WORDS, expires_at=expires)
+
+    def resolve(_: str) -> tuple[str, ...]:
+        nonlocal moment
+        moment = expires
+        return ()
+
+    with DecisionLedger(":memory:", clock=lambda: moment) as ledger:
+        refuses(
+            "evidence_time_changed", ledger.propose, [OLD, candidate], statement(OLD, candidate),
+            LIMITS, resolve, actor="ann", record=True,
+        )  # fmt: skip
+        assert ledger.latest() is None
+
+
 def test_no_count_changes_on_the_way() -> None:
     """The runtime's own summary, the effort and the paired result agree."""
     made = imported(OLD, NEW)
@@ -213,6 +252,7 @@ def test_the_order_of_records_runs_and_fields_does_not_matter() -> None:
         (lambda r: r["dataset"]["cases"].append(r["dataset"]["cases"][0]), "task_repeated"),
         (lambda r: r["dataset"]["cases"][0].update(family="research-1"), "family_in_two_domains"),
         (lambda r: r["summary"]["research"].update(runs=99), "record_summary_differs"),
+        (lambda r: r["summary"]["all"].update(safety_violations=False), "record_summary_differs"),
         (lambda r: r["summary"]["all"].update(cost_microusd=None), "record_summary_differs"),
         (lambda r: r["summary"].pop("refusal"), "record_summary_differs"),
         (lambda r: r.update(expires_at=EARLIER), "record_dates_impossible"),
@@ -243,6 +283,13 @@ def test_a_changed_byte_is_noticed_without_a_new_seal() -> None:
     refuses("record_unknown", read_record, [])
 
 
+def test_unknown_cost_cannot_be_omitted_from_the_decision_counters() -> None:
+    raw = record(WORDS, usage={**SPENT, "cost_microusd": None})
+    assert read_record(raw).runs["research"][0].usage.cost_microusd is None
+    raw["summary"]["research"].pop("cost_microusd")
+    refuses("record_summary_differs", read_record, reseal(raw))
+
+
 @pytest.mark.parametrize(
     ("over", "code"),
     [
@@ -262,10 +309,16 @@ def test_weak_evidence_keeps_the_simple_route(over: Raw, code: str) -> None:
     both = imported(record(wins=except_research, **over), record(WORDS, **over))
     assert set(proposed(both).values()) == {BASE}
     assert code in why(both)
-    if "evaluator" not in over and "integration" not in over:
-        # A candidate with good papers gains nothing from a control with bad ones.
-        assert both.report["control_problems"]
-        assert "control_evidence_unusable" in why(both)
+    assert both.report["control_problems"]
+    assert "control_evidence_unusable" in why(both)
+
+
+def test_a_control_cannot_be_evaluated_by_its_author() -> None:
+    control = record(wins=except_research, author="outsider")
+    made = imported(control, NEW)
+    assert proposed(made)["research"] == BASE
+    assert "evaluation_not_independent" in made.report["control_problems"]
+    assert "control_evidence_unusable" in why(made)
 
 
 @pytest.mark.parametrize(

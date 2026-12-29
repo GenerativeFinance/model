@@ -162,9 +162,11 @@ def _against(item: Candidate, domain: Domain, present: str) -> list[str]:
         elsewhere = item.results.get(other)
         if other == domain:
             continue
-        if elsewhere is None:
+        if elsewhere is None or elsewhere.missing_pairs:
             found.append("other_domain_not_measured")
-        elif elsewhere.candidate != item.manifest_digest:
+        if elsewhere is None:
+            continue
+        if elsewhere.candidate != item.manifest_digest:
             found.append("compared_with_other_route")
         elif elsewhere.disposition == "stop" or elsewhere.slices_worse:
             found.append("harms_other_domain")
@@ -197,6 +199,7 @@ def decide_portfolio(
     listed = sorted(candidates, key=lambda c: APPROACHES.index(c.approach))
     names = [c.approach for c in listed]
     require(len(set(names)) == len(names) and "deterministic_lookup" not in names, "approach_repeated")
+    control_unusable = bool(baseline.source_problems) or baseline.evidence_expires_at <= now
     domains = []
     for domain in DOMAINS:
         present, rows, expires = baseline, [], None
@@ -211,12 +214,13 @@ def decide_portfolio(
                 continue
             reasons = [
                 *_standing(item, limits, now),
+                *(["control_evidence_unusable"] if control_unusable else []),
                 *_against(item, domain, present.manifest_digest),
                 *_cost(item, domain, present.effort.get(domain), limits),
             ]
             if not reasons:
                 # It builds on whatever it was compared with, so it is proven no longer than that.
-                expires = min(e for e in (expires, item.evidence_expires_at) if e)
+                expires = min(expires or baseline.evidence_expires_at, item.evidence_expires_at)
                 present = item
             rows.append(
                 Row(
@@ -252,8 +256,7 @@ def route_at(
 ) -> tuple[Approach, str | None]:
     """The approach that may answer now, and why it is the fallback if it is.
 
-    `problems` maps manifest digests to what their owners report now. A manifest without an entry was not checked, so it
-    is not used.
+    `problems` maps each manifest in the accepted comparison chain to what its owner reports now.
     """
     found = next(d for d in decision.domains if d.domain == domain)
     if found.proposed == found.fallback:
@@ -262,9 +265,13 @@ def route_at(
         return found.fallback, "evidence_is_mock"
     if not reviewed:
         return found.fallback, "not_reviewed"
+    if now < decision.decided_at:
+        return found.fallback, "decision_from_future"
     if found.expires_at is None or found.expires_at <= now:
         return found.fallback, "evidence_expired"
-    reported = problems.get(found.manifest_digest)
-    if reported is None:
+    chain = {row.manifest_digest for row in found.rows if row.outcome in ("present", "propose")}
+    if not {found.fallback_digest, found.manifest_digest} <= chain or not chain <= problems.keys():
         return found.fallback, "not_checked"
-    return (found.fallback, "source_problem") if list(reported) else (found.proposed, None)
+    if any(list(problems[manifest]) for manifest in chain if manifest is not None):
+        return found.fallback, "source_problem"
+    return found.proposed, None

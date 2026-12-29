@@ -153,7 +153,8 @@ def _failed(evidence: AdaptationEvidence) -> Iterator[str]:
 
 
 def decide(evidence: AdaptationEvidence, *, decision_id: str, author: str, decided_at: str) -> AdaptationDecision:
-    failed = [code for code in CHECKS if code in set(_failed(evidence))]
+    reasons = set(_failed(evidence))
+    failed = [code for code in CHECKS if code in reasons]
     go = not failed
     return AdaptationDecision(
         decision_id=decision_id,

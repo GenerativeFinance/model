@@ -592,6 +592,7 @@ class ExperienceLibrary(Store):
         with self.transaction():
             row, lesson, repair = self._lesson(lesson_id)
             require(row["state"] == "admitted", "lesson_not_admitted")
+            self._checker(lesson, repair, verifier, run)
             require(run.revision not in (lesson.failing_revision, lesson.fixing_revision), "regression_not_later")
             require(run.comparable[:2] == repair.before.comparable[:2], "replay_not_comparable")
             require(run.state != "incomplete", "replay_incomplete")

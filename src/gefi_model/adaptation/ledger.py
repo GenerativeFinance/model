@@ -85,7 +85,13 @@ class DecisionLedger(Store):
         if row is None:
             return None
         lost = [code for runs, _ in json.loads(row["evidence"]) for code in self.withdrawn(runs)]
-        return PortfolioDecision.model_validate_json(row["body"]), list(dict.fromkeys(lost))
+        decision = PortfolioDecision.model_validate_json(row["body"])
+        now = self.now
+        if any(place.expires_at is not None and place.expires_at <= now for place in decision.domains):
+            lost.append("evidence_expired")
+        if now < decision.decided_at:
+            lost.append("decision_from_future")
+        return decision, list(dict.fromkeys(lost))
 
     def propose(
         self,
@@ -105,6 +111,7 @@ class DecisionLedger(Store):
         with self.transaction():
             old = self.row("SELECT * FROM decisions ORDER BY generation DESC LIMIT 1")
             generation = (old["generation"] if old else 0) + 1
+            now = self.now
 
             made = import_records(
                 records,
@@ -112,8 +119,13 @@ class DecisionLedger(Store):
                 limits,
                 rights,
                 decision_id=f"routing-{generation}",
-                now=self.now,
+                now=now,
                 withdrawn=self.withdrawn,
+            )
+            settled = self.now
+            require(
+                settled >= now and all(d.expires_at is None or settled < d.expires_at for d in made.decision.domains),
+                "evidence_time_changed",
             )
             same_again = old is not None and (old["inputs"], _content(json.loads(old["body"]))) == (
                 made.inputs,
@@ -124,7 +136,7 @@ class DecisionLedger(Store):
             if record and not same_again:
                 used = canonical_bytes(sorted([i.identity, i.record_digest] for i in made.measured)).decode()
                 body = made.decision.canonical().decode()
-                row = (generation, made.inputs, body, used, self.now)
+                row = (generation, made.inputs, body, used, settled)
                 self._append(
                     "decisions",
                     row,

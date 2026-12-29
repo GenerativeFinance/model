@@ -143,6 +143,8 @@ def test_only_a_later_comparable_run_counts(lab: Lab) -> None:
     refuses("regression_not_later", record, "l1", replay(FIXING), verifier="checker")
     refuses("replay_not_comparable", record, "l1", replay(PROBE, fixture_sha256=H("x")), verifier="checker")
     refuses("role_not_authorized", record, "l1", replay(PROBE), verifier="writer")
+    refuses("executor_not_independent", record, "l1", replay(PROBE, executor="runner-1"), verifier="checker")
+    assert lab.library.regressions()["l1"]["state"] == "not_run"
 
 
 # Proposals
@@ -188,6 +190,7 @@ def test_a_proposal_needs_a_measured_remedy_and_separate_incidents(lab: Lab) -> 
     refuses("training_disabled", ask, lab, residual(remedy="consider_adaptation"))
     for remedy in ("measure_first", "restore_service", "none"):
         refuses("remedy_not_measured", ask, lab, residual(remedy=remedy))
+    refuses("remedy_not_measured", ask, lab, residual(remedy="improve_retrieval"))
     refuses("incident_not_recurring", ask, lab, None, ("l1",))
     receipt = repair(failing="5" * 40, fixing="6" * 40)
     lab.admitted(receipt, "copy", family="other")
@@ -200,6 +203,7 @@ def test_a_proposal_falls_with_a_lesson_or_a_regression(lab: Lab) -> None:
     made = ask(lab)
     lab.library.record_regression("l1", replay(PROBE, ok=False), verifier="checker")
     assert problems(made, lab.library) == ["regression_failed"]
+    refuses("regression_failed", ask, lab)
     lab.library.withdraw("l2", actor="writer", reason="cause_doubtful")
     assert "derivative_revoked" in problems(made, lab.library)
     refuses("lesson_unusable", ask, lab)
