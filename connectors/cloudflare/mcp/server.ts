@@ -82,6 +82,7 @@ export class McpServer {
   #principal: string | null = null;
   #revision: string | null = null;
   #ready = false;
+  #closed = false;
 
   /** Throws when a schema uses an unsupported keyword, is open, or a name suggests generic execution. */
   constructor(catalogue: readonly ToolDefinition[], host: Host, send: (message: JsonRecord) => void, limits: Limits = LIMITS) {
@@ -100,11 +101,12 @@ export class McpServer {
 
   /** Handle one decoded message. Requests run concurrently, so the returned promise can be left unawaited. */
   async receive(message: unknown): Promise<void> {
+    if (this.#closed) return;
     if (!isRecord(message) || message['jsonrpc'] !== '2.0') return this.#fail(null, -32600, 'Invalid request');
     const { id, method } = message;
     if (method === undefined) return; // a response; this server sends no requests
     if (typeof method !== 'string') return this.#fail(null, -32600, 'Invalid request');
-    const params = message['params'] ?? {};
+    const params = message['params'] === undefined ? {} : message['params'];
     if (id === undefined) { if (isRecord(params)) this.#notified(method, params); return; }
     if (typeof id !== 'string' && !Number.isSafeInteger(id)) return this.#fail(null, -32600, 'Invalid request id');
     const key = id as string | number;
@@ -126,7 +128,10 @@ export class McpServer {
     if (this.#ready && this.#limits.announces) this.#send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
   }
 
-  close(): void { for (const call of this.#active.values()) this.#stop(call, 'cancelled'); }
+  close(): void {
+    this.#closed = true;
+    for (const call of this.#active.values()) this.#stop(call, 'cancelled');
+  }
 
   #fail(id: string | number | null, code: number, message: string): void {
     this.#send({ jsonrpc: '2.0', ...(id === null ? { id: null } : { id }), error: { code, message } });
@@ -206,7 +211,7 @@ export class McpServer {
     const tool = typeof name === 'string' ? this.#tools.get(name) : undefined;
     if (!tool) throw new ProtocolError(-32602, 'Unknown tool');
     const { definition } = tool;
-    const input = params['arguments'] ?? {};
+    const input = params['arguments'] === undefined ? {} : params['arguments'];
     const grant = this.#grant();
     const started = performance.now();
     const asked = isRecord(input) && typeof input['deadlineMs'] === 'number' && input['deadlineMs'] > 0 ? input['deadlineMs'] : this.#limits.maxDeadlineMs;
@@ -241,6 +246,7 @@ export class McpServer {
       const ended = (): void => { this.#working.delete(taken); };
       taken.then(ended, ended);
       const value = await Promise.race([work, stopped]);
+      if (call.reason !== null) throw new Error('call_stopped');
       // The grant may have been withdrawn while the call ran. Its result is then no longer theirs to see.
       const now = this.#host.grant();
       if (!now?.tools.has(definition.name) || now.policyRevision !== grant.policyRevision || now.principal !== grant.principal) return await refuse(definition.mutating ? 'unknown_effect' : 'denied', 'grant_changed');

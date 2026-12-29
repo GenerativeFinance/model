@@ -90,6 +90,17 @@ test('discovery shows exactly the granted tools, with sealed cursors', async () 
   assert.deepEqual((await few.request('tools/list')).result.tools, []);
 });
 
+test('a closed server never handles another request and explicit null parameters are invalid', async () => {
+  const { server, sent, connector } = await session();
+  await server.receive({ jsonrpc: '2.0', id: 'null', method: 'tools/list', params: null });
+  assert.equal(sent.at(-1)?.error?.code, -32602);
+  const before = sent.length;
+  server.close();
+  await server.receive({ jsonrpc: '2.0', id: 'after', method: 'tools/call', params: { name: 'cf_list', arguments: common({ kind: 'worker', ...PAGE }) } });
+  assert.equal(sent.length, before);
+  assert.equal(connector.provider.calls.length, 0);
+});
+
 test('generic, duplicate and open tools are refused at start', () => {
   const base = CATALOGUE[0]!;
   const start = (catalogue: ToolDefinition[]) => () => new McpServer(catalogue, new ReferenceConnector(SCENARIOS['healthy']!), () => {});

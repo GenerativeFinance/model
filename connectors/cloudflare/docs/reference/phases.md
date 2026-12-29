@@ -26,7 +26,7 @@ A phase is complete when all of this holds. Otherwise the phase and everything a
 | `after` is the digest of the accepted record before it | `predecessor_missing_or_changed` |
 | Its work began after that acceptance | `began_before_predecessor_was_accepted` |
 | Every requirement is met by live evidence | `requirement_mock_only`, `requirement_failed`, `requirement_not_run`, ... |
-| A person who produced none of it accepted exactly this record after the evidence, and the review still holds | `review_none`, `review_unusable` |
+| The host has independently authenticated an acceptance from a human who produced none of the evidence. It matches this record, follows the evidence and remains valid | `review_none`, `review_unusable` |
 | Nobody rejected it | `review_rejected` |
 | The two shadow windows share no cases, no time and no source | `windows_...` |
 
@@ -35,11 +35,12 @@ else, and both end. A withdrawal has the same effect.
 
 A document that does not parse stops the whole answer with `unreadable_record`, because it could be a rejection.
 
-Each phase shows four things apart: `observed` (the scores), `missing`, `review` and `complete`. `until` says when a complete
-phase ends, because its record or an acceptance of it ends.
+Each phase shows its measured scores, missing inputs, review and cumulative completion. Its `until` includes the earliest expiry in the completed prefix.
+
+The host supplies `trustedReviews` to `advance` from its independent review register. `reviewDigest` identifies an exact review, including the record digest, reviewer, decision and review times. A review embedded in a submitted document contributes no acceptance by itself. A withdrawn review digest removes that acceptance. Only an authenticated reviewer handoff can populate this register. The offline fixtures use their own test-only register.
 
 `connector_receipt` takes the expected project and criteria as arguments and compares them. A receipt begins at the moment
-the report was made (`asked`) and ends no later than the `until` of every phase that it needs.
+the report was made (`asked`) and ends no later than the `until` of every phase that it needs. An otherwise eligible report needs `verified_report_digest` from the host's trusted evaluator output register. Use `qualification_report_digest` when the trusted evaluator publishes the report. An absent digest yields `report_unverified` and a different digest yields `report_changed`. Hashing an incoming file and passing its own digest adds no provenance.
 
 ## Old and new forms
 

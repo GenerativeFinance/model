@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { GATES, principal, type Gate } from '../../evaluation/gates.ts';
-import { advance, CRITERIA, ORDER, recordDigest, type EvidenceRecord, type PhaseBody, type PhaseRecord, type Question } from '../../evaluation/phases.ts';
+import { advance, CRITERIA, ORDER, recordDigest, reviewDigest, type EvidenceRecord, type PhaseBody, type PhaseRecord, type Question } from '../../evaluation/phases.ts';
 
 const file = new URL('../../evaluation/phases.json', import.meta.url);
 const sha = (n: number): string => n.toString(16).padStart(64, '0');
@@ -40,6 +40,8 @@ const CASES: Case[] = [
   { name: 'a whole reviewed history', records: history(), reached: 'bounded_autonomy' },
   { name: 'nothing', records: [], reached: null, problem: ['read_only', 'no_record'] },
   { name: 'the first two phases', records: history(2), reached: 'development', problem: ['security', 'no_record'] },
+  { name: 'reviews arrived without a verified register', question: { trustedReviews: [] }, records: history(), reached: null, problem: ['read_only', 'review_unusable'] },
+  { name: 'a previously trusted review is withdrawn', question: { withdrawn: [reviewDigest(history()[0]!.reviews[0]!)] }, records: history(), reached: null, problem: ['read_only', 'review_unusable'] },
   ...ORDER.slice(0, 4).map((gate, at): Case => ({ name: `${gate} is skipped`, records: history().filter((r) => r.body.gate !== gate), reached: ORDER[at - 1] ?? null, problem: [ORDER[at + 1]!, 'predecessor_missing_or_changed'] })),
   { name: 'mock evidence', records: history(5, { development: { body: first({ integration: 'mock' }) } }), reached: 'read_only', problem: ['development', 'requirement_mock_only'] },
   { name: 'the producer reviews, in other letters', records: history(5, { read_only: { reviews: (r) => { r[0]!.reviewer = 'BUILDER'; } } }), reached: null, problem: ['read_only', 'review_unusable'] },
@@ -70,7 +72,9 @@ const CASES: Case[] = [
   { name: 'two records for one phase', records: [...history(), ...history(1, { read_only: { body: (b) => { b.validUntil = day(299); } } })], reached: null, problem: ['read_only', 'several_records'] },
   { name: 'the same record twice', records: [...history(1), ...history(1)], reached: 'read_only' },
 ];
-const ask = (c: Case) => advance({ ...question, ...c.question }, c.records);
+const trusted = (records: readonly PhaseRecord[]) => records.flatMap((r) => r.reviews.map(reviewDigest));
+// Only this fixture owns the in-memory review register. Documents supplied by a caller cannot populate it.
+const ask = (c: Case) => advance({ ...question, trustedReviews: trusted(c.records as PhaseRecord[]), ...c.question }, c.records);
 
 for (const c of CASES) {
   test(`phases: ${c.name}`, () => {
@@ -99,13 +103,30 @@ test('a document that does not parse stops the whole answer', () => {
   assert.throws(() => advance({ ...question, now: 'today' }, []));
 });
 
+test('a self-contained report or an edited human review cannot advance a phase', () => {
+  const records = history();
+  assert.equal(advance(question, records).reached, null);
+  const trust = trusted(records);
+  const firstReview = records[0]!.reviews[0]!;
+  assert.equal(advance({ ...question, trustedReviews: trust, withdrawn: [reviewDigest(firstReview)] }, records).reached, null);
+  firstReview.reviewer = 'other-owner';
+  assert.equal(advance({ ...question, trustedReviews: trust }, records).reached, null);
+});
+
+test('a later phase inherits the validity of the whole approved prefix', () => {
+  const records = history(3, { read_only: { reviews: (r) => { r[0]!.expiresAt = day(250); } } });
+  const answered = advance({ ...question, trustedReviews: trusted(records) }, records);
+  assert.equal(answered.reached, 'security');
+  assert.equal(answered.phases[2]?.until, day(250));
+});
+
 test('the order of records, evidence and reviews makes no difference, and 1,000 records are cheap', () => {
   const plain = JSON.stringify(ask(CASES[0]!));
   const turned = history().reverse().map((r) => ({ reviews: [...r.reviews].reverse(), body: { ...r.body, evidence: [...r.body.evidence].reverse() } }));
-  assert.equal(JSON.stringify(advance(question, turned)), plain);
+  assert.equal(JSON.stringify(advance({ ...question, trustedReviews: trusted(turned) }, turned)), plain);
   const many = history(1, { read_only: { body: (b) => { b.evidence = Array.from({ length: 1000 }, (_, n) => ({ ...b.evidence[n % 6]!, set: sha(5000 + n) })); } } });
   const start = performance.now();
-  assert.equal(advance(question, many).reached, 'read_only');
+  assert.equal(advance({ ...question, trustedReviews: trusted(many) }, many).reached, 'read_only');
   const spent = performance.now() - start;
   console.log(`1,000 evidence records: ${spent.toFixed(1)} ms`);
   assert.ok(spent < 2000);

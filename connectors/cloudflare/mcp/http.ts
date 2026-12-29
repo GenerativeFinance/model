@@ -37,6 +37,7 @@ export interface HttpParts {
 }
 interface Session {
   readonly principal: string; readonly server: Receiver; used: number;
+  protocol: string | null;
   /** Requests that wait for an answer, by ID. */
   readonly waiting: Map<string | number, JsonRecord | null>;
 }
@@ -105,8 +106,8 @@ export class LocalHttp {
     const login = await this.#login(request);
     this.#sweep();
     if (request.method === 'DELETE') {
-      const [id] = this.#session(request, login);
-      this.#version(request);
+      const [id, session] = this.#session(request, login);
+      this.#version(request, session);
       this.#end(id);
       return new Response(null, { status: 204, headers: BASE });
     }
@@ -141,21 +142,25 @@ export class LocalHttp {
     return [id, session];
   }
 
-  #version(request: Request): void {
-    if (!(PROTOCOL_VERSIONS as readonly string[]).includes(request.headers.get('mcp-protocol-version') ?? '')) throw new Refused(400, 'MCP-Protocol-Version is missing or unknown');
+  #version(request: Request, session: Session): void {
+    if (session.protocol === null || request.headers.get('mcp-protocol-version') !== session.protocol) {
+      throw new Refused(400, 'MCP-Protocol-Version must match the negotiated version');
+    }
   }
 
-  async #post(request: Request, login: Login): Promise<Response> {
+  async #post(request: Request, initial: Login): Promise<Response> {
     if (request.headers.get('content-type')?.split(';')[0]!.trim().toLowerCase() !== 'application/json') throw new Refused(415, 'Content-Type must be application/json');
     const accept = (request.headers.get('accept') ?? '').toLowerCase();
     if (!accept.includes('application/json') || !accept.includes('text/event-stream')) throw new Refused(406, 'Accept must name application/json and text/event-stream');
     const message = await this.#body(request);
+    const login = await this.#login(request);
+    if (login.principal !== initial.principal) throw new Refused(401, 'Not authorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
     const id = message['id'];
     if (id !== undefined && typeof id !== 'string' && !Number.isSafeInteger(id)) throw new Refused(400, 'Invalid request id');
     const starts = message['method'] === 'initialize';
     if (starts && (id === undefined || request.headers.has('mcp-session-id'))) throw new Refused(400, 'A session starts once');
-    if (!starts) this.#version(request);
     const [name, session] = starts ? this.#open(login) : this.#session(request, login);
+    if (!starts) this.#version(request, session);
     if (id === undefined || message['method'] === undefined) {
       await session.server.receive(message);
       return new Response(null, { status: 202, headers: BASE });
@@ -173,8 +178,17 @@ export class LocalHttp {
       session.used = this.#parts.now();
     }
     if (starts && (answer === null || 'error' in answer)) this.#end(name);
-    // The session may have been revoked, or the token run out, while the call ran. The result is then not theirs to see.
+    // The session may have been revoked while the call ran. The result is then no longer theirs to see.
     else if (this.#sessions.get(name) !== session) throw new Refused(404, 'Session not found');
+    else if (starts && answer !== null) {
+      const result = answer['result'];
+      const protocol = isRecord(result) ? result['protocolVersion'] : null;
+      if (typeof protocol !== 'string' || !(PROTOCOL_VERSIONS as readonly string[]).includes(protocol)) {
+        this.#end(name);
+        throw new Refused(500, 'Invalid protocol negotiation');
+      }
+      session.protocol = protocol;
+    }
     if (login.expiresAtMs <= this.#parts.now()) throw new Refused(401, 'Not authorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
     // A cancelled call gets no message. An empty stream is how HTTP says so.
     if (answer === null) return new Response('', { status: 200, headers: { ...BASE, 'content-type': 'text/event-stream' } });
@@ -190,7 +204,7 @@ export class LocalHttp {
       if (waiting.has(key)) waiting.set(key, message);
     });
     const id = randomBytes(32).toString('base64url');
-    const session: Session = { principal: login.principal, server, used: this.#parts.now(), waiting };
+    const session: Session = { principal: login.principal, server, used: this.#parts.now(), protocol: null, waiting };
     this.#sessions.set(id, session);
     return [id, session];
   }
