@@ -129,6 +129,20 @@ test("the number that the provider has left is shared by all calls at once", asy
   assert.equal(rates.admit("vault", "rest", clock), 0, "after the reset only the published limit holds");
 });
 
+test("each named provider window is counted after a shorter one expires", () => {
+  const rates = new RateAccountant();
+  const clock = new ManualClock();
+  const rate = readRateHeaders({ ratelimit: '"burst";r=1;t=10, "long";r=2;t=300' }, clock.now());
+  rates.observe("vault", "rest", 200, rate, clock);
+  assert.equal(rates.admit("vault", "rest", clock), 0);
+  assert.equal(rates.admit("vault", "rest", clock), 10_000);
+  clock.advance(10_000);
+  assert.equal(rates.admit("vault", "rest", clock), 0);
+  assert.equal(rates.admit("vault", "rest", clock), 290_000);
+  clock.advance(290_000);
+  assert.equal(rates.admit("vault", "rest", clock), 0);
+});
+
 test("a hundred calls at once stay inside what the provider allows", async () => {
   let served = 0;
   const { run, transport } = setup(() => {

@@ -245,6 +245,17 @@ def test_pins_come_from_verified_ancestors_only(tmp_path: Path) -> None:
     assert find(git, [], "python", "ci", c[5]).good is None
 
 
+def test_skipped_and_cancelled_checks_do_not_move_the_first_failure(tmp_path: Path) -> None:
+    repo = Repo(tmp_path)
+    c = [repo.commit(str(n), {"a": f"{n}\n"}) for n in range(5)]
+    records = [
+        _record(sha, status)
+        for sha, status in zip(c, ("passed", "skipped", "cancelled", "unknown", "failed"), strict=True)
+    ]
+    pins = find(Git(repo.path), records, "python", "ci", c[-1])
+    assert (pins.good, pins.first_bad) == (c[0], c[-1])
+
+
 def test_scores_count_failed_attempts_and_false_causes(tmp_path: Path) -> None:
     here = lab("direct-call", tmp_path)
     right, _ = here.run()

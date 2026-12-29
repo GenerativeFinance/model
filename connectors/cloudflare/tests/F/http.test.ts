@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { test } from 'node:test';
-import { LocalHttp, SCOPE, type HttpParts, type Login } from '../../mcp/http.ts';
+import { fingerprint, LocalHttp, SCOPE, type HttpParts, type Login } from '../../mcp/http.ts';
 import type { JsonRecord } from '../../mcp/server.ts';
 import { SCENARIOS } from '../../simulator/fixtures.ts';
 import { ACCOUNT, ZONE } from '../../simulator/world.ts';
@@ -117,6 +117,7 @@ test('a session belongs to one login, and a foreign one looks like none', async 
   assert.equal((await send(ping, { 'mcp-session-id': null })).status, 400);
   assert.equal((await send(ping, { ...mine.headers, 'mcp-protocol-version': null })).status, 400);
   assert.equal((await send(ping, { ...mine.headers, 'mcp-protocol-version': '1999-01-01' })).status, 400);
+  assert.equal((await send(ping, { ...mine.headers, 'mcp-protocol-version': '2025-06-18' })).status, 400);
   assert.equal((await send(ping, mine.headers)).status, 200);
   assert.equal((await send(null, { ...mine.headers, authorization: `Bearer ${TOKENS.other}` }, 'DELETE')).status, 404);
   assert.equal((await send(null, mine.headers, 'DELETE')).status, 204);
@@ -125,6 +126,31 @@ test('a session belongs to one login, and a foreign one looks like none', async 
   const again = await start();
   known.clear();
   assert.equal((await send(ping, again.headers)).status, 401, 'a withdrawn token ends at once');
+});
+
+test('a session uses the negotiated older version and refuses tokens that expire or are withdrawn during upload', async () => {
+  const { clock, http, known, mine, send } = world();
+  const protocol = '2025-06-18';
+  const first = await send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { ...START, protocolVersion: protocol } });
+  assert.equal((await first.json() as any).result.protocolVersion, protocol);
+  const headers = { 'mcp-session-id': first.headers.get('mcp-session-id')!, 'mcp-protocol-version': protocol };
+  assert.equal((await send({ jsonrpc: '2.0', method: 'notifications/initialized' }, headers)).status, 202);
+  assert.equal((await send({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, headers)).status, 200);
+  const key = fingerprint(TOKENS.good), login = known.get(key)!;
+  for (const stop of [() => { clock.now += 1; }, () => known.delete(key)]) {
+    known.set(key, { ...login, expiresAtMs: clock.now + 1 });
+    let sendBody!: (body: Uint8Array) => void;
+    const body = new ReadableStream<Uint8Array>({ start(controller) { sendBody = (bytes) => { controller.enqueue(bytes); controller.close(); }; } });
+    const request = new Request(RESOURCE, { method: 'POST', headers: { ...headers, host: '127.0.0.1:4711',
+      authorization: `Bearer ${TOKENS.good}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body, duplex: 'half' } as RequestInit);
+    const pending = http.handle(request);
+    await new Promise<void>((ready) => setImmediate(ready));
+    stop();
+    sendBody(new TextEncoder().encode(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: LIST })));
+    assert.equal((await pending).status, 401);
+  }
+  assert.equal(mine.provider.calls.length, 0);
 });
 
 test('sessions end when nobody uses them, and there are only so many', async () => {

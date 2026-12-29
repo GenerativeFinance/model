@@ -40,9 +40,18 @@ class Meter:
     def __init__(self, world: World) -> None:
         self.world = world
         self.path = world.index.path
+        self.parsed = 0
+        parser = world.index._parser
+
+        def parse(raw: bytes, media_type: str) -> Any:
+            self.parsed += 1
+            return parser(raw, media_type)
+
+        world.index._parser = parse
 
     def step(self, action: Any) -> dict[str, Any]:
         db, calls = self.world.index.db, len(self.world.drive.calls)
+        parsed = self.parsed
         rows, locks, journal, since = db.total_changes, [0.0], [0], [0.0]
         beside = self.path.with_name(self.path.name + "-journal") if self.path else None
 
@@ -66,6 +75,11 @@ class Meter:
             "journal_kb": max(journal) // 1024,
             "drive": dict(Counter(kind for kind, _ in self.world.drive.calls[calls:])),
             "peak_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024,
+            "parsed_files": self.parsed - parsed,
+            "database_kib": sum(
+                path.stat().st_size for path in (self.path, self.world.research.path) if path is not None
+            )
+            // 1024,
         }
 
 
@@ -76,7 +90,7 @@ def measure(chunks: int) -> dict[str, Any]:
         names = [world.add(f"file-{n:06d}", f"Note {n}", body(n)) for n in range(chunks // PER_FILE)]
         grant(world, names, "rev-1")
         meter = Meter(world)
-        out: dict[str, Any] = {"chunks": chunks, "first_import": meter.step(world.sync)}
+        out: dict[str, Any] = {"integration": "mock", "chunks": chunks, "first_import": meter.step(world.sync)}
         out["nothing_changed"] = meter.step(world.sync)
         world.change(names[1], body(1, 1))
         grant(world, names[1:2], "rev-2")

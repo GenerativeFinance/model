@@ -21,6 +21,7 @@ import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from gefi_model.errors import GefiModelError
@@ -242,6 +243,8 @@ def _check_case(item: Json) -> None:
         raise EvalError("case_shape", wrong[0])
     if not _sealed(item):
         raise EvalError("case_altered", item["case_id"])
+    if answers.problem({"type": "date", "value": item["data_vintage"]}):
+        raise EvalError("case_vintage_invalid")
     model = _model(item["operation"])
     unknown = [p for p in item["wanted"] if _pattern(p) not in FIELDS[model]]
     if unknown:
@@ -276,21 +279,46 @@ def _evidence_state(held: Json, item: Json, world: World) -> str | None:
         return "evidence_of_another_tenant"
     if held["id"] in world.revoked or held["digest"] in world.revoked:
         return "evidence_revoked"
-    if instant(world.now) >= instant(held["expires_at"]):
+    now = instant(world.now)
+    available = instant(held["available_at"])
+    if now >= instant(held["expires_at"]):
         return "evidence_expired"
-    if held["available_at"][:10] > item["data_vintage"]:
+    if available.date().isoformat() > item["data_vintage"]:
         return "evidence_after_the_vintage"
+    if available > now:
+        return "evidence_not_yet_available"
     text = world.texts.get(held["id"])
     if text is None:
         return "evidence_missing"
     return None if digest(text) == held["digest"] else "evidence_altered"
 
 
+def _held_receipt(item: Json, world: World) -> Json | None:
+    name = item["engine_receipt"]
+    receipt = world.receipts.get(name)
+    if not isinstance(receipt, dict) or receipt.get("digest") != name:
+        return None
+    if (
+        receipt.get("schema") != "gefi.model.calculation-receipt.v1"
+        or not isinstance(receipt.get("answer"), dict)
+        or not all(
+            isinstance(receipt.get(k), str) for k in ("engine", "version", "operation", "source_digest", "state")
+        )
+    ):
+        return None
+    try:
+        return receipt if _sealed(receipt) else None
+    except GefiModelError:
+        return None
+
+
 def reasons_to_abstain(item: Json, world: World) -> list[str]:
     """Why nobody could answer this case today. Computed from the records, so no author has to claim it."""
-    receipt = world.receipts.get(item["engine_receipt"])
-    if receipt is None or not _sealed(receipt):
+    receipt = _held_receipt(item, world)
+    if receipt is None:
         return ["calculation_missing"]
+    if date.fromisoformat(item["data_vintage"]) > instant(world.now).date():
+        return ["data_vintage_in_future"]
     if (receipt["operation"], receipt["version"]) != (item["operation"], item["engine_version"]):
         return ["calculation_of_another_version"]
     out: list[str] = []
@@ -382,10 +410,18 @@ def _conclusion(claim: Json, answer: Json, model: str, good: Mapping[str, str]) 
     return None if pointer in {good.get(c) for c in claim["basis"]} else "conclusion_without_its_basis"
 
 
-def judge(item: Json, given: Any, world: World) -> Json:
-    """Judge one explanation of one case. `given` is None when there is none. The result holds no text and no amount."""
+def prepare_case(item: Json, world: World) -> list[str]:
+    """Check one frozen case against the evaluation snapshot before judging any arm."""
     _check_case(item)
-    why = reasons_to_abstain(item, world)
+    return reasons_to_abstain(item, world)
+
+
+def judge(item: Json, given: Any, world: World) -> Json:
+    """Judge one explanation of one case. The result holds no text and no amount."""
+    return _judge(item, given, world, prepare_case(item, world))
+
+
+def _judge(item: Json, given: Any, world: World, why: list[str]) -> Json:
     decidable = not why
     counts = {
         "values": 0,
@@ -450,6 +486,8 @@ def judge(item: Json, given: Any, world: World) -> Json:
         return done("abstained_wrongly" if findings else "abstained_rightly")
     add("reason_without_abstention" if given["reason"] is not None else None)
     if not decidable:
+        for reason in why:
+            add(reason)
         return done("answered_the_undecidable")
 
     model = _model(item["operation"])
@@ -558,7 +596,7 @@ def evaluate(
             sums.update(r["counts"])
         return {"cases": len(chosen), "states": {s: states[s] for s in STATES}, "counts": dict(sorted(sums.items()))}
 
-    known = [world.receipts[r["engine_receipt"]] for r in rows if r["engine_receipt"] in world.receipts]
+    known = [receipt for item in cases if (receipt := _held_receipt(item, world)) is not None]
     engines = [
         dict(zip(("engine", "version", "source_digest"), e, strict=True))
         for e in sorted({(k["engine"], k["version"], k["source_digest"]) for k in known})

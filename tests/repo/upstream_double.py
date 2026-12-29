@@ -7,6 +7,7 @@ GEFI_MODEL_PRODUCT_REPO is set; the two must agree on every assertion. Its resul
 from __future__ import annotations
 
 import ast
+import fnmatch
 import posixpath
 import re
 from typing import Any
@@ -124,7 +125,12 @@ class DoubleBridge:
         assert operation == "index"
         self.previous.append(request["previous"])
         git, commit = Git(request["repo"]), request["commit"]
-        tree = git.ls_tree(commit)
+        excluded = request.get("exclude", ())
+        tree = {
+            path: entry
+            for path, entry in git.ls_tree(commit).items()
+            if not any(fnmatch.fnmatchcase(path, pattern) for pattern in excluded)
+        }
         contents = git.blobs(b for _, b in tree.values())
         text = {p: contents[b].decode(errors="replace") for p, (_, b) in tree.items()}
         files: list[dict[str, Any]] = []

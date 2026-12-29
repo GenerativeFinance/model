@@ -14,6 +14,7 @@ import { ApprovalRef, Label, Timestamp, unique } from "../contracts/v1/primitive
 import { API_BASE, API_ORIGIN, API_VERSION, OPERATIONS, REGISTRY_DIGEST } from "../registry/registry.ts";
 import type { Operation } from "../registry/registry.ts";
 import { spent, VolatileLedger } from "./canary.ts";
+import { discard, MAX_BODY_CHUNKS } from "./body.ts";
 import type { CanaryKey, CanaryLedger, CanaryOutcome, CanaryRequest, CanaryUsage } from "./canary.ts";
 import { systemClock, timestamp } from "./clock.ts";
 import { DOCUMENTS } from "./providers/graphql.ts";
@@ -128,6 +129,10 @@ export class RemoteReads implements TransportPort {
   constructor(config: unknown, network: NetworkPort, clock: Clock = systemClock, ledger?: CanaryLedger) {
     const parsed = CanaryConfig.safeParse(config);
     if (!parsed.success) throw new TypeError("the canary configuration is not valid");
+    Object.freeze(parsed.data.operations);
+    Object.freeze(parsed.data.zone_ids);
+    Object.freeze(parsed.data.authorization);
+    Object.freeze(parsed.data.limits);
     this.config = Object.freeze(parsed.data);
     this.integration = network.integration;
     this.#network = network;
@@ -138,12 +143,13 @@ export class RemoteReads implements TransportPort {
     this.#key = authorization && { ref: authorization.ref, config: digest(parsed.data as unknown as Json), registry: REGISTRY_DIGEST, integration: network.integration };
   }
 
-  /** The reason why this operation would be refused now, or null. Asked before a credential is fetched. */
-  refusal(operationId: string): Reason | null {
+  /** Inspect without writing by default. An attempt to send records expiry before any credential is fetched. */
+  refusal(operationId: string, recordExpiry = false): Reason | null {
     const { enabled, authorization, limits } = this.config;
     const now = this.#clock.now();
     if (!enabled || !authorization) return "remote_disabled";
-    if (now < Date.parse(authorization.starts_at) || now >= Date.parse(authorization.expires_at)) return "remote_disabled";
+    if (now < Date.parse(authorization.starts_at)) return "remote_disabled";
+    if (now >= Date.parse(authorization.expires_at)) return (recordExpiry ? this.#expire() : null) ?? "remote_disabled";
     if (!this.#allowed.has(operationId) || !isEligible(OPERATIONS.get(operationId))) return "remote_disabled";
     const ledger = this.#ledger;
     if (ledger === null || (this.integration !== "mock" && ledger.durable !== true)) return "dependency_missing";
@@ -157,7 +163,8 @@ export class RemoteReads implements TransportPort {
   }
 
   async send(request: ProviderRequest, signal: AbortSignal): Promise<ProviderResponse> {
-    const reason = this.refusal(request.operationId) ?? (this.#inScope(request) ? null : "resource_not_assigned");
+    if (signal.aborted) return this.#refuse("cancelled");
+    const reason = this.refusal(request.operationId, true) ?? (this.#inScope(request) ? null : "resource_not_assigned");
     if (reason) return this.#refuse(reason);
     const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => HEADERS.has(name)));
     if (!/^Bearer [A-Za-z0-9._~+/=-]{8,512}$/.test(headers["authorization"] ?? "")) return this.#refuse("dependency_failed");
@@ -183,6 +190,12 @@ export class RemoteReads implements TransportPort {
       }));
     };
     let response: ProviderResponse;
+    // SQLite can wait for another process. A reservation still counts if the call expired or was cancelled while waiting.
+    const expired = this.#clock.now() >= Date.parse(this.config.authorization!.expires_at);
+    if (expired || both.aborted) {
+      note("failed", null, 0, null, null);
+      return this.#refuse(expired ? this.#expire() ?? "remote_disabled" : "cancelled");
+    }
     try {
       response = await abortable(this.#network.fetch(request.url, { method: request.method, headers, body: request.body, signal: both }), both);
     } catch (error) {
@@ -193,7 +206,7 @@ export class RemoteReads implements TransportPort {
     const { status } = response;
     const received = Object.fromEntries(Object.entries(response.headers).map(([name, value]) => [name.toLowerCase(), value]));
     const { remaining } = readRateHeaders(received, this.#clock.now());
-    const drop = () => void Promise.resolve(response.body[Symbol.asyncIterator]().return?.()).catch(() => undefined);
+    const drop = () => discard(response.body[Symbol.asyncIterator]());
     if (status === 0 || (status >= 300 && status < 400)) {
       // This API has no reason to redirect. Whatever answers is not what was reviewed.
       drop();
@@ -211,6 +224,7 @@ export class RemoteReads implements TransportPort {
     const body = async function* () {
       const hash = createHash("sha256");
       let bytes = 0;
+      let fragments = 0;
       let outcome: CanaryOutcome = "interrupted";
       const source = response.body[Symbol.asyncIterator]();
       try {
@@ -218,7 +232,7 @@ export class RemoteReads implements TransportPort {
           const next = await abortable(source.next(), both);
           if (next.done) break;
           bytes += next.value.byteLength;
-          if (bytes > limits.response_bytes) {
+          if (bytes > limits.response_bytes || ++fragments > MAX_BODY_CHUNKS) {
             outcome = "too_large";
             throw new ConnectorError("response_too_large");
           }
@@ -227,7 +241,7 @@ export class RemoteReads implements TransportPort {
         }
         outcome = "answered";
       } finally {
-        if (outcome !== "answered") void Promise.resolve(source.return?.()).catch(() => undefined);
+        if (outcome !== "answered") discard(source);
         note(outcome, status, bytes, outcome === "answered" ? hash.digest("hex") : null, remaining);
       }
     };
@@ -254,6 +268,15 @@ export class RemoteReads implements TransportPort {
       this.#broken = true;
       throw new ConnectorError("audit_failed");
     }
+  }
+
+  #expire(): Reason | null {
+    const { durable } = this;
+    if (!this.#key || !this.#ledger || (!durable && this.integration !== "mock")) return null;
+    return attempt(() => {
+      this.#record(() => this.#ledger!.stop(this.#key!, "remote_disabled"));
+      return null;
+    });
   }
 
   #refuse(reason: Reason): never {

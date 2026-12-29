@@ -49,6 +49,13 @@ test("error shares give degraded and unavailable at the limits", () => {
   assert.equal(state({}, { requests: series("requests", [1000, null, null, null, null, null]), errors: series("errors", [600, null, null, null, null, null]) })[0], "unavailable");
 });
 
+test("unmatched or contradictory counters cannot establish health or an outage", () => {
+  const lagging = { errors: series("errors", [0, 0, 0, 0, 0, null]) };
+  assert.deepEqual(state({}, lagging), ["unknown", ["availability:signals_not_aligned"]]);
+  const impossible = { errors: series("errors", [1_001, 0, 0, 0, 0, 0]) };
+  assert.deepEqual(state({}, impossible), ["unknown", ["availability:conflicting_counts"]]);
+});
+
 test("a small sample proves neither trouble nor health", () => {
   const of = (requests: number, errors: number, interval: number) => state({}, { requests: series("requests", flat(requests), {}, interval), errors: series("errors", flat(errors), {}, interval) });
   assert.deepEqual(of(1_000, 20, 1_000), ["unknown", ["availability:sample_cannot_confirm_errors"]]);

@@ -4,7 +4,7 @@ import { effectiveCount } from "../metrics/query.ts";
 import type { ServiceFacts, Snapshot } from "./observe.ts";
 
 export type SymptomKind =
-  | "errors" | "unavailable" | "latency" | "backlog" | "binding" | "release_mismatch" | "not_ready" | "usage_spike" | "telemetry_gap";
+  | "errors" | "unavailable" | "latency" | "backlog" | "binding" | "release_mismatch" | "not_ready" | "usage_spike" | "security_spike" | "telemetry_gap";
 
 export interface Symptom {
   readonly ref: string;
@@ -51,10 +51,45 @@ const KIND: Partial<Record<string, SymptomKind>> = {
   availability: "errors", http_status: "errors", error_budget: "errors", latency: "latency", queue: "backlog", bindings: "binding", release: "release_mismatch", probe: "not_ready",
 };
 
+const SECURITY_WINDOW = 30 * MINUTE;
+
+export function securityWindow(snapshot: Snapshot): { from: number; middle: number; to: number } | null {
+  const { timeline } = snapshot;
+  const to = snapshot.window.to, middle = to - SECURITY_WINDOW, from = middle - SECURITY_WINDOW;
+  if (to > snapshot.at || timeline.window.to < to || timeline.window.from > from ||
+    timeline.gaps.some((g) => g.category === "security" && g.from < to && g.to > from) ||
+    timeline.entries.some((e) => e.category === "security" && e.skewed && e.eventTime >= from && e.eventTime < to && snapshot.services.has(e.ref))) return null;
+  return { from, middle, to };
+}
+
+/** Proposed shadow rule. A count comparison requires complete, unsampled redacted exports for both windows. */
+function securityCounts(snapshot: Snapshot): Map<string, { recent: number; baseline: number; onset: number }> {
+  const window = securityWindow(snapshot);
+  const counts = new Map<string, { recent: number; baseline: number; onset: number }>();
+  if (!window) return counts;
+  const { from, middle, to } = window;
+  const ids = new Set<string>();
+  for (const event of snapshot.timeline.entries) {
+    if (event.category !== "security" || event.eventTime < from || event.eventTime >= to || !snapshot.services.has(event.ref)) continue;
+    if (event.code !== "blocked" && event.code !== "challenged") continue;
+    const key = `${event.ref}|${event.id}`;
+    if (ids.has(key)) continue;
+    ids.add(key);
+    const total = counts.get(event.ref) ?? { recent: 0, baseline: 0, onset: to };
+    if (event.eventTime >= middle) {
+      total.recent += 1;
+      total.onset = Math.min(total.onset, event.eventTime);
+    } else total.baseline += 1;
+    counts.set(event.ref, total);
+  }
+  return counts;
+}
+
 export function symptoms(snapshot: Snapshot): Symptom[] {
   const out: Symptom[] = [];
+  const security = securityCounts(snapshot);
   for (const [ref, facts] of [...snapshot.services].sort(([a], [b]) => byText(a, b))) {
-    const add = (kind: SymptomKind, onset: number | null, check: Check | { name: string }): void => {
+    const add = (kind: SymptomKind, onset: number | null, check: Check | { name: string; evidence?: object }): void => {
       if (!out.some((s) => s.ref === ref && s.kind === kind)) out.push({ ref, kind, onset, check: check.name, digest: digest({ ref, kind, check }) });
     };
     const errorsFrom = onsetOf(facts);
@@ -75,6 +110,10 @@ export function symptoms(snapshot: Snapshot): Symptom[] {
     }
     const spike = facts.usageAnomalies?.found.at(-1);
     if (spike) add("usage_spike", spike.from, { name: "usage" });
+    const activity = security.get(ref);
+    if (activity && activity.recent >= 20 && activity.recent - activity.baseline >= 15 && activity.recent >= 3 * activity.baseline) {
+      add("security_spike", activity.onset, { name: "security_events", evidence: activity });
+    }
   }
   return out;
 }

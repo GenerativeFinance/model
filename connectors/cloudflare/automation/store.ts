@@ -117,6 +117,12 @@ export class MonitorStore implements ReceiptPort, LeaseStore, HaltMemory, Patrol
         const newest = this.#db.prepare("SELECT MAX(fence) AS fence FROM receipts WHERE runbook = ? AND target = ? AND result = 'started'").get(receipt.runbook, receipt.target);
         if (receipt.fence === null || Number(newest?.["fence"] ?? 0) >= receipt.fence) throw new SignalError("conflict", "lease_outdated");
       }
+      if (receipt.result === "would_run" && receipt.fence !== null) {
+        this.#whole("leases");
+        const key = `${this.owner.project}/${this.owner.env}/${receipt.runbook}/${receipt.target}`;
+        const lease = this.#db.prepare("SELECT fence, expires_at FROM leases WHERE key = ?").get(key);
+        if (!lease || lease["fence"] !== receipt.fence || Number(lease["expires_at"]) <= receipt.at) throw new SignalError("conflict", "lease_outdated");
+      }
       const chain = link(String(this.#anchor()["head"]), stated);
       this.#db.prepare("INSERT INTO receipts (digest, id, runbook, target, at, result, fence, body, chain) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(stated, receipt.id, receipt.runbook, receipt.target, receipt.at, receipt.result, receipt.fence, JSON.stringify(body), chain);
@@ -233,9 +239,11 @@ export class MonitorStore implements ReceiptPort, LeaseStore, HaltMemory, Patrol
   // Leases
 
   async read(key: string): Promise<Lease | null> {
-    this.#whole("leases");
-    const row = this.#db.prepare("SELECT * FROM leases WHERE key = ?").get(key);
-    return row ? { key, owner: String(row["owner"]), fence: Number(row["fence"]), expiresAt: Number(row["expires_at"]) } : null;
+    return this.#look(() => {
+      this.#whole("leases");
+      const row = this.#db.prepare("SELECT * FROM leases WHERE key = ?").get(key);
+      return row ? { key, owner: String(row["owner"]), fence: Number(row["fence"]), expiresAt: Number(row["expires_at"]) } : null;
+    });
   }
 
   async swap(key: string, expected: number, next: Lease): Promise<boolean> {
@@ -254,9 +262,11 @@ export class MonitorStore implements ReceiptPort, LeaseStore, HaltMemory, Patrol
 
   /** Each halt and each end of one is a row that stays. The last one counts, and a row without a cause is an end. */
   halted(): Halt | null {
-    this.#whole("halts");
-    const row = this.#db.prepare("SELECT * FROM halts ORDER BY seq DESC LIMIT 1").get();
-    return row && row["cause"] !== null ? { cause: String(row["cause"]) as HaltCause, at: row["at"] === null ? null : Number(row["at"]) } : null;
+    return this.#look(() => {
+      this.#whole("halts");
+      const row = this.#db.prepare("SELECT * FROM halts ORDER BY seq DESC LIMIT 1").get();
+      return row && row["cause"] !== null ? { cause: String(row["cause"]) as HaltCause, at: row["at"] === null ? null : Number(row["at"]) } : null;
+    });
   }
 
   remember(halt: Halt | null): void {
@@ -272,12 +282,14 @@ export class MonitorStore implements ReceiptPort, LeaseStore, HaltMemory, Patrol
   // Patrol
 
   load(): string | null {
-    const row = this.#db.prepare("SELECT * FROM patrol").get();
-    const stated = this.#anchor()["patrol"];
-    if (!row && stated === null) return null;
-    const body = String(row?.["body"]);
-    if (!row || digest(body) !== stated) throw damaged();
-    return body;
+    return this.#look(() => {
+      const row = this.#db.prepare("SELECT * FROM patrol").get();
+      const stated = this.#anchor()["patrol"];
+      if (!row && stated === null) return null;
+      const body = String(row?.["body"]);
+      if (!row || digest(body) !== stated) throw damaged();
+      return body;
+    });
   }
 
   /** `before` is what the writer last read or wrote. If another observer wrote since then, nothing is stored. */

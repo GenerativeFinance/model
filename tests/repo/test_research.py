@@ -68,10 +68,10 @@ def test_an_earlier_date_uses_what_was_known_then(library: Library) -> None:
         Scope("desk", LATE, NOW)
 
 
-def test_a_withdrawn_source_leaves_only_its_name(library: Library) -> None:
+def test_a_withdrawn_source_is_absent_from_the_brief(library: Library) -> None:
     brief = library.brief("How much did momentum portfolios lose after a market rebound?", DESK)
     assert brief["failure"]["code"] == "no_supporting_source"
-    assert "recalled-study" in " ".join(brief["limitations"])
+    assert "recalled-study" not in json.dumps(brief)
     assert "38" not in json.dumps({k: v for k, v in brief.items() if k != "brief_sha256"})
 
 
@@ -79,6 +79,26 @@ def test_a_withdrawal_does_not_bring_back_the_older_revision(document: dict[str,
     newest = next(r for r in document["revisions"] if (r["source_id"], r["revision"]) == ("harbor-10k", "r2"))
     newest["withdrawn_at"] = "2026-09-01T00:00:00Z"
     assert "harbor-10k" not in _cited(Library.load(document).brief(REVENUE, DESK))
+
+
+def test_expiring_the_latest_revision_does_not_restore_an_older_one(document: dict[str, Any]) -> None:
+    newest = next(r for r in document["revisions"] if (r["source_id"], r["revision"]) == ("harbor-10k", "r2"))
+    newest["read_until"] = NOW
+    library = Library.load(document)
+    assert "harbor-10k" not in _cited(library.brief(REVENUE, DESK))
+    earlier = Scope("desk", "2026-04-01T00:00:00Z", NOW)
+    assert _cited(library.brief(REVENUE, earlier)) == ["harbor-10k"]
+
+
+def test_explicit_model_identity_is_not_a_near_match(document: dict[str, Any]) -> None:
+    note = next(r for r in document["revisions"] if r["source_id"] == "harbor-note")
+    note["models"] = ["GF-M138"]
+    filing = next(r for r in document["revisions"] if (r["source_id"], r["revision"]) == ("harbor-10k", "r2"))
+    filing["models"] = ["GF-M38"]
+    library = Library.load(document)
+    question = "What was Harbor revenue for fiscal 2025 in GF-M38?"
+    assert _cited(library.brief(question, DESK)) == ["harbor-10k"]
+    assert library.search(question.replace("GF-M38", "GF-M380"), DESK) == []
 
 
 def test_a_brief_stops_being_shown_when_its_source_is_withdrawn(document: dict[str, Any]) -> None:
@@ -158,6 +178,31 @@ def test_an_edited_brief_is_refused_even_with_a_new_digest(library: Library) -> 
         library.verify(edited, DESK)
     with pytest.raises(ResearchError, match="quote_not_in_source"):
         library.verify(_reseal(edited), DESK)
+
+
+def test_a_valid_line_cannot_be_relabelled_as_another_section(library: Library) -> None:
+    brief = library.brief(REVENUE, DESK)
+    brief["source_statements"][0]["citation"]["section"] = "Source did not have this heading"
+    with pytest.raises(ResearchError, match="citation_not_current"):
+        render(library, _reseal(brief), DESK)
+
+
+def test_a_conflict_cannot_change_currency_and_keep_its_support(library: Library) -> None:
+    brief = library.brief(REVENUE, DESK)
+    conflict = next(c for c in brief["conflicts"] if c["basis"] == "different_values")
+    conflict["positions"][0]["unit"] = "EUR"
+    with pytest.raises(ResearchError, match="citation_not_current"):
+        render(library, _reseal(brief), DESK)
+
+
+def test_a_consumer_cannot_render_a_brief_from_after_its_own_cutoff(library: Library) -> None:
+    brief = library.brief(REVENUE, DESK)
+    earlier = Scope("desk", "2026-04-01T00:00:00Z", NOW)
+    with pytest.raises(ResearchError, match="brief_after_cutoff"):
+        render(library, brief, earlier)
+    assert library.check_draft([{"text": "1840.75", "run_id": "run-lease-1", "field": "lease_liability"}], earlier) == [
+        {"sentence": 0, "problem": "run_not_available"}
+    ]
 
 
 def test_a_brief_that_names_what_is_not_there_is_refused_with_a_code(library: Library) -> None:

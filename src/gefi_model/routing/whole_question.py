@@ -19,7 +19,7 @@ import re
 from collections.abc import Callable, Sequence
 
 from gefi_model.adapters.inference.profiling.canon import Record
-from gefi_model.routing import consistency
+from gefi_model.routing import consistency, intent
 from gefi_model.routing.finance import CLARIFY, Vote
 from gefi_model.routing.finance_routers import RuleRouter, asks_for_an_act
 
@@ -117,6 +117,9 @@ class WholeQuestionRouter:
         entry = next((item for item in offered if item["operation"] == vote.choice), None)
         if entry is None:
             return vote
+        goal = intent.ambiguous_goal(text, entry["kind"], entry["operation"])
+        if goal:
+            return Vote(CLARIFY, goal, (entry["operation"],))
         strange = left_over(text, entry)
         if not strange:
             return vote

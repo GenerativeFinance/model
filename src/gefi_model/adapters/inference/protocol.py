@@ -61,19 +61,23 @@ class Fragments:
     """The parts of tool calls of a runtime that sends them in pieces. They arrive one call after the other."""
 
     def __init__(self, max_output_tokens: int) -> None:
-        self.calls: list[Record] = []
+        self._parts: list[tuple[str, list[str]]] = []
         self.left = max_bytes(max_output_tokens)
 
+    @property
+    def calls(self) -> list[Record]:
+        return [{"name": name, "arguments": "".join(arguments)} for name, arguments in self._parts]
+
     def add(self, index: Any, name: Any, arguments: Any) -> None:
-        if type(index) is not int:
+        if type(index) is not int or index < 0:
             raise _malformed()
         self.left -= _size(name) + _size(arguments)
         if self.left < 0 or index >= MAX_CALLS:
             raise Refusal("transport_response_too_large")
-        if index == len(self.calls) and name:
-            self.calls.append({"name": name, "arguments": arguments})
-        elif index == len(self.calls) - 1 and not name:
-            self.calls[index]["arguments"] += arguments
+        if index == len(self._parts) and name:
+            self._parts.append((name, [arguments]))
+        elif index == len(self._parts) - 1 and not name:
+            self._parts[index][1].append(arguments)
         else:  # a gap, a part of an earlier call, a call without a name or with a second one
             raise _malformed()
 

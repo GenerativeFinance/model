@@ -166,11 +166,14 @@ class AgentTest(Stack):
             agent.propose = cancelled
             outcome = agent.run("Count.")
             self.assertEqual((outcome.reason, outcome.steps), ("cancelled", ()))
-        silent = "import sys,json\nfor l in sys.stdin:\n m=json.loads(l)\n p={}\n" + (
-            " r={'initialize':{'protocolVersion':'2025-11-25','serverInfo':p},'tools/list':{'tools':[{'name':"
-            "'cf_list','description':'','annotations':{'readOnlyHint':True},'inputSchema':{'type':'object','properties':{},"
-            "'required':[],'additionalProperties':False}}]}}.get(m.get('method'))\n"
-            " if r: print(json.dumps({'jsonrpc':'2.0','id':m['id'],'result':r}),flush=True)\n"
+        silent = (
+            "import sys,json\nfor l in sys.stdin:\n m=json.loads(l)\n p={'name':'cloudflare-connector','version':'1'}\n"
+            + (
+                " r={'initialize':{'protocolVersion':'2025-11-25','serverInfo':p},'tools/list':{'tools':[{'name':"
+                "'cf_list','description':'','annotations':{'readOnlyHint':True},'inputSchema':{'type':'object','properties':{},"
+                "'required':[],'additionalProperties':False},'outputSchema':{'type':'object'}}]}}.get(m.get('method'))\n"
+                " if r: print(json.dumps({'jsonrpc':'2.0','id':m['id'],'result':r}),flush=True)\n"
+            )
         )
         with McpClient([sys.executable, "-c", silent], {}, timeout=30) as client:
             agent = self.agent(client, Script(call("cf_list")))

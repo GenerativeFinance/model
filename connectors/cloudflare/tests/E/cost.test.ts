@@ -75,6 +75,12 @@ test("hours that nobody reported are unknown, and late rows are never paid twice
   assert.equal(text(estimate(scope(), [use("a", 0)], card, "USD", window).total!), "0", "a reported zero is a zero");
 });
 
+test("foreign usage does not change validation, deduplication or an owned cost estimate", () => {
+  const owned = use("same", 2);
+  const foreign = use("same", -7, { ref: "other-worker" });
+  assert.deepEqual(estimate(scope(), [owned, foreign, foreign], card, "USD", window), estimate(scope(), [owned], card, "USD", window));
+});
+
 test("sampled usage gives a range beside the estimate", () => {
   const sampled = use("a", 1_000_000, { sampled: { low: 500_000, high: 2_000_000 } });
   const report = estimate(scope(), [sampled, use("b", 1_000_000, { ref: "worker-b" })], card, "USD", window);
@@ -97,6 +103,12 @@ test("shared usage is divided only under a rule of the owner", () => {
   const rule = { id: "rule-1", service: "worker", weights: new Map([["demo-gefi", 1], ["demo-other", 3]]) };
   const report = estimate(scope(), [use("s", 4_000_000, { ref: null })], card, "USD", window, [rule]);
   assert.deepEqual([text(report.total!), report.items[0]!.attribution, report.items[0]!.confidence, report.sharedUnattributed], ["0.3", "allocated", "low", false]);
+  const sharedOnly = estimate(scope(), [use("s", 1, { ref: null })], card, "USD", window);
+  assert.deepEqual([sharedOnly.total, sharedOnly.reason], [null, "shared_usage_unattributed"]);
+  const tiny = [use("s", 1, { ref: null })], even = { ...rule, weights: new Map([["demo-gefi", 1], ["demo-other", 1]]) };
+  const pieces = ["demo-gefi", "demo-other"].map((project) => estimate(scope({ project }), tiny, card, "USD", window, [even]).items[0]!.quantity);
+  assert.equal(pieces.reduce((a, b) => a + b), 1);
+  assert.throws(() => estimate(scope(), tiny, card, "USD", window, [even, rule]), code("allocation_rule_repeated"));
 });
 
 const charge = (id: string, amount: string, change: Record<string, unknown> = {}): Record<string, unknown> =>

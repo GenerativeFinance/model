@@ -132,6 +132,61 @@ const decide = (to: Mode, at: number, change: Partial<OperatorDecision> = {}): O
 async function enable(autonomy: Autonomy, at = NOW): Promise<void> { for (const to of ["propose", "shadow", "enabled"] as const) await autonomy.change(decide(to, at), at, PRETEND); }
 const ask = (id: string, target = "worker-a") => ({ id, runbook: "retry_inventory_read", revision: 1, target, scope: SCOPE, expiresAt: NOW + 30 * DAY, requestedBy: "monitor" as const });
 
+test("overlapping shadow decisions share a durable cooldown and never run an effect", () => inFolder(async (folder) => {
+  const path = join(folder, "m.db"), left = new MonitorStore(path, OWNER), right = new MonitorStore(path, OWNER);
+  let arrived = 0, release: () => void = () => undefined;
+  const gate = new Promise<void>((ready) => { release = ready; });
+  let effects = 0;
+  const ports: EngineParts["effects"] = {
+    preconditions: async (id) => {
+      arrived += 1;
+      if (arrived === 2) release();
+      await gate;
+      return new Set(runbook(id).preconditions);
+    },
+    run: () => { effects += 1; return Promise.resolve("succeeded"); },
+  };
+  const a = engineOn(left, { effects: ports }), b = engineOn(right, { effects: ports, worker: "w2" });
+  for (const { autonomy } of [a, b]) for (const to of ["propose", "shadow"] as const) await autonomy.change(decide(to, NOW), NOW, PRETEND);
+  const decisions = await Promise.all([a.engine.handle(ask("first")), b.engine.handle(ask("second"))]);
+  assert.deepEqual(decisions.map((r) => r.result).sort(), ["refused", "would_run"]);
+  assert.ok(decisions.some((r) => r.reason === "lease_held" || r.reason === "cooldown"));
+  assert.equal(effects, 0);
+  left.close(); right.close();
+  const reopened = new MonitorStore(path, OWNER), resumed = engineOn(reopened);
+  for (const to of ["propose", "shadow"] as const) await resumed.autonomy.change(decide(to, NOW), NOW, PRETEND);
+  assert.equal((await resumed.engine.handle(ask("after-restart"))).reason, "cooldown");
+  assert.deepEqual(reopened.verify(), { receipts: 3, dropped: 0 });
+  reopened.close();
+}));
+
+test("scope revoked during shadow preconditions is refused before a predicted effect", async () => {
+  const store = new MonitorStore(":memory:", OWNER);
+  let revoked = false;
+  const observer = engineOn(store, {
+    scope: () => scope({ revoked }),
+    effects: {
+      preconditions: (id) => { revoked = true; return Promise.resolve(new Set(runbook(id).preconditions)); },
+      run: () => { assert.fail("shadow invoked an effect"); },
+    },
+  });
+  for (const to of ["propose", "shadow"] as const) await observer.autonomy.change(decide(to, NOW), NOW, PRETEND);
+  assert.equal((await observer.engine.handle(ask("revoked"))).reason, "scope_changed");
+  assert.equal(store.halted()?.cause, "scope_changed");
+});
+
+test("the store refuses a shadow receipt whose lease elapsed or was superseded", async () => {
+  const store = new MonitorStore(":memory:", OWNER);
+  const key = `${OWNER.project}/${OWNER.env}/retry_inventory_read/worker-a`;
+  assert.equal(await store.swap(key, 0, { key, owner: "one", fence: 1, expiresAt: NOW + 1 }), true);
+  await assert.rejects(store.write(receipt("late", NOW + 1, "would_run", 1, "worker-a", { mode: "shadow" })), reason("lease_outdated"));
+  assert.equal(await store.swap(key, 1, { key, owner: "two", fence: 2, expiresAt: NOW + 5 }), true);
+  await assert.rejects(store.write(receipt("old", NOW + 2, "would_run", 1, "worker-a", { mode: "shadow" })), reason("lease_outdated"));
+  await store.write(receipt("new", NOW + 2, "would_run", 2, "worker-a", { mode: "shadow" }));
+  assert.deepEqual(store.verify(), { receipts: 1, dropped: 0 });
+  store.close();
+});
+
 test("a clock that is set back frees no limit, and one that runs ahead makes nothing old", async () => {
   const store = new MonitorStore(":memory:", OWNER), s = engineOn(store);
   await enable(s.autonomy);

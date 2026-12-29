@@ -4,8 +4,8 @@
  * A service that could not be measured may have the same trouble, so the finding is then `not_compared`.
  */
 import { MINUTE, byText } from "../metrics/basics.ts";
-import { shareInterval } from "../metrics/health.ts";
-import { effectiveCount } from "../metrics/query.ts";
+import { pairedCountsProblem, shareInterval } from "../metrics/health.ts";
+import { effectiveCount, slice } from "../metrics/query.ts";
 import { deploymentOf, type ServiceFacts, type Snapshot } from "./observe.ts";
 
 export type ImpactFinding = "rose_only_here" | "rose_elsewhere_too" | "rose_before" | "no_rise" | "not_compared" | "undetermined";
@@ -25,14 +25,21 @@ interface Share { readonly low: number; readonly high: number }
 function share(facts: ServiceFacts, from: number, to: number): Share | "idle" | null {
   const { requests, errors } = facts;
   if (!requests || !errors || requests.state === "unavailable" || errors.state === "unavailable") return null;
-  const inside = requests.points.filter((p) => p.from >= from && p.to <= to && p.value !== null);
-  if (new Set(inside.map((p) => p.from)).size < LEAST_BUCKETS || inside.some((p) => p.sampleInterval === null)) return null;
+  const width = requests.bucketMs;
+  const window = { from: Math.ceil(from / width) * width, to: Math.floor(to / width) * width };
+  if (window.to - window.from < LEAST_BUCKETS * width || window.from < Math.max(requests.window.from, errors.window.from) ||
+    window.to > Math.min(requests.window.to, errors.window.to) || errors.bucketMs !== width) return null;
+  const volume = slice(requests, window), failures = slice(errors, window);
+  if (volume.coverageBps !== 10_000 || failures.coverageBps !== 10_000 || pairedCountsProblem(volume, failures)) return null;
+  const inside = volume.points;
+  if (inside.some((p) => p.value === null || p.sampleInterval === null) || failures.points.some((p) => p.value === null || p.sampleInterval === null)) return null;
   const asked = inside.reduce((sum, p) => sum + (p.value ?? 0), 0);
   if (asked === 0) return "idle";
-  const wrong = errors.points.filter((p) => p.from >= from && p.to <= to);
-  if (wrong.some((p) => p.value === null)) return null;
-  const failed = wrong.reduce((sum, p) => sum + (p.value ?? 0), 0);
-  const counted = effectiveCount(inside.map((p) => ({ value: p.value ?? 0, interval: p.sampleInterval ?? 1 })));
+  const failed = failures.points.reduce((sum, p) => sum + (p.value ?? 0), 0);
+
+  const volumeCount = effectiveCount(inside.map((p) => ({ value: p.value ?? 0, interval: p.sampleInterval ?? 1 })));
+  const failCount = effectiveCount(failures.points.map((p) => ({ value: p.value ?? 0, interval: p.sampleInterval ?? 1 })));
+  const counted = failed === 0 ? volumeCount : Math.min(volumeCount, (failCount * asked) / failed);
   return shareInterval((failed / asked) * counted, counted);
 }
 

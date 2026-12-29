@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -43,10 +44,14 @@ class ArtifactStore:
         """Everything the receipt lists, or a refusal. One changed file makes the whole output useless."""
         found = {}
         for item in receipt.get("artifacts", []):
-            content = self._read(matching(item["sha256"], SHA256), item["bytes"])
+            stored = matching(item["sha256"], SHA256)
+            name = path_key(item["path"])
+            if name in found:
+                raise Denied("artifact_integrity_failed")
+            content = self._read(stored, item["bytes"])
             if content is None:
                 raise Denied("artifact_integrity_failed")
-            found[path_key(item["path"])] = content
+            found[name] = content
         return found
 
     def _read(self, name: str, size: int) -> bytes | None:
@@ -54,6 +59,14 @@ class ArtifactStore:
             descriptor = os.open(self._folder / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except OSError:
             return None
-        with os.fdopen(descriptor, "rb") as handle:
-            content = handle.read(size + 1)  # never more than expected, however large the file became
+        try:
+            held = os.fstat(descriptor)
+            if not stat.S_ISREG(held.st_mode) or type(size) is not int or size < 0 or held.st_size != size:
+                return None
+            with os.fdopen(descriptor, "rb", closefd=False) as handle:
+                content = handle.read(size + 1)  # never more than expected, however large the file became
+        except OSError:
+            return None
+        finally:
+            os.close(descriptor)
         return content if len(content) == size and hashlib.sha256(content).hexdigest() == name else None

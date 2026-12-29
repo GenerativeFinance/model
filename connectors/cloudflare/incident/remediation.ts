@@ -46,6 +46,7 @@ const LADDER: Readonly<Record<Cause | "undetermined", { readonly steps: readonly
   queue_congestion: { steps: ["check_downstream_capacity", "raise_consumer_concurrency", "observe_two_windows"], withheld: "concurrency_limit_reached_or_unknown" },
   database_errors: { steps: ["read_database_status", "review_recent_migrations", "observe_two_windows"], withheld: "database_changes_are_for_people" },
   usage_growth: { steps: ["ask_owner_whether_demand_is_expected", "review_limits_and_budget"], withheld: "owner_decides_on_limits" },
+  security_activity: { steps: ["compare_redacted_rule_and_route_counts", "check_request_volume_and_false_blocks", "ask_security_owner_to_review"], withheld: "security_owner_reviews_evidence" },
   telemetry_delay: { steps: ["read_same_window_again_later"], withheld: "nothing_to_repair" },
   undetermined: { steps: ["collect_missing_evidence", "review_competing_explanations"], withheld: "cause_not_determined" },
 };

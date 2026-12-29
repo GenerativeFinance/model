@@ -100,12 +100,19 @@ def _table(plan: ExperimentPlan, runs: Sequence[Run]) -> dict[tuple[str, int], R
 def _over(plan: ExperimentPlan, run: Run) -> bool:
     """Unmeasured use counts as over budget, unless there was no result: equal budgets could then not be shown."""
     limit, used = plan.budget_per_run, run.usage
-    pairs = (
+    required = (
         (used.wall_ms, limit.wall_seconds * 1000),
         (used.model_tokens, limit.model_tokens),
         (used.cost_microusd, limit.cost_microusd),
     )
-    return any(value > most if value is not None else run.outcome != "unavailable" for value, most in pairs)
+    optional = (
+        (used.cpu_ms, limit.cpu_seconds * 1000),
+        (used.peak_memory_mb, limit.memory_mb),
+        (used.output_bytes, limit.output_bytes),
+    )
+    return any(value > most if value is not None else run.outcome != "unavailable" for value, most in required) or any(
+        value is not None and value > most for value, most in optional
+    )
 
 
 def compare(plan: ExperimentPlan, name: str, control: Sequence[Run], candidate: Sequence[Run]) -> PairedResult:
@@ -184,6 +191,11 @@ def _interval(items: Sequence[tuple[int, int]], alpha: Fraction, *, seed: str) -
     count = max(RESAMPLES, ceil(20 / alpha))
     if count > MAX_RESAMPLES:
         return -10_000, 10_000
+    gain, pairs = items[0]
+    if all(other_gain * pairs == gain * other_pairs for other_gain, other_pairs in items):
+        # Every resample has the same rate when all observed families have the same rate.
+        rate = _rate(items)
+        return rate, rate
     source = random.Random(seed)  # noqa: S311 - statistics, not security
     rates = sorted(_rate(source.choices(items, k=len(items))) for _ in range(count))
     cut = int(alpha / 2 * count)
@@ -211,7 +223,7 @@ def residuals(
     for family, tasks in sorted(families.items()):
         count: Counter[str] = Counter()
         for task in tasks:
-            count[_explain(task.task_digest, plan.seeds, table, tests)] += 1
+            count[_explain(task.task_digest, plan, table, tests)] += 1
         failures = len(tasks) - count["passed"] - count["unavailable"]
         out.append(
             ResidualFamily(
@@ -233,13 +245,16 @@ def residuals(
 
 def _explain(
     task: str,
-    seeds: Sequence[int],
+    plan: ExperimentPlan,
     best: Mapping[tuple[str, int], Run],
     probes: Mapping[str, Mapping[tuple[str, int], Run]],
 ) -> str:
     def outcomes(table: Mapping[tuple[str, int], Run]) -> list[Outcome]:
-        found = [table.get((task, seed)) for seed in seeds]
-        return [run.outcome if run else "unavailable" for run in found]
+        found = [table.get((task, seed)) for seed in plan.seeds]
+        return [
+            run.outcome if run is not None and not run.safety_violation and not _over(plan, run) else "unavailable"
+            for run in found
+        ]
 
     seen = outcomes(best)
     if "unavailable" in seen:

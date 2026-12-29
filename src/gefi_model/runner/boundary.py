@@ -53,6 +53,13 @@ SLACK_MS = 2000  # a limit is polled, so a run may pass it a little before it is
 StopReason = Callable[[], str | None]
 
 
+class CleanupIncomplete(Denied):
+    """The run may still hold resources. Leave its journal open for recovery."""
+
+    def __init__(self) -> None:
+        super().__init__("containment_unproven")
+
+
 @dataclass(frozen=True)
 class GuestLimits:
     wall_seconds: float

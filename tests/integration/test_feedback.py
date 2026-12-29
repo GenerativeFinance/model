@@ -305,6 +305,25 @@ def test_an_opinion_about_an_earlier_commit_does_not_carry_over(flow: Workflow, 
     )
 
 
+@pytest.mark.parametrize("first_verdict", ["approved", "changes_requested"])
+def test_a_later_verdict_on_another_commit_supersedes_the_earlier_one(
+    flow: Workflow, done: Published, first_verdict: str
+) -> None:
+    flow.forge.simulate_checks(done.head_sha, first())
+    flow.forge.simulate_review(done.number, said(first_verdict, done.head_sha, 1))
+    flow.forge.simulate_review(done.number, said("approved", OTHER, 2))
+    feedback = read(flow)
+    assert (feedback.outcome, feedback.approved_by, feedback.changes_requested_by) == ("person_decides", (), ())
+
+
+def test_a_response_for_another_pull_does_not_create_feedback(flow: Workflow, done: Published) -> None:
+    status, pull = flow.github._pull(str(done.number))
+    before = len(flow.h.journal.events("task-1"))
+    answers(flow, f"/pulls/{done.number}", (status, {}, {**pull, "number": done.number + 1}))
+    refused("unexpected_response", flow.desk.intake, "task-1")
+    assert len(flow.h.journal.events("task-1")) == before
+
+
 def test_the_receipt_binds_what_was_read(flow: Workflow, done: Published) -> None:
     flow.forge.simulate_checks(done.head_sha, first(run_id=7, attempt=3))
     flow.github.requests.clear()

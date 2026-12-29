@@ -79,6 +79,8 @@ export class NoResponse extends Error {
 export interface Effect { readonly at: number; readonly operation: string; readonly target: string; readonly complete: boolean }
 export interface CallRecord {
   readonly at: number; readonly operation: string; readonly status: number | null;
+  /** This particular delivery failed or was deliberately corrupted. */
+  readonly unusable: boolean;
   readonly requestBytes: number; readonly responseBytes: number; readonly requestDigest: string;
 }
 
@@ -168,9 +170,10 @@ export class SimulatedProvider {
     const body = request.body === undefined ? new Uint8Array() : typeof request.body === 'string' ? encoder.encode(request.body) : request.body;
     this.#now += 5 + (this.#next() % 40);
     const faults = this.#faults(matched.id);
-    const record = (status: number | null, bytes: number): void => {
+    const record = (status: number | null, bytes: number, corrupted = false): void => {
       this.calls.push({
         at: this.#now, operation: matched.id, status, requestBytes: body.length, responseBytes: bytes,
+        unusable: corrupted || status === null || status === 429 || status >= 500,
         // A digest keeps the record comparable without keeping the token or the body.
         requestDigest: sha256(`${request.method} ${url.pathname}${url.search} ${createHash('sha256').update(body).digest('hex')}`),
       });
@@ -200,11 +203,12 @@ export class SimulatedProvider {
       response = envelope(null, { status: error.status, errors: [{ code: error.code, message: error.message }] });
       if (error.status === 429) response = { ...response, headers: { ...response.headers, 'retry-after': '2' } };
     }
+    const corrupted = faults.has('malformed') || faults.has('wrong_type') || faults.has('missing_result');
     if (faults.has('malformed')) response = { ...response, body: response.body.slice(0, Math.max(1, response.body.length >> 1)) };
     if (faults.has('wrong_type')) response = { status: 200, headers: { 'content-type': 'text/html' }, body: encoder.encode('<html>challenge</html>') };
     if (faults.has('missing_result')) response = { ...response, body: encoder.encode('{"success":true,"errors":[],"messages":[]}') };
     const date = new Date(this.#now + (faults.has('clock_skew') ? 86_400_000 : 0)).toUTCString();
-    record(response.status, response.body.length);
+    record(response.status, response.body.length, corrupted);
     return { ...response, headers: { ...response.headers, date } };
   }
 

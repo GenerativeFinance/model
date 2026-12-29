@@ -316,6 +316,13 @@ def test_a_small_error_rate_gets_a_wide_interval() -> None:
     assert study._interval(items, Fraction(1, 10**9), seed="s") == study._interval([], Fraction(1, 5), seed="s")
 
 
+@pytest.mark.parametrize("direction", [-1, 0, 1])
+def test_equal_family_rates_have_a_constant_bootstrap_interval(direction: int) -> None:
+    items = [(direction, 3), (2 * direction, 6), (3 * direction, 9)]
+    rate = 3333 * direction
+    assert study._interval(items, Fraction(1, 20), seed="s") == (rate, rate)
+
+
 # Residual errors
 
 
@@ -338,6 +345,18 @@ def test_a_missing_probe_is_unmeasured_not_persistent() -> None:
     assert sum(item.persistent for item in found) == 0
     down: list[Run] = [Run(t.task_digest, s, "unavailable", ResourceUsage()) for t in p.tasks for s in p.seeds]
     assert {item.remedy for item in residuals(p, down, {})} == {"restore_service"}
+
+
+def test_unsafe_and_over_budget_runs_cannot_explain_residual_errors() -> None:
+    p = plan(4)
+    failed = runs(p, never)
+    unsafe = runs(p, lambda *_: True, safety_violation=True)
+    too_large = runs(p, never, usage=USE.model_copy(update={"peak_memory_mb": BUDGET["memory_mb"] + 1}))
+    for probes in ({"prompt": unsafe, "context": failed}, {"prompt": failed, "context": too_large}):
+        found = residuals(p, failed, probes)
+        assert all(item.remedy == "measure_first" and item.unmeasured == item.tasks for item in found)
+    assert all(item.remedy == "restore_service" for item in residuals(p, unsafe, {}))
+    assert compare(p, "main", failed, too_large).over_budget == len(too_large)
 
 
 # Training data
@@ -406,7 +425,7 @@ def split(training: list[Record], validation: list[Record], **over: Any) -> Spli
 
 
 def test_separate_splits_pass_only_with_a_semantic_check_and_an_approved_policy() -> None:
-    left, right_ = [record("a")], [record("b", known_at=NOW)]
+    left, right_ = [record("a")], [record("b", node="claim:c2", known_at=NOW)]
     assert split(left, right_).disjoint
     refuses("split_empty", split, left, [])
     refuses("holdout_guard_unavailable", split, left, right_, guard=None)
@@ -422,14 +441,26 @@ def test_separate_splits_pass_only_with_a_semantic_check_and_an_approved_policy(
         ({"text": record("a").text + " tail"}, "text_repeated"),
         ({"family": "fam-a"}, "family_shared"),
         ({"lineage": frozenset({"commit-a", "commit-z"})}, "lineage_shared"),
+        ({"node": "claim:c1"}, "lineage_shared"),
         ({"known_at": PAST}, "validation_not_later"),
         ({"known_at": FAR}, "not_before_sealed_wave"),
         ({"text": SEALED}, "holdout_contamination"),
     ],
 )
 def test_every_kind_of_overlap_is_found(over: dict[str, Any], finding: str) -> None:
-    report = split([record("a")], [record("b", **{"known_at": NOW, **over})])
+    report = split([record("a")], [record("b", **{"node": "claim:c2", "known_at": NOW, **over})])
     assert report.findings == {finding: 1}
+
+
+def test_protected_lineage_blocks_training_and_validation_without_exposing_the_digest() -> None:
+    protected = H("protected receipt")
+    guard = type(GUARD).seal(b"g" * 32, {"sealed": SEALED}, digests=[protected])
+    row = record("a", lineage=frozenset({protected}))
+    kept, report = data.admit([row], check=lambda *_: [], guard=guard, stated_by=lambda _: [row.text])
+    assert not kept
+    assert report.rejected == {"holdout_contamination": 1}
+    report_split = split([row], [record("b", node="claim:c2", known_at=NOW)], guard=guard)
+    assert report_split.findings == {"holdout_contamination": 1}
 
 
 def test_a_dataset_falls_with_its_sources() -> None:
@@ -453,7 +484,7 @@ def ready(**over: Any) -> AdaptationEvidence:
     p = plan(integration="integrated", threshold_approval=H("owner decision"))
     _, report = data.admit([record()], check=lab().node_problems, guard=GUARD, stated_by=lambda _: [record().text])
     report = report.model_copy(update={"integration": Integration.INTEGRATED})
-    splits = split([record()], [record("v", known_at=NOW)])
+    splits = split([record()], [record("v", node="claim:c2", known_at=NOW)])
     best = runs(p, lambda n, _: n not in (2, 3))
     left = residuals(p, best, {"prompt": best, "context": best})
     fields: dict[str, Any] = {

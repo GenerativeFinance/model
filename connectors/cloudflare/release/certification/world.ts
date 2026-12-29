@@ -193,7 +193,7 @@ export class World {
     return {
       ref: label === "worker-a" ? "ref-a" : "ref-b", kind: "worker", action: "deploy",
       desired: {
-        worker: label, bundleDigest: part.bundle_sha256, configDigest: part.config_sha256, bindings: this.bindings(label) as unknown as Json, lifecycleDigest: null,
+        worker: label, sourceSha: this.manifest.source_sha, bundleDigest: part.bundle_sha256, configDigest: part.config_sha256, bindings: this.bindings(label) as unknown as Json, lifecycleDigest: null,
         databases: (label === "worker-a" ? [this.database(3)] : []) as unknown as Json, traffic, ...more,
       },
     };

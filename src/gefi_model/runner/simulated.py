@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 from gefi_model.canonical import sha256_hex
 from gefi_model.policy.common import Denied, path_key
-from gefi_model.runner.boundary import GuestResult, GuestSpec, StopReason
+from gefi_model.runner.boundary import CleanupIncomplete, GuestResult, GuestSpec, StopReason
 from gefi_model.runner.machine import MachineContract, Observed
 from gefi_model.runner.transfer import largest, pack, unpack
 
@@ -167,6 +167,16 @@ class SimulatedHost:
             place.mkdir(mode=0o700)  # Its name is on disk before anything else, so a killed host still finds it.
         except FileExistsError:
             raise Denied("containment_unproven") from None
+        try:
+            return self._prepare(place, machine)
+        except Exception:
+            try:
+                self.destroy(run_id)
+            except (Denied, OSError) as error:
+                raise CleanupIncomplete() from error
+            raise
+
+    def _prepare(self, place: Path, machine: MachineContract) -> Observed:
         self._at("machine noted", place)
         for name, source in self._boot.items():
             shutil.copyfile(source, place / name)

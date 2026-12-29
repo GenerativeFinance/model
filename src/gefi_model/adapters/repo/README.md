@@ -107,6 +107,11 @@ receipt. A stop at any moment leaves the old state or the new one.
 exactly that commit or refuses, and changes nothing when it is asked twice. `index status` lists the size of each
 generation and whether somebody reads it. Folders that the store did not make are never touched.
 
+A rebuild can produce the same logical digest with a different parser or repair a damaged copy. If the usual generation
+name is occupied, the replacement gets a fresh name derived from its sealed receipt. The catalogue can keep pointing
+at the previous generation until publication, even for the same commit. A reader that already holds the previous
+generation's lease can finish there. Pruning keeps directories whose receipt does not identify them as an index.
+
 **Older stores.** `CURRENT` and `HISTORY` are still read. The first build or rollback replaces them. An index of an
 earlier format is refused with `index_version` until `index build` has run once, which then reads everything. Code from
 before this change then answers `index_missing` and builds anew; its readers hold no lock, so do not run both versions
@@ -126,10 +131,19 @@ A build starts from a copy of the published index, after its bytes were checked,
 | Files, owners, edges, routes, tables, decisions | The whole commit | Every time |
 
 - **The rules** are a digest of `build.py`, `extract.py`, `overlay.py`, `members.py`, `reconcile.py`, SQLite, Python and
-  Tree-sitter. If it differs, nothing is reused. So a new pattern for withheld files or a new parser rule needs no flag.
+  Tree-sitter. If it differs, nothing is reused. A different upstream parser gets a fresh export. Local path rows can be
+  reused when that export reports the same symbols for the same bytes and local rules.
+- **Withheld files** remain in the Git inventory with a withheld status. The adapter excludes their paths before calling
+  the upstream parser, so the exported records cannot contain their symbols. Previously built generations retain their
+  old contents. Use a separate store and a clean build when moving from an older checkout with sensitive index data.
+- **Duplicate blobs** are read and decoded together in bounded batches. Symbols and search units still retain their
+  individual paths and citations. File modes and blob IDs on returned records must match the pinned Git tree.
+- **Upstream exports** must match the pinned schemas, commit and tree, and verify against their wire digests. The routes
+  export must also name the graph it was built from.
 - **What leaves the index leaves the file.** Removed words are merged away and freed pages are overwritten. The search table
   holds no text, so the words are read from Git once more. If that blob is gone from the clone, the build starts clean.
-- The same commit with the same rules is not built again. `--clean` builds from nothing.
+- The same commit with the same rules and parser verifies the published files once and reads its record count from the
+  verified receipt. An older receipt without the count falls back to counting its export. `--clean` builds from nothing.
 - `work` in the answer of `index build` says what was kept, what was read, and why: `added`, `removed`, `bytes`, `symbols`
   (upstream found other ones) and `eligibility` (now withheld, or no longer).
 

@@ -32,8 +32,33 @@ OPERATIONS = ("index", "ci_import")
 CHILD = Path(__file__).with_name("bridge_child.py")
 
 
+INDEX_SCHEMAS = {
+    "index": "gefi.repo-index/v1",
+    "graph": "gefi.repo-graph/v1",
+    "routes": "gefi.repo-routes/v1",
+    "migrations": "gefi.repo-migrations/v1",
+}
+
+
 class BridgeError(GefiModelError):
     """The pinned upstream package is absent, altered, refused the request or failed."""
+
+
+def check_index_bundle(answer: dict[str, Any], commit: str, tree: str) -> None:
+    """Verify the pinned wire formats before giving a bundle to the local builder."""
+    for name, schema in INDEX_SCHEMAS.items():
+        doc = answer.get(name)
+        if not isinstance(doc, dict) or doc.get("schema") != schema:
+            raise BridgeError("upstream_index_schema_unknown", name)
+        if doc.get("commit") != commit or (name != "routes" and doc.get("tree") != tree):
+            raise BridgeError("upstream_index_revision_mismatch", name)
+        body = {key: value for key, value in doc.items() if key != "digest"}
+        # The upstream wire seal includes one trailing line feed.
+        encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        if hashlib.sha256(encoded + b"\n").hexdigest() != doc.get("digest"):
+            raise BridgeError("upstream_index_digest_mismatch", name)
+    if answer["routes"].get("graph") != answer["graph"]["digest"]:
+        raise BridgeError("upstream_index_revision_mismatch", "routes")
 
 
 def _namespace_prefix() -> list[str]:
@@ -134,5 +159,8 @@ class Bridge:
             answer: dict[str, Any] = json.loads(result.read_bytes())
         if "refused" in answer:
             raise BridgeError("upstream_refused", f"{answer['refused']}: {answer.get('detail', '')}")
+        if operation == "index":
+            commit = request["commit"]
+            check_index_bundle(answer, commit, Git(request["repo"]).tree_id(commit))
         answer["upstream"] = {"commit": self.commit, "network": "none" if self.prefix else "host"}
         return answer

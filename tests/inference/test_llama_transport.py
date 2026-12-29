@@ -53,7 +53,10 @@ class LlamaCpp(unittest.TestCase):
         prof = s.profile(
             model,
             machine,
-            limits={"request_timeout_ms": timeout_ms, "load_timeout_ms": 5000 if fault != "loading" else 600},
+            limits={
+                "request_timeout_ms": timeout_ms,
+                "load_timeout_ms": 600 if fault in ("loading", "slow_props") else 5000,
+            },
             runtime={"kind": "llama_cpp", "version": "b1-fake", "artifact_sha256": artifact, "backend": "metal"},
         )
         backend = LlamaCppBackend(models_dir=self.models, executable=self.server)
@@ -134,6 +137,8 @@ class LlamaCpp(unittest.TestCase):
             "list": "transport_event_malformed",
             "second": "transport_event_malformed",
             "nousage": "usage_or_finish_reason_missing",
+            "duplicate_done": "transport_event_after_end",
+            "after_done": "transport_event_after_end",
         }
         for fault, reason in cases.items():
             with self.subTest(fault):
@@ -162,6 +167,7 @@ class LlamaCpp(unittest.TestCase):
         for fault, reason in (
             ("exit", "runtime_exited_during_load"),
             ("loading", "load_timeout"),
+            ("slow_props", "load_timeout"),
             ("other", "runtime_serves_other_model"),
         ):
             with self.subTest(fault):

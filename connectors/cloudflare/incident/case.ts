@@ -1,7 +1,7 @@
 import { DAY, SignalError, digest, stamp } from "../metrics/basics.ts";
 import { diagnose, type Diagnosis } from "./causes.ts";
 import type { Snapshot } from "./observe.ts";
-import { group, suppress, symptoms, type Alert, type Group } from "./symptoms.ts";
+import { group, securityWindow, suppress, symptoms, type Alert, type Group } from "./symptoms.ts";
 
 export interface CaseFile {
   readonly fingerprint: string;
@@ -33,9 +33,14 @@ function caseFile(snapshot: Snapshot, members: Group): CaseFile {
   const diagnosis = diagnose(snapshot, members);
   const only = members.symptoms.every((s) => s.kind === "telemetry_gap");
   const root = diagnosis.leading?.ref ?? members.refs[0] ?? "";
+  const related = new Set(members.refs);
+  for (const ref of members.refs) {
+    const spec = snapshot.services.get(ref)?.spec;
+    if (spec?.kind === "worker") for (const dependency of spec.policy.dependencies) related.add(dependency.ref);
+  }
   const lines = [
     ...members.symptoms.flatMap((s) => (s.onset === null ? [] : [{ at: s.onset, what: `symptom_${s.kind}`, ref: s.ref }])),
-    ...snapshot.timeline.entries.filter((e) => e.code !== "ok" && (members.refs.includes(e.ref) || e.category === "audit")).map((e) => ({ at: e.eventTime, what: `${e.category}_${e.code}`, ref: e.ref })),
+    ...snapshot.timeline.entries.filter((e) => e.code !== "ok" && !e.skewed && related.has(e.ref)).map((e) => ({ at: e.eventTime, what: `${e.category}_${e.code}`, ref: e.ref })),
   ].sort((a, b) => a.at - b.at);
   // The first of each run of equal lines says when it began. Repeats add nothing.
   const distinct = lines.filter((line, i) => i === 0 || lines[i - 1]?.what !== line.what || lines[i - 1]?.ref !== line.ref);
@@ -48,7 +53,7 @@ function caseFile(snapshot: Snapshot, members: Group): CaseFile {
     refs: [root, ...members.refs.filter((r) => r !== root)], symptoms: members.symptoms, diagnosis,
     timeline: distinct.slice(0, MOST_LINES).map((l) => ({ at: stamp(l.at), what: l.what, ref: l.ref, kind: "observation" })),
     gaps: snapshot.timeline.gaps, nextSteps: [...new Set([...steps.slice(0, 3), ...reads])],
-    evidence: digest({ timeline: snapshot.timeline.digest, verdicts: members.refs.map((r) => snapshot.services.get(r)?.verdict.digest ?? null) }),
+    evidence: digest({ timeline: snapshot.timeline.digest, verdicts: members.refs.map((r) => snapshot.services.get(r)?.verdict.digest ?? null), symptoms: members.symptoms.map((s) => s.digest) }),
   };
 }
 
@@ -56,8 +61,10 @@ export function review(snapshot: Snapshot, alerts: readonly Alert[] = []): Revie
   const { kept, suppressed } = suppress(alerts.filter((a) => snapshot.services.has(a.ref)));
   const cases = group(snapshot, symptoms(snapshot)).map((members) => caseFile(snapshot, members));
   const covered = new Set(cases.flatMap((c) => c.refs));
-  const open = kept.filter((a) => !covered.has(a.ref));
-  const healthy = (a: Alert): boolean => snapshot.services.get(a.ref)?.verdict.state === "healthy";
+  const securityCovered = new Set(cases.flatMap((c) => c.symptoms.filter((s) => s.kind === "security_spike").map((s) => s.ref)));
+  const open = kept.filter((a) => !(a.kind === "security_spike" ? securityCovered : covered).has(a.ref));
+  const securityKnown = open.some((a) => a.kind === "security_spike") && securityWindow(snapshot) !== null;
+  const healthy = (a: Alert): boolean => a.kind === "security_spike" ? securityKnown : snapshot.services.get(a.ref)?.verdict.state === "healthy";
   return {
     cases, suppressed,
     dismissed: open.filter(healthy).map((a) => ({ alert: a.id, reason: "not_confirmed" })),
@@ -110,6 +117,7 @@ export class CaseRegister {
       this.#entries.set(fingerprint, { fingerprint, file, state: "open", closedAt: null, reopened: 0, seen: 1 });
       return { outcome: "new", fingerprint };
     }
+    if (file.at < known.file.at || (known.closedAt !== null && file.at <= known.closedAt)) return { outcome: "repeated", fingerprint: known.fingerprint };
     const outcome = known.state === "open" ? "repeated" : "reopened";
     if (outcome === "reopened") known.reopened += 1;
     Object.assign(known, { file, state: "open", closedAt: null, seen: known.seen + 1 });
@@ -122,6 +130,7 @@ export class CaseRegister {
     if (!known || known.state !== "open") throw new SignalError("conflict", "case_not_open");
     if (decision.role !== "person") throw new SignalError("denied", "person_required");
     if (decision.recovery !== "recovered") throw new SignalError("denied", "recovery_not_confirmed");
+    if (at < known.file.at) throw new SignalError("conflict", "closure_before_latest_evidence");
     known.state = "closed";
     known.closedAt = at;
   }

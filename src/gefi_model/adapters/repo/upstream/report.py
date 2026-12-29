@@ -7,8 +7,8 @@ from typing import Any
 NOTES = (
     "## How to read it",
     "",
-    "- **merged to base**: every file is on the base commit and no open pull request changes it.",
-    "- **merged with proposed change**: on the base, and a pull request below changes it.",
+    "- **merged to base** means every file is on the base commit and no tracked comparison changes it.",
+    "- **merged with proposed change** means the file is on the base and differs at a tracked comparison commit.",
     "- **proposed only**: no file is on the base. Treat it as unavailable.",
     "- **Review** is the upstream state: A needs only a human review, B also needs a decision or outside evidence. No",
     "  independent human acceptance is recorded for any row, so the lock says `independently_accepted: false` for all.",
@@ -17,8 +17,8 @@ NOTES = (
     "",
     "## Limits",
     "",
-    "- Live issue and pull request state was not observed: this session had no API access to GeFi. The rows come from",
-    "  the matrix file in gefi#2004, read at a fixed commit. That pull request is itself unmerged.",
+    "- The rows reflect the matrix file in gefi#2004 at the pinned comparison commit. The report does not query",
+    "  live issue or pull request state. Later merges do not change what was available at the base commit.",
     "- GeFi is proprietary (`LicenseRef-GeFi-Proprietary`). Its licence says public readability grants no right to",
     "  copy. This repository is public, so no upstream source is stored here. The bridge runs a local clone.",
     "- `integrate` means an adapter is needed here, `reuse` means call it as it is, and `reference` means read its",
@@ -101,6 +101,10 @@ NOTES = (
     "https://github.com/GenerativeFinance/gefi/blob/1d9fd970e57a291af0a9ec3661604a47cbe2c99d/platform/ci/import_closure_ratchet.py#L57)",
     "allows the third to be missing. An exception completes nothing. The product owner decides (gefi#1240, gefi#113).",
     "A new lock would not change this result.",
+    "",
+    "The [current financial evidence report](../src/gefi_model/adapters/repo/financial-evidence-report.md) compares "
+    "the",
+    "lock, library and product main, with affected test identities and a reproducible lock preview.",
 )
 
 

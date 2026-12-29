@@ -226,8 +226,11 @@ def reassess(
     return same
 
 
-def _timely(decided_at: object, issued_at: str, now: str) -> bool:
-    return isinstance(decided_at, str) and instant(issued_at) <= instant(decided_at) <= instant(now)
+def _timely(decided_at: object, issued_at: str, expires_at: str, now: str) -> bool:
+    if not isinstance(decided_at, str):
+        return False
+    decided = instant(decided_at)
+    return instant(issued_at) <= decided <= instant(now) and decided < instant(expires_at)
 
 
 # After these, only a receipt that the history has not seen yet opens the way again.
@@ -264,6 +267,7 @@ def status(
     used: set[str] = set()
     current: dict[str, Any] | None = None
     level: int | None = None
+    approval_expires_at: str | None = None
     suspended: str | None = None
     ignored: list[str] = ["revocation_names_nothing"] * len(revoked - named)
     reasons: list[str] = []
@@ -293,6 +297,9 @@ def status(
             if instant(item["issued_at"]) > instant(now):
                 ignored.append("assessment_from_the_future")
                 continue
+            if current is not None and instant(item["issued_at"]) < instant(current["issued_at"]):
+                ignored.append("assessment_older_than_current")
+                continue
             if assessment_verifier is None or not assessment_verifier(item):
                 ignored.append("assessment_not_verified")
                 if suspended is None and claims_less(item):
@@ -317,8 +324,10 @@ def status(
                 ignored.append("decision_revoked")
             elif current is None or event["assessment_digest"] != current["digest"]:
                 ignored.append("decision_not_for_newest_assessment")
-            elif not _timely(event.get("decided_at"), current["issued_at"], now):
+            elif not _timely(event.get("decided_at"), current["issued_at"], current["expires_at"], now):
                 ignored.append("decision_outside_its_time")
+            elif type(event.get("level")) is not int or event["level"] < 0:
+                ignored.append("decision_level_invalid")
             elif current["highest_reviewable"] is None or event["level"] > current["highest_reviewable"]:
                 ignored.append("decision_exceeds_evidence")
             elif any(same_name(event["approver"], current[role]) for role in ("evaluator", "subject_owner")):
@@ -329,12 +338,19 @@ def status(
                 ignored.append("decision_already_used")
             else:
                 level = event["level"]
+                approval_expires_at = current["expires_at"]
                 used.add(current["digest"])
         elif kind == "regressed":
             suspended = "regression_detected"
             lower(None, suspended)
         elif kind != "revoked":
             raise EvalError("event_unknown", kind)
+    if (
+        current is not None
+        and approval_expires_at is not None
+        and instant(approval_expires_at) <= instant(now) < instant(current["expires_at"])
+    ):
+        lower(None, "human_decision_expired")
     if suspended:
         lower(None, suspended)
         state = "suspended"

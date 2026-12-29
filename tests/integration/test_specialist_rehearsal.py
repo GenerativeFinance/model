@@ -13,7 +13,8 @@ import json
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,7 @@ import pytest
 
 from gefi_model.adapters.inference.mock import MockBackend
 from gefi_model.adapters.inference.profiling.canon import Refusal
-from gefi_model.canonical import digest
+from gefi_model.canonical import canonical_bytes, digest
 from gefi_model.cli import main
 from gefi_model.contracts import ContractRegistry
 from gefi_model.controller import specialist_run as runs
@@ -435,7 +436,7 @@ def test_an_ended_run_is_shown_again_and_calls_nothing(room: Room) -> None:
 
 def crash(room: Room, write: int, after: bool) -> bool:
     """End the process at one write to the store. False when the run had fewer writes."""
-    real, seen = room.store._add, [0]
+    real, writing, seen = room.store._add, room.store.writing, [0]
 
     def add(*args: Any) -> None:
         seen[0] += 1
@@ -443,19 +444,21 @@ def crash(room: Room, write: int, after: bool) -> bool:
             raise Stop
         real(*args)
 
-    def keep(run: str, attempt: int, step: str, state: str, body: Json) -> None:
-        with room.store.writing():
-            add(run, attempt, step, state, body)
-        if seen[0] == write and after:
+    @contextmanager
+    def keep() -> Iterator[None]:
+        before = seen[0]
+        with writing():
+            yield
+        if before < seen[0] == write and after:
             raise Stop
 
-    vars(room.store).update(_add=add, add=keep)
+    vars(room.store).update(_add=add, writing=keep)
     try:
         room.run()
     except Stop:
         return True
     finally:
-        del room.store._add, room.store.add
+        del room.store._add, room.store.writing
     return False
 
 
@@ -482,6 +485,51 @@ def test_an_interruption_at_any_write_never_repeats_a_call(tmp_path: Path) -> No
     # Only where a call was begun and its answer not kept does nobody know what happened.
     assert [end[:2] for end in ends if end[2] == "refused"] == [(4, True), (5, False), (6, True), (7, False)]
     assert max(write for write, _, _ in ends) == 9
+
+
+@pytest.mark.parametrize(("step", "write"), [("calculation", 5), ("inference", 7)])
+def test_resume_preserves_a_recorded_refusal(room: Room, step: str, write: int) -> None:
+    original = getattr(room.parts, step)
+
+    def refuse(*args: Any) -> Found:
+        original(*args)
+        return Found(refused=("test_refusal",))
+
+    setattr(room.parts, step, refuse)
+    assert crash(room, write, after=True)
+    room.store.close()
+    room.store = RunStore(room.path)
+    calls = room.calls
+    done = room.run()
+    assert (reasons(done), done.answer, room.calls) == (["test_refusal"], None, calls)
+    assert done.record.consumed.unknown_calls == 0
+
+
+def test_output_limit_covers_the_delivered_envelope(room: Room) -> None:
+    done = room.run()
+    assert done.answer is not None
+    budget = len(canonical_bytes(done.answer)) - 1
+    task = changed(room.task, run_key="smaller", budget={**room.task.budget.model_dump(), "output_bytes": budget})
+    refused = room.run(task)
+    assert (reasons(refused), refused.answer, room.calls) == (["budget_exceeded:output_bytes"], None, (2, 2))
+
+
+@pytest.mark.parametrize("boundary", ["arm", "end"])
+def test_revocation_before_the_store_commits_blocks_call_or_delivery(room: Room, boundary: str) -> None:
+    grant = room.grant()
+    original = getattr(room.store, boundary)
+
+    def revoke(*args: Any) -> Any:
+        room.store.revoke(grant)
+        return original(*args)
+
+    setattr(room.store, boundary, revoke)
+    refuses("grant_revoked", room.run, grant=grant)
+    assert room.calls == ((0, 0) if boundary == "arm" else (1, 1))
+    assert room.store.ended(room.task) is None
+    setattr(room.store, boundary, original)
+    assert room.run().answer is not None
+    assert room.calls == (1, 1)
 
 
 def test_a_lost_model_call_costs_the_whole_token_budget(room: Room) -> None:

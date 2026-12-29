@@ -146,6 +146,55 @@ under `silent`.
 
 Most error codes are tied to no case in the documents either. There the oracle says only that the input must be refused.
 
+For [#158](https://github.com/GenerativeFinance/model/issues/158), the product owner needs to confirm which of the
+following are versioned output contracts and publish a definition for each field that is.
+
+1. For GF-M31 bookings, do retained or reactivated customers count, and how do bookings relate to invoiced revenue?
+2. For GF-M31 pending receipts, do invoices collectable after the horizon count? Supply a dated hand calculation for
+   this field and for bookings.
+3. Are GF-M31 generated invoice IDs stable across a replay or a revised scenario? Which rule defines the identifier?
+4. For a zero-amount invoice in GF-M31 or GF-M49, which dates and age fields are populated?
+5. In GF-M19, which equal-ranking creditor receives the last minor unit when remainders tie? Can the rule depend on
+   input order?
+6. In GF-M02, do clients rely on constraint names and order, and which labels and order are public?
+
+The six questions remain open after reviewing the pinned declarations and the product documentation at
+`3064ec1a6842230f95a79ec593969a9962658ffe`. Keep the affected checks in `SILENT` until the definitions are reviewed.
+
+## Reproduce the venture pilot and forecast audit
+
+Point `GEFI_MODEL_PRODUCT_REPO` at a read-only checkout of GeFi at `a81d26931d59006789e1157a0260df00c39da205`.
+The venture pilot compares pinned GF-M31, GF-M32 and GF-M38 kernels with hand values and a separate reference
+implementation. Money, currency, dates and statuses are exact. A one-minor-unit change to GF-M38 opening cash
+changes the opening and closing cash comparisons. Equivalent fraction spellings are compared numerically in the
+derivation adapters. The separate quant study uses the predeclared field limits in
+[`cases/quant/tolerances.v1.json`](../cases/quant/tolerances.v1.json).
+The GF-M32 midpoint cases check that 2.5 and 3.5 minor units round to 2 and 4, respectively, and that reported
+pre-money plus investment still equals the rounded post-money.
+
+```bash
+uv run gefi-model eval venture compare
+uv run gefi-model eval venture benchmark
+uv run gefi-model eval studies runway --commit a81d26931d59006789e1157a0260df00c39da205
+uv run pytest -q tests/evaluation/test_with_gefi.py
+uv run python tests/evaluation/benchmark_forecast_audit.py
+```
+
+The pilot replay checks the entire manifest and every deterministic receipt, including when a component did not run
+because its dependency refused. It stops comparisons involving a flow claimed by a component that does not post it.
+A changed disclosure or scenario requires a fresh composition. Timing is excluded
+from result identities. An evidence pack checks the copied kernel hashes against the selected product commit and
+requires each experiment result to name its admitted version, including the declaration digest.
+
+The forecast audit passes copied inputs to callbacks and validates every returned interval. Each challenge batch
+holds one origin and at most eight requests. Calendar-gap sampling and paired-coverage rules continue to govern
+verdicts. A missing target release is reported for every arm even when an arm abstains. The audit benchmark measures
+the future audit alone, using a fixed seed and `last_value`. Its traced memory excludes the dataset and honest folds.
+
+These are local product-kernel executions on synthetic cases. The evidence pack stays disabled pending GF-M38
+dependency closure, scientific, security and rights evidence, independent reproduction, and approval. The five
+opposing claims in the pinned register and the reviewed product revision ask different questions and keep both results.
+
 ## Assumptions of the second derivations
 
 1. Costs, operating expense and hiring are paid on the last day of the month. A generated invoice is due on that day.

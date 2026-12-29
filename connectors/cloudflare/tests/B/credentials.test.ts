@@ -47,6 +47,25 @@ function start(t: TestContext) {
   return { w, vault, path, key, profile, handle, record, world, found, credentials, life, lease, withdrawal };
 }
 
+test("verification accounts for elapsed time before returning a lease", async (t) => {
+  const x = start(t);
+  const rule = RULES.get("inspect:worker")!;
+  await x.life.admit(x.record, secret());
+  const check = (expires_at: number, elapsed: number, checked = x.w.now) => new Credentials(x.vault, {
+    verify: async () => { x.w.now += elapsed; return { status: "active", expires_at }; },
+  }, x.w.ledger, x.w.clock, { checkedAt: async () => checked }).lease(x.profile, rule, null);
+  await assert.rejects(check(x.w.now + 1, 1), { code: "credential_inactive" });
+  await assert.rejects(check(Number.NaN, 0), { code: "credential_inactive" });
+  await assert.rejects(check(x.w.now + 60, 2, x.w.now - 86_399), { code: "permission_missing" });
+});
+
+test("a token that expires during discovery never becomes current", async (t) => {
+  const x = start(t);
+  x.world.discover = (record) => ({ ...x.found(record), expires_at: x.w.now });
+  await assert.rejects(x.life.admit(x.record, secret()), { code: "credential_inactive" });
+  assert.equal(await x.vault.describe(x.handle), null);
+});
+
 test("a rotation gives new work the new token, and lets a request that is under way finish with the old one", async (t) => {
   const x = start(t);
   const [one, two] = [secret(), secret()];

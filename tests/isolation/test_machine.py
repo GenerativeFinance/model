@@ -23,7 +23,15 @@ from gefi_model.policy.common import Denied
 from gefi_model.policy.signing import Keyring, sign
 from gefi_model.runner import machine as module
 from gefi_model.runner import proofs
-from gefi_model.runner.boundary import GUARANTEES, Boundary, GuestLimits, GuestResult, GuestSpec, StopReason
+from gefi_model.runner.boundary import (
+    GUARANTEES,
+    Boundary,
+    CleanupIncomplete,
+    GuestLimits,
+    GuestResult,
+    GuestSpec,
+    StopReason,
+)
 from gefi_model.runner.images import MOUNT_POINTS
 from gefi_model.runner.machine import MachineBackend, MachineContract, MachineQualification, Observed
 
@@ -259,6 +267,7 @@ def test_every_end_destroys_the_machine_and_looks_again(launcher: SyntheticLaunc
     assert launcher.held == set()
     launcher.held.add("run1")
     refused("containment_unproven", made.run, SPEC, lambda: None)  # never a machine that was used before
+    assert launcher.held == {"run1"}
     launcher.stuck = True
     refused("containment_unproven", made.run, SPEC, lambda: None)
     refused("containment_unproven", made.reap, "run1")
@@ -323,16 +332,25 @@ def test_an_answer_that_is_no_result_is_refused(launcher: SyntheticLauncher, ans
 def test_the_machines_of_a_proof_that_was_killed_are_ended_by_the_next(launcher: SyntheticLauncher) -> None:
     """No journal names them. A supervisor that still lives keeps its own."""
     made = backend(launcher, signed())
-    with module.proof_folder() as living:
-        dead = living.with_name(living.name[:-4] + "dead")
-        dead.mkdir()
-        mine, gone, bare = (f"proof{name}{'0' * 16}" for name in (living.name[-16:], dead.name[-16:], "f" * 16))
-        launcher.held = {mine, gone, bare, "run1"}
-        made.prove()
-        assert launcher.held == {mine, "run1"}
-        assert (living.exists(), dead.exists()) == (True, False)
+    folders: list[Path] = []
+    bare = f"proof{'f' * 16}{'0' * 16}"
+
+    def incomplete() -> None:
+        with module.proof_folder() as living:
+            folders.append(living)
+            dead = living.with_name(living.name[:-4] + "dead")
+            dead.mkdir()
+            mine, gone = (f"proof{folder.name[-16:]}{'0' * 16}" for folder in (living, dead))
+            launcher.held = {mine, gone, bare, "run1"}
+            made.prove()
+            assert launcher.held == {mine, bare, "run1"}
+            assert (living.exists(), dead.exists()) == (True, False)
+            raise CleanupIncomplete()
+
+    refused("containment_unproven", incomplete)
+    assert folders[0].is_dir()
     made.prove()
-    assert (launcher.held, living.exists()) == ({"run1"}, False)
+    assert (launcher.held, folders[0].exists()) == ({bare, "run1"}, False)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="the attempts use Linux names")

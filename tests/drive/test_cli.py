@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -131,3 +132,34 @@ def test_a_wider_scope_is_shown_and_accepted_once(home: Path, capsys: pytest.Cap
     assert run(capsys, *accept, "--officer", "rights-officer")[0] == 0
     assert run(capsys, *SYNC)[0] == 0
     assert run(capsys, "drive-scope", "--source", "notes")[1]["allows_more"] == []
+
+
+def test_readiness_defaults_to_offline_and_never_opens_a_reader(
+    home: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("gefi_model.adapters.drive.cli.encryption", lambda *_, **__: "not_shown")
+    status, shown = run(capsys, "drive-readiness", "--source", "notes")
+    assert (status, shown["metadata"], shown["ingestion"]) == (1, "not_checked", "not_run")
+    assert shown["blockers"] == ["drive_authorization_not_verified", "encryption_not_shown"]
+    assert not (home / "research.db").exists()
+
+
+def test_readiness_uses_only_fixture_metadata(home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "drive.json").write_bytes((FIXTURE / "drive.json").read_bytes())
+    status, shown = run(capsys, "drive-readiness", "--source", "notes", "--fixture", str(tmp_path))
+    assert (status, shown["integration"], shown["metadata"], shown["ingestion"]) == (0, "mock", "checked", "not_run")
+    assert shown["refusals"] == {"folder_not_allowed": 1, "source_unknown": 2}
+    assert "fixture-note" not in json.dumps(shown)
+    assert "Queue note" not in json.dumps(shown)
+    assert not (home / "drive.db").exists()
+
+
+def test_dry_run_never_migrates_an_existing_database(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(capsys, *SYNC)[0] == 0
+    database = home / "research.db"
+    with sqlite3.connect(database) as db:
+        db.execute("DELETE FROM schema_migrations WHERE version = (SELECT MAX(version) FROM schema_migrations)")
+    before = database.read_bytes()
+    status, shown = run(capsys, *SYNC, "--dry-run")
+    assert (status, shown["error"]["code"]) == (1, "store_migration_required")
+    assert database.read_bytes() == before

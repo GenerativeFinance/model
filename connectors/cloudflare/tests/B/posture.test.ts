@@ -163,6 +163,7 @@ test("before and after: fixed, back again, or not verified", () => {
   assert.equal(compare(later(), run(bad, NOW + 900, NOW + 900), new Set([id])).get(id), "reopened");
   assert.equal(compare(later(), run(bad, NOW + 900, NOW + 900)).get(id), "new");
   for (const edit of [
+    (s: S) => void s.dns.items.shift(),
     (s: S) => void (s.dns = { coverage: "denied", items: [] }),
     (s: S) => void (s.dns.coverage = "partial"),
     (s: S) => void (s.dns.items[0]!.proxied = null),
@@ -170,6 +171,14 @@ test("before and after: fixed, back again, or not verified", () => {
   ]) assert.equal(compare(before, later(edit)).get(id), "unverified");
   assert.throws(() => compare(later(), before), { code: "profile_conflict" });
   for (const other of [{ project: "demo-two" }, { environment: "prod" as const }]) assert.throws(() => compare(before, { ...later(), ...other }), { code: "profile_conflict" }, "two projects are not compared");
+});
+
+test("a later observation binds the remediation proposal to its own evidence", () => {
+  const risk = (s: S): void => void (s.tls.items[0]!.mode = "flexible");
+  const first = run(risk).findings[0]!;
+  const second = run(risk, NOW + 60, NOW + 60).findings[0]!;
+  assert.equal(first.id, second.id);
+  assert.notEqual(first.remediation.proposal_digest, second.remediation.proposal_digest);
 });
 
 test("old, foreign and malformed input is refused", () => {

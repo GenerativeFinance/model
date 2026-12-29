@@ -14,7 +14,7 @@ from . import GEFI_PIN, navigation, qualification, receipts, synthetic
 from .canonical import EvalError, digest, dump_pretty, load
 from .historical import replay_all
 from .paired import adjust, compare
-from .plan import coverage, load_plan, plan_digest
+from .plan import coverage, instant, load_plan, plan_digest
 
 
 def configure(parser: argparse.ArgumentParser) -> None:
@@ -32,17 +32,24 @@ def configure(parser: argparse.ArgumentParser) -> None:
     whole.add_argument("bundle", type=Path, nargs="?", help="receipt, registration, outcomes, cases, corpus, reports")
     whole.add_argument("--key", type=Path, help="the custody key of a protected set, outside every git checkout")
     whole.add_argument("--custody", type=Path, help="what the custodian's book says, read by you and not by the bundle")
+    whole.add_argument("--custody-head", help="the expected book head from an independent custodian note")
+    whole.add_argument("--abstentions", type=Path, help="private custodian expectations used for protected scoring")
     whole.add_argument("--canaries", type=Path, help="JSON list of the canaries, outside every git checkout")
     whole.add_argument("--at", help="time to check for, when you repeat an earlier check; default is now")
     whole.add_argument("--examples", action="store_true", help="synthetic records for other sessions")
     parts.add_parser("arms", help="tools, retrieval and specialist on the same cases; declared synthetic outcomes")
     said = parts.add_parser("explanation", help="judge explanations of engine receipts; without a file, the examples")
     said.add_argument("bundle", type=Path, nargs="?", help="cases, receipts, evidence texts and explanations")
+    said.add_argument("--at", help="time for an explicit historical replay; default is the verifier's current time")
+    said.add_argument(
+        "--revocations", type=Path, help="private list of evidence IDs and digests withdrawn by the custodian"
+    )
     pair = parts.add_parser("compare", help="verify and compare two receipts of the same split")
     for name in ("baseline", "candidate"):
         pair.add_argument(name, type=Path)
         pair.add_argument(f"--{name}-outcomes", type=Path, required=True, help="the outcomes that receipt was made of")
     pair.add_argument("--abstentions", type=Path, help="the custodian's expectations for protected slots")
+    pair.add_argument("--families", type=Path, help="private custodian mapping of protected slots to failure families")
     pair.add_argument("--seed", type=int, required=True)
     cash = parts.add_parser("cash", help="GF-M38 and GF-M49 against hand values and the reference (needs the product)")
     cash.add_argument("mode", choices=("compare", "faults", "sweep", "product-tests", "arithmetic"))
@@ -105,8 +112,13 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
     if args.part == "replay":
         return _replay(_product(settings), args.slot)
     if args.part == "verify":
-        expected = load(args.abstentions) if args.abstentions else None
-        problems = receipts.verify(load(args.receipt), load_plan(), load(args.outcomes), expected)
+        receipt = load(args.receipt)
+        protected = receipt.get("split") == "protected"
+        if protected:
+            _private(args.receipt)
+        path = _private(args.outcomes) if protected else args.outcomes
+        expected = load(_private(args.abstentions) if protected else args.abstentions) if args.abstentions else None
+        problems = receipts.verify(receipt, load_plan(), load(path), expected)
         return {"problems": problems, "checked": "arithmetic_only", "state": "failed" if problems else "passed"}
     if args.part == "provenance":
         return _provenance(args)
@@ -165,8 +177,18 @@ def _provenance(args: argparse.Namespace) -> dict[str, Any]:
     if args.custody:
         book = load(custody.private_file(args.custody))
         known |= {"custody": book["book"], "opened_before": book["opened_before"]}
+    if args.custody_head is not None:
+        known["custody_head"] = args.custody_head
+    if args.abstentions is not None:
+        labels = load(custody.private_file(args.abstentions))
+        if not isinstance(labels, dict) or any(type(v) is not bool for v in labels.values()):
+            raise EvalError("abstention_expectation_type")
+        known["abstentions"] = labels
     if args.canaries:
-        known["canaries"] = tuple(load(custody.private_file(args.canaries)))
+        canaries = load(custody.private_file(args.canaries))
+        if not isinstance(canaries, list) or not all(isinstance(item, str) and item for item in canaries):
+            raise EvalError("canaries_shape")
+        known["canaries"] = tuple(canaries)
     # A bundle that brought its own clock or book would vouch for itself.
     now = args.at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     check = provenance.verify(held["receipt"], handoff.context(held, now=now, **known))
@@ -175,30 +197,54 @@ def _provenance(args: argparse.Namespace) -> dict[str, Any]:
     return {"check": check, "clock": clock, "left_aside": handoff.claimed(held), "state": state}
 
 
+def _private(path: Path) -> Path:
+    from .custody import private_file
+
+    return private_file(path)
+
+
 def _explanation(args: argparse.Namespace) -> dict[str, Any]:
     from . import explanation, explanation_examples
 
     if args.bundle is None:
         return {**explanation_examples.examples(), "state": "passed"}
     held = load(args.bundle)
+    if held["integration"] == "integrated":
+        _private(args.bundle)
+        if args.revocations is None:
+            raise EvalError("revocation_snapshot_required")
+    pinned = {r["digest"]: r for r in held["receipts"]}
+    if len(pinned) != len(held["receipts"]):
+        raise EvalError("calculation_receipt_twice")
+    withdrawn = load(_private(args.revocations)) if args.revocations else []
+    if not isinstance(withdrawn, list) or not all(isinstance(item, str) and item for item in withdrawn):
+        raise EvalError("revocations_shape")
+    now = args.at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    instant(now)
     world = explanation.World(
-        now=held["now"],
-        receipts={r["digest"]: r for r in held["receipts"]},
+        now=now,
+        receipts=pinned,
         texts=held["texts"],
-        revoked=frozenset(held["revoked"]),
+        revoked=frozenset([*held["revoked"], *withdrawn]),
     )
     given = {e["case"]: e["explanation"] for e in held["explanations"]}
     if len(given) != len(held["explanations"]):
         raise EvalError("explanation_twice")
     facts = {k: held[k] for k in ("subject", "owner", "evaluator", "integration", "exposed_to_fix")}
     report = explanation.evaluate(held["cases"], given, world, **facts)["report"]
-    return {"report": report, "state": "passed" if report["all_held"] else "failed"}
+    clock = "given_by_the_caller" if args.at else "this_host"
+    return {"report": report, "clock": clock, "state": "passed" if report["all_held"] else "failed"}
 
 
 def _compare(args: argparse.Namespace) -> dict[str, Any]:
     """Only receipts that reproduce are compared. A regression fails, and an unclear result is not a pass."""
-    plan, expected = load_plan(), load(args.abstentions) if args.abstentions else None
+    plan = load_plan()
     left, right = load(args.baseline), load(args.candidate)
+    protected = any(receipt.get("split") == "protected" for receipt in (left, right))
+    if protected:
+        for path in (args.baseline, args.candidate, args.baseline_outcomes, args.candidate_outcomes):
+            _private(path)
+    expected = load(_private(args.abstentions) if protected else args.abstentions) if args.abstentions else None
     sides = {"baseline": (left, args.baseline_outcomes), "candidate": (right, args.candidate_outcomes)}
     problems = {
         name: found
@@ -207,9 +253,28 @@ def _compare(args: argparse.Namespace) -> dict[str, Any]:
     }
     if problems:
         return {"problems": problems, "state": "failed"}
-    result = adjust([compare(plan, left["score"], right["score"], seed=args.seed)])[0]
+    protected_slots = frozenset(slot["slot_id"] for slot in plan["slots"] if slot["split"] == "protected")
+    families = None
+    if protected:
+        if args.families is None:
+            raise EvalError("protected_families_required")
+        families = load(_private(args.families))
+        if (
+            not isinstance(families, dict)
+            or set(families) != protected_slots
+            or not all(isinstance(family, str) and family for family in families.values())
+        ):
+            raise EvalError("protected_families_invalid")
+    result = adjust(
+        [compare(plan, left["score"], right["score"], seed=args.seed, families=families, protected=protected_slots)]
+    )[0]
     # The development split is a named limit of the result. Every other blocker stops a positive reading.
     blockers = {name: qualification.evidence_blockers(receipt) for name, (receipt, _) in sides.items()}
+    if protected:
+        for key in ("missing_pairs", "gained", "lost", "lost_protected", "families_regressed"):
+            result[key] = len(result[key])
+        for found in blockers.values():
+            found.append("protected_provenance_required")
     stopped = any(set(found) - {"split_not_protected"} for found in blockers.values())
     if stopped and result["reading"] == "improvement_for_review":
         result = {**result, "reading": "inconclusive"}

@@ -40,13 +40,29 @@ export function proposeRecovery(plan: ChangePlan, report: Report, inventory: Inv
       manual.push({ change: change.ref, reason: "resource_gone" });
       continue;
     }
+    if (seen.identity !== change.expected.identity || seen.project !== plan.project ||
+      seen.environment !== plan.environment || seen.manager !== plan.manager || seen.kind !== change.kind) {
+      manual.push({ change: change.ref, reason: "target_changed" });
+      continue;
+    }
     const base = { ref: change.ref, kind: change.kind, baseDigest: stateDigest(seen), region: null, dependsOn: [], estimate: change.estimate, restore: null, retention: null };
     const before = change.expected.state as JsonObject;
     if (change.kind === "worker" && change.action !== "configure") {
       const active = before["active"] as readonly { version: string; percent: number }[];
       const now = (seen.state as JsonObject)["active"] as readonly { version: string; percent: number }[];
-      if (now.length === 1 && active.length === 1 && now[0]!.version === active[0]!.version) continue; // An upload alone serves nobody.
-      changes.push({ ...base, action: "rollback", desired: { worker: before["worker"]!, version: active[0]!.version } });
+      if (active.length !== 1 || active[0]!.percent !== 100) {
+        manual.push({ change: change.ref, reason: "previous_traffic_not_representable" });
+        continue;
+      }
+      const previous = active[0]!.version;
+      if (now.length === 1 && now[0]!.version === previous && now[0]!.percent === 100) continue; // An upload alone serves nobody.
+      const versions = inventory.versions(change.ref);
+      if (now.length === 0 || !versions.some((version) => version.version === previous && version.contradicted !== true) ||
+        now.some((part) => !versions.some((version) => version.version === part.version))) {
+        manual.push({ change: change.ref, reason: "version_evidence_missing" });
+        continue;
+      }
+      changes.push({ ...base, action: "rollback", desired: { worker: before["worker"]!, version: previous } });
       continue;
     }
     if (change.recovery.strategy !== "restore_before_image") {

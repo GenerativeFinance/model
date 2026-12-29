@@ -178,7 +178,11 @@ def test_precision_is_checked_on_a_route() -> None:
         ("What if interest rates move by 100 bps?", "-100", []),
         ("What if interest rates move by -100 bps?", "100", ["direction:shift"]),
         ("What if interest rates go up?", "150", []),
-        ("What if interest rates rise 50 bps and then fall 50 bps?", "50", ["direction:shift"]),
+        (
+            "What if interest rates rise 50 bps and then fall 50 bps?",
+            "50",
+            ["direction:shift", "figure_binding_ambiguous"],
+        ),
         ("What if interest rates go up by 1,5 percent?", "150", ["figures"]),
     ],
 )

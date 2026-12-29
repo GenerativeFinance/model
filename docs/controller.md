@@ -348,6 +348,10 @@ witness knows only the runs of its own process, so after a restart the packet sa
 uv run gefi-model rehearse --help
 ```
 
+The wheel contains the default rehearsal cases. Run `gefi-model rehearse bug-repair` from any working directory with
+Git and Node installed. The default requires the pilot namespace probe to pass. Use `--no-isolation` for the bundled
+synthetic cases on a host where the probe fails. `--dir` explicitly selects other cases.
+
 It takes three invented tasks, a dependency upgrade, a documentation change and a repair, from intake to a draft on the local
 forge, with one failed CI run and one revision. A `simulated-operator` stands in for the person who authorizes the plan and
 permits the draft. Nobody stands in for the reviewer or for the final decision, so each run stops there. Everything is marked
@@ -382,9 +386,11 @@ The steps are identity, rights, selection, calculation, inference, explanation a
 - **Looked up again.** Identity, rights, clearance, budget and authorization are checked right before each of the two calls
   and right before the answer is handed over.
 - **No call twice.** A call is written down before it is made. If the process ends before the answer is written down as well,
-  the run ends with `call_outcome_unknown`, and the call counts as made.
+  the run ends with `call_outcome_unknown`, and the call counts as made. A recorded refusal ends the resumed run with
+  the same refusal and the calls already consumed. The authorization check and reservation share a transaction, as do
+  the authorization check and successful delivery record. A call whose reservation already committed can still finish.
 - **The engine gives the amounts.** The explanation is shown only when session D's check accepted all of it and it holds no
-  free text. Otherwise the outcome is `calculation_only`.
+  free text. Otherwise the outcome is `calculation_only`. The output byte limit also covers the combined answer.
 - **The record is public, the answer is not.** The record holds digests, codes and counts. Question, amounts and texts stay in
   `specialist-runs.sqlite3` in the state folder and in the answer file, both with mode 0600.
 
@@ -409,9 +415,10 @@ All three also stop a run that is under way, before its next step.
 | `package_asset_missing` | The installation is incomplete | Install the wheel again |
 
 **Limits.** A model that hangs is stopped after the time budget of the task, at most 30 seconds, and all tokens that were
-reserved for it count. The engine has no such limit. If the process ends after the last
-write and before the answer file is there, the run counts as delivered, and the answer is only in the private store. The
-guarded session runs a script, so its tokens and times say nothing about a model, and its own receipts are not kept.
+reserved for it count. The engine has no such limit. The store commits delivery before the optional answer file is
+written. If that write fails or the process exits, retry gives the public receipt. There is no authorized private replay
+command. The operator should treat an ambiguous output file as incomplete and use a new run key under fresh authority
+if the answer is still needed. The guarded session runs a script, and its own receipts are not retained.
 
 ### What is missing before a real one
 
@@ -433,6 +440,40 @@ own check confirms it now. None of these checks is joined yet, so today every pi
 `timings` joins what several components measured about one run. Stages that overlap count once in `busy_ms`. Estimates stay
 apart, a stage that nobody measured is unknown and not zero, and there is no price per task without prices or without an
 accepted task.
+
+#### First approved local run checklist
+
+Run the installed-wheel smoke from an empty directory with the checkout path used only to launch the standard-library
+smoke script. Use an isolated Python invocation so the checkout cannot satisfy imports.
+
+```bash
+gefi-model --config operator.toml specialist-readiness check rehearse
+gefi-model --config operator.toml specialist-readiness check benchmark --subject subject.json
+gefi-model --config operator.toml specialist-readiness check use --subject subject.json
+/path/to/clean/bin/python -I /path/to/checkout/tests/integration/wheel_rehearsal.py /path/to/clean/bin/gefi-model
+```
+
+The smoke runs two explicitly authorized GF-M38 fixture explanations from fresh SQLite state, reads their public
+receipts on repeat and checks zero calls for disabled, unavailable local and unapproved modes. It also reproduces a
+synthetic repair defect, records a failed check on the first draft commit, checks the revised draft commit and stops
+before human review. Keep the report with the wheel hash and tested revision. It contains timings, counts, synthetic
+commit identities and readiness reasons. It excludes the authorization token and the answer payload.
+
+| Owner | Evidence or integration needed |
+| --- | --- |
+| Operator | Name the exact model profile, host, tenant, protocol and code revision in `subject.json`. Approve the measurement and its budget. Connect the real CLI backend and verify each receipt with its producer. |
+| Model owner | Record clearance and licensing for the exact local model and data class. Bind approved installed runtime, artifact identities and clearance expiry. |
+| Host owner | Run the isolation and runtime qualification on the actual approved host. Preserve resource ceilings and reports for that host and revision. |
+| Rights officer | Confirm each source for the tenant and purpose, including expiry and withdrawal checks. Keep source material and access credentials local. |
+| Engine owner | Provide the product calculation engine at the reviewed product pin with its calculation receipt. |
+| Scientific reviewer | Freeze the benchmark protocol before running it. Independently assess the resulting calculations and explanations, and hold any protected cases separately. |
+| Repair fixture custodian and reviewer | Independently confirm the authorized failing/pass pair, freeze tests before a candidate, and review the exact repair commit. |
+
+`check benchmark` can express the prerequisites for collecting measurements. `check use` additionally requires checked
+measurements, the scientific assessment, the pinned engine and purpose-specific approval. The installed real path remains
+unavailable until the backend and producer verifiers are integrated. The smoke's scripted inference, local forge,
+automated review replay and synthetic grants satisfy the rehearsal only. On a rehearsal host without the isolation
+probe, use the bundled cases exclusively. A `person_decides` receipt hands the exact checked commit to a person.
 
 ## Commands
 

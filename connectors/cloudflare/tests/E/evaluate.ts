@@ -112,10 +112,12 @@ export async function evaluate(window: string): Promise<{ report: Record<string,
   const checks = results.flatMap((r) => r.recovery.map((x) => ({ ...x, unreadable: r.unreadable })));
   const changed = checks.filter((c) => c.proposed !== null);
   const sorted = results.map((r) => r.milliseconds).sort((a, b) => a - b), calls = sum((r) => r.calls);
+  const opened = sum((r) => r.opened), falseCases = sum((r) => r.falseCases), detected = sum((r) => r.covered);
+  const millis = (value: number | undefined): number => Math.round((value ?? 0) * 10) / 10;
   const report = {
     status: "simulated", qualifies: false, window, dataset: data, cases: results.length, faults: truths,
-    detected: share(sum((r) => r.covered), truths),
-    falseCasesInAllWorlds: sum((r) => r.falseCases), quietWorldsWithACase: share(quiet.filter((r) => r.opened > 0).length, quiet.length),
+    detected: share(detected, truths), casePrecisionByAffectedResource: share(opened - falseCases, opened),
+    falseCasesInAllWorlds: falseCases, quietWorldsWithACase: share(quiet.filter((r) => r.opened > 0).length, quiet.length),
     causeNamedCorrectly: share(clear.reduce((a, r) => a + by(r.id).nameable.filter((n) => r.named.includes(n)).length, 0), clear.reduce((a, r) => a + by(r.id).nameable.length, 0)),
     wrongCauseNamed: sum((r) => r.wrong), abstainedWhenEvidenceMissing: share(blind.filter((r) => r.named.length === 0).length, blind.length),
     recovery: {
@@ -127,7 +129,8 @@ export async function evaluate(window: string): Promise<{ report: Record<string,
     providerReadsPerCase: { mean: Math.round((calls / results.length) * 10) / 10, most: Math.max(...results.map((r) => r.calls)) },
     kilobytesPerCase: Math.round(sum((r) => r.bytes) / results.length / 1000),
     inventedCostPerCaseUsd: text(scale(CALL_PRICE, calls, results.length)),
-    processingMilliseconds: { median: Math.round((sorted[sorted.length >> 1] ?? 0) * 10) / 10, most: Math.round((sorted.at(-1) ?? 0) * 10) / 10 },
+    inventedCostPerDetectedFaultUsd: detected ? text(scale(CALL_PRICE, calls, detected)) : null,
+    processingMilliseconds: { median: millis(sorted[sorted.length >> 1]), p95: millis(sorted[Math.ceil(sorted.length * 0.95) - 1]), most: millis(sorted.at(-1)) },
     results: digest(results.map((r) => r.digest)),
   };
   return { report, results };

@@ -24,7 +24,7 @@ from isolation.guests import BASE, traces
 from isolation.test_interruption import SLOW, killed
 
 from gefi_model.policy.common import Denied
-from gefi_model.runner import residue
+from gefi_model.runner import namespaces, residue
 from gefi_model.runner.boundary import GUARANTEES, GuestSpec
 from gefi_model.runner.journal import Journal, RunKey
 from gefi_model.runner.namespaces import CGROUPS, CONTROLLERS, ControlGroups, NamespaceBackend, proof_owner
@@ -367,6 +367,41 @@ def test_an_owner_is_known_by_more_than_a_number() -> None:
     for name in ("", str(here), f"{here.pid}x{here.began}x0123456789abcdef", f"{here.pid}x{here.began}xaxbxc"):
         assert proof_owner(name) is None, name
     assert proof_owner(f"{here}xa_xb") == here
+
+
+def test_an_unreadable_process_is_not_an_abandoned_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    here = _here()
+    foreign = replace(here, pid=here.pid + 1)
+    original = Path.read_text
+
+    def read(path: Path, *args: Any, **kwargs: Any) -> str:
+        if path == Path(f"/proc/{foreign.pid}/stat"):
+            raise PermissionError
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read)
+    assert foreign.state() == "unknown"
+
+
+def test_cleanup_rechecks_ownership_after_opening_a_process_reference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    membership = tmp_path / "cgroup.procs"
+    membership.write_text("91\n")
+    handle = os.open(membership, os.O_RDONLY)
+    sent = []
+
+    def open_process(pid: int) -> int:
+        assert pid == 91
+        membership.write_text("92\n")  # The old process left the run before we could check it again.
+        return handle
+
+    monkeypatch.setattr(os, "pidfd_open", open_process, raising=False)
+    monkeypatch.setattr(signal, "pidfd_send_signal", lambda *args: sent.append(args), raising=False)
+    namespaces._stop_member(tmp_path, "91")
+    assert not sent
+    with pytest.raises(OSError, match="Bad file descriptor"):
+        os.fstat(handle)
 
 
 def test_the_report_lists_everybody_and_changes_nothing(

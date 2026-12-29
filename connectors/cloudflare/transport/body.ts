@@ -5,12 +5,21 @@ import type { Json } from "../contracts/v1/canonical.ts";
 import type { ProviderResponse } from "../contracts/v1/ports.ts";
 import type { Deadline } from "./clock.ts";
 
+// Bytes alone do not bound iterator work or retained chunk objects, especially for empty chunks.
+export const MAX_BODY_CHUNKS = 16_384;
+
+/** Release a body without letting a synchronous throw or stalled cleanup replace the primary result. */
+export function discard(iterator: AsyncIterator<Uint8Array>): void {
+  void Promise.resolve().then(() => iterator.return?.()).catch(() => undefined);
+}
+
 export async function readBody(response: ProviderResponse, limit: number, deadline: Deadline): Promise<Buffer> {
   const declared = response.headers["content-length"];
   const length = declared !== undefined && /^\d{1,15}$/.test(declared) ? Number(declared) : null;
   const iterator = response.body[Symbol.asyncIterator]();
   const chunks: Uint8Array[] = [];
   let size = 0;
+  let fragments = 0;
   let finished = false;
   try {
     if (length !== null && length > limit) throw new ConnectorError("response_too_large");
@@ -18,8 +27,8 @@ export async function readBody(response: ProviderResponse, limit: number, deadli
       const next = await deadline.race(iterator.next());
       if (next.done) break;
       size += next.value.byteLength;
-      if (size > limit) throw new ConnectorError("response_too_large");
-      chunks.push(next.value);
+      if (size > limit || ++fragments > MAX_BODY_CHUNKS) throw new ConnectorError("response_too_large");
+      if (next.value.byteLength) chunks.push(next.value);
     }
     finished = true;
   } catch (error) {
@@ -27,7 +36,7 @@ export async function readBody(response: ProviderResponse, limit: number, deadli
     throw new ConnectorError("response_interrupted", { cause: error });
   } finally {
     // Not awaited: a source that hangs must not hold the call after it was given up.
-    if (!finished) void Promise.resolve(iterator.return?.()).catch(() => undefined);
+    if (!finished) discard(iterator);
   }
   // Compressed answers are decoded on the way in, so their declared length counts other bytes.
   if (length !== null && !response.headers["content-encoding"] && size !== length) throw new ConnectorError("response_interrupted");
@@ -46,7 +55,9 @@ export function parseJson(body: Buffer): Json {
   }
   try {
     return JSON.parse(text, (key, value: unknown) => {
-      if (key === "__proto__") throw new ConnectorError("provider_schema_changed");
+      if (key === "__proto__" || (typeof value === "number" && !Number.isFinite(value))) {
+        throw new ConnectorError("provider_schema_changed");
+      }
       return value;
     }) as Json;
   } catch (error) {

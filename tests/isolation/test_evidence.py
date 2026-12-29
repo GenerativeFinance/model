@@ -236,6 +236,17 @@ def test_only_what_the_receipt_lists_is_kept(tmp_path: Path) -> None:
     refused("identity_malformed", store.read, receipt)
 
 
+def test_artifact_read_refuses_duplicate_paths_and_non_file_content(tmp_path: Path) -> None:
+    store, receipt = ArtifactStore(tmp_path), receipt_for({"a": b"1"})
+    store.keep(receipt, {"a": b"1"})
+    item = receipt["artifacts"][0]
+    refused("artifact_integrity_failed", store.read, {"artifacts": [item, item]})
+    place = tmp_path / item["sha256"]
+    place.unlink()
+    place.mkdir()
+    refused("artifact_integrity_failed", store.read, receipt)
+
+
 # Evidence
 
 

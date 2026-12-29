@@ -16,6 +16,7 @@ import re
 import socket
 import stat
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -133,7 +134,9 @@ class HttpTransport:
         try:
             raw = reply.read(MAX_JSON + 1)
         except (OSError, http.client.HTTPException) as error:
-            raise Refusal("transport_interrupted") from error
+            raise Refusal(
+                "transport_timeout" if isinstance(error, TimeoutError) else "transport_interrupted"
+            ) from error
         finally:
             self._close(connection)
         if len(raw) > MAX_JSON:
@@ -143,30 +146,37 @@ class HttpTransport:
         return reply.status, wire_loads(raw)
 
     def events(self, path: str, body: Record, *, timeout: float) -> Iterator[Any]:
-        """Yield the JSON payload of each server-sent event. The stream must end with `[DONE]`."""
+        """Yield JSON payloads. Validate the unique `[DONE]` marker and the rest of the response body."""
+        deadline = time.monotonic() + timeout
         connection, reply = self._open("POST", path, body, timeout)
         try:
             if reply.status != 200:
                 raise Refusal(f"transport_status:{reply.status}")
             if reply.getheader("Content-Type", "").split(";")[0].strip() != "text/event-stream":
                 raise Refusal("transport_content_type")
-            size = 0
+            size, ended = 0, False
             while line := reply.readline(MAX_LINE + 1):
+                if time.monotonic() >= deadline:
+                    raise Refusal("transport_timeout")
                 size += len(line)
                 if len(line) > MAX_LINE or size > MAX_STREAM:
                     raise Refusal("transport_response_too_large")
+                if ended and line.strip() and not line.startswith(b":"):
+                    raise Refusal("transport_event_after_end")
                 if line.startswith(b"error:"):
                     raise Refusal("transport_server_error")
                 if not line.startswith(b"data:"):
                     continue
                 data = line[5:].strip()
                 if data == b"[DONE]":
-                    return
+                    ended = True
+                    continue
                 event = wire_loads(data)
                 if not isinstance(event, dict) or "error" in event:
                     raise Refusal("transport_server_error")
                 yield event
-            raise Refusal("transport_interrupted")
+            if not ended:
+                raise Refusal("transport_interrupted")
         except (OSError, http.client.HTTPException, ValueError) as error:
             raise Refusal(
                 "transport_timeout" if isinstance(error, TimeoutError) else "transport_interrupted"

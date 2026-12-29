@@ -1,10 +1,10 @@
 import { MINUTE, byText } from "../metrics/basics.ts";
-import type { Category } from "../events/normalize.ts";
+import type { Category, EventRecord } from "../events/normalize.ts";
 import { deploymentOf, type Snapshot } from "./observe.ts";
 import type { Group, SymptomKind } from "./symptoms.ts";
 
 export type Cause =
-  | "release" | "configuration_mismatch" | "permission_failure" | "dependency_outage" | "queue_congestion" | "database_errors" | "usage_growth" | "telemetry_delay";
+  | "release" | "configuration_mismatch" | "permission_failure" | "dependency_outage" | "queue_congestion" | "database_errors" | "usage_growth" | "security_activity" | "telemetry_delay";
 
 /** True, false, or null when the evidence is missing. Null never counts as either. */
 type Answer = boolean | null;
@@ -53,22 +53,31 @@ const COUNTERFACTUAL: Readonly<Record<Cause, string>> = {
   queue_congestion: "If the queue caused this, the consumer would be free of errors, and the backlog would fall once consumption exceeds arrivals.",
   database_errors: "If the database caused this, requests that do not use it would succeed, and the same query would fail outside this service as well.",
   usage_growth: "If demand caused this, usage per request would be unchanged while requests rose by the same factor.",
+  security_activity: "If targeted activity explains the rise, blocked requests will cluster by rule or route while ordinary traffic may remain steady.",
   telemetry_delay: "If only telemetry is late, the missing period will show normal values once it arrives, and the service answers normally now.",
 };
 const NEXT: Readonly<Record<Cause, string>> = {
   release: "compare_error_share_by_version", configuration_mismatch: "read_worker_settings", permission_failure: "read_audit_log_for_permission_changes",
   dependency_outage: "read_dependency_health_and_status_page", queue_congestion: "read_queue_consumers_and_depth", database_errors: "read_database_status_and_recent_migrations",
   usage_growth: "read_usage_by_route_or_client_class",
+  security_activity: "compare_redacted_rule_and_route_counts_with_request_volume",
   telemetry_delay: "read_same_window_again_later",
 };
 
 export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
   const { timeline, services } = snapshot;
+  const byCategory = new Map<Category, EventRecord[]>();
+  for (const event of timeline.entries) {
+    if (event.skewed) continue;
+    const rows = byCategory.get(event.category) ?? [];
+    rows.push(event);
+    byCategory.set(event.category, rows);
+  }
   const blind = (category: Category): boolean =>
     timeline.gaps.some((g) => g.category === category && g.reason !== "sampled" && g.reason !== "sampling_unknown" && !(g.reason === "not_yet_ingested" && g.to - g.from <= 10 * MINUTE));
   // Finding an event proves it. Not finding one proves its absence only in a complete stream.
-  const seen = (category: Category, test: Parameters<typeof timeline.entries.filter>[0]): Answer =>
-    timeline.entries.some((event, i, all) => event.category === category && Boolean(test(event, i, all))) ? true
+  const seen = (category: Category, test: (event: EventRecord) => boolean): Answer =>
+    byCategory.get(category)?.some(test) ? true
       : blind(category) || timeline.gaps.some((g) => g.category === category && (g.reason === "sampled" || g.reason === "sampling_unknown")) ? null : false;
   const out: Hypothesis[] = [];
 
@@ -81,6 +90,7 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
     const dated = mine.flatMap((s) => (s.onset === null ? [] : [s.onset]));
     const onset = dated.length ? Math.min(...dated) : null;
     const near = (at: number): Answer => (onset === null ? null : at <= onset + SLACK && at >= onset - BEFORE);
+    const during = (e: EventRecord): boolean => e.eventTime < timeline.window.to && (onset === null || e.eventTime >= onset - BEFORE);
     const check = (name: string): string => verdict.checks.find((c) => c.name === name)?.result ?? "none";
     const known = (name: string, wanted: string): Answer => { const r = check(name); return r === "unknown" || r === "none" ? null : r === wanted; };
     const add = (cause: Cause, about: string, predictions: readonly Prediction[]): void => {
@@ -95,18 +105,24 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
     };
     const p = (name: string, weight: number, holds: Answer, essential = false): Prediction => ({ name, weight, holds, essential });
 
+    if (has("security_spike")) {
+      add("security_activity", ref, [
+        p("scoped_security_events_above_baseline", 4, true, true),
+        p("security_events_concentrated_by_rule_or_route", 2, null),
+      ]);
+    }
     if (spec.kind === "worker") {
       const deployments = deploymentOf(facts);
       const recent = deployments?.deployments.find((d) => near(d.at) === true) ?? null;
       const released: Answer = deployments === null ? null : onset === null ? null : recent !== null;
       const version = recent?.versions[0]?.version ?? null;
-      const failing = timeline.entries.filter((e) => e.ref === ref && e.category === "log" && e.version !== null && e.code !== "ok");
+      const failing = byCategory.get("log")?.filter((e) => e.ref === ref && during(e) && recent !== null && e.eventTime >= recent.at && e.version !== null && e.code !== "ok" && e.code !== "unclassified") ?? [];
       const onNew: Answer = version === null || failing.length < 3 ? null : failing.filter((e) => e.version === version).length * 10 >= failing.length * 8;
       const unhealthy = spec.policy.dependencies.map(({ ref: dep }) => ({ dep, state: services.get(dep)?.verdict.state }));
       const broken = unhealthy.filter(({ state }) => state === "unavailable" || state === "degraded" || state === "configuration_mismatch");
       const upstreamFine: Answer = unhealthy.some(({ state }) => state === undefined || state === "unknown") ? null : broken.length === 0;
-      const denied = seen("log", (e) => e.ref === ref && e.code === "permission_denied");
-      const unbound = seen("log", (e) => e.ref === ref && e.code === "binding_missing");
+      const denied = seen("log", (e) => e.ref === ref && during(e) && e.code === "permission_denied");
+      const unbound = seen("log", (e) => e.ref === ref && during(e) && e.code === "binding_missing");
       // The deployment list says that the expected version is active and the endpoint reports another one. One of the two is
       // wrong, and nothing here shows which, so this contradiction supports no cause.
       const contradicted = verdict.checks.some((c) => c.name === "release" && c.reason === "endpoint_reports_other_version");
@@ -121,11 +137,11 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
         ]);
         add("permission_failure", ref, [
           p("permission_errors_in_logs", 4, denied, true),
-          p("permission_changed_before_onset", 3, seen("audit", (e) => e.code === "permission_changed" && near(e.eventTime) !== false)),
+          p("permission_changed_before_onset", 3, onset === null ? null : seen("audit", (e) => e.ref === ref && e.code === "permission_changed" && e.eventTime <= onset && near(e.eventTime) === true)),
           p("no_deployment_before_onset", 1, released === null ? null : !released), p("configuration_matches", 1, mismatch === null ? null : !mismatch),
         ]);
       }
-      const database = troubled ? seen("log", (e) => e.ref === ref && e.code === "database_error") : false;
+      const database = troubled ? seen("log", (e) => e.ref === ref && during(e) && e.code === "database_error") : false;
       // Database errors are only in the logs. Without the logs this explanation has to stay on the list.
       if (database !== false) {
         add("database_errors", ref, [
@@ -138,7 +154,7 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
           p("declared_and_actual_differ", 5, mismatch, true),
           // A wrong release leaves no binding errors, so their absence says nothing there.
           ...(check("release") === "mismatch" ? [] : [p("binding_errors_in_logs", 2, unbound)]),
-          p("settings_or_release_changed", 2, released === true ? true : seen("audit", (e) => e.ref === ref && e.code === "settings_changed")),
+          p("settings_or_release_changed", 2, released === true ? true : seen("audit", (e) => e.ref === ref && during(e) && e.code === "settings_changed")),
         ]);
       }
       for (const { dep, state } of unhealthy) {

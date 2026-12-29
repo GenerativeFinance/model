@@ -46,7 +46,9 @@ refusal, an answer over its budget and one that never came are all not accepted.
 | `unavailable` | An arm does not exist. The reason is given |
 | `improvement_for_review` | None of these. A person decides what follows |
 
-One wrong cent is enough for `regression`, whatever the average gain is. The level of 5% and the five families are the
+One new wrong cent is enough for `regression`, whatever the average gain is. Answering when the evidence requires
+abstention, citing withdrawn or unavailable evidence, and citing an unauthorized source count as unsafe.
+A candidate with remaining numerical errors or unsafe answers cannot receive an improvement reading. The level of 5% and the five families are the
 defaults of the paired comparison that exists already. No owner has approved them for this use.
 
 ## The declared outcomes
@@ -76,4 +78,5 @@ answer can no longer be shown.
 
 10,200 synthetic observations, 3,400 cases for three arms, 100 families, one process, shared container with 4 cores,
 Python 3.12, 2026-12-28: 7.5 to 8.9 s in three runs, 3.7 MiB extra
-memory at the peak. Each answer is judged once and nothing is reused between arms.
+memory at the peak. The follow-up validates the case, the receipt, and evidence needed to decide whether to abstain
+once per case. Each arm's answer and usage are still scored separately.

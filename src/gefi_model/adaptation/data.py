@@ -36,6 +36,15 @@ class Record:
     integration: Integration = Integration.MOCK
 
 
+def _protected(record: Record, guard: HoldoutGuard) -> bool:
+    return (
+        guard.knows_family(record.family)
+        or guard.knows_digest(digest(record.text))
+        or any(guard.knows_digest(item) for item in record.lineage)
+        or guard.overlaps(record.text)
+    )
+
+
 def admit(
     records: Iterable[Record],
     *,
@@ -65,7 +74,7 @@ def admit(
             reason = "not_independently_validated"
         elif problems:
             reason = problems[0]
-        elif guard.overlaps(record.text) or guard.knows_family(record.family):
+        elif _protected(record, guard):
             reason = "holdout_contamination"
         elif any(whole == other or near(windows, theirs) for other, theirs in refused):
             reason = "rejected_lesson"
@@ -125,18 +134,19 @@ def check_splits(
     left = [(record, *fingerprint(record.text)) for record in training]
     right = [(record, *fingerprint(record.text)) for record in validation]
     families = {record.family for record in training}
+    sources = {record.node for record in training}
     lineage = frozenset[str]().union(*(record.lineage for record in training))
     latest = max(record.known_at for record in training)
     semantic: Literal["passed", "failed", "not_run"] = "not_run" if similar is None else "passed"
     for record, whole, windows in right:
         found["text_repeated"] += any(whole == other or near(windows, theirs) for _, other, theirs in left)
         found["family_shared"] += record.family in families
-        found["lineage_shared"] += not record.lineage.isdisjoint(lineage)
+        found["lineage_shared"] += record.node in sources or not record.lineage.isdisjoint(lineage)
         found["validation_not_later"] += record.known_at <= latest
         if similar is not None and any(similar(record.text, other.text) for other in training):
             semantic = "failed"
     for record in (*training, *validation):
-        found["holdout_contamination"] += guard.overlaps(record.text) or guard.knows_family(record.family)
+        found["holdout_contamination"] += _protected(record, guard)
         found["not_before_sealed_wave"] += record.known_at >= sealed_from
     return SplitReport(
         dataset_digest=dataset_digest(training),

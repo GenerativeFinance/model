@@ -19,7 +19,12 @@ class Pins:
 def _status(record: dict[str, Any], check: str) -> str | None:
     if record["evidence"]["state"] != "verified":
         return None
-    return next((str(c["status"]) for c in record["evidence"]["checks"] if c["name"] == check), None)
+    statuses = {c["status"] for c in record["evidence"]["checks"] if c["name"] == check}
+    if statuses == {"passed"}:
+        return "passed"
+    if statuses == {"failed"}:
+        return "failed"
+    return None
 
 
 def find(git: Git, records: Sequence[dict[str, Any]], lane: str, check: str, bad: str) -> Pins:

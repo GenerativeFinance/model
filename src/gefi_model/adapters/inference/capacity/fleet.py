@@ -118,6 +118,18 @@ def _mean(values: Sequence[int]) -> int:
     return sum(values) // len(values)
 
 
+def _economics(runs: Sequence[Record]) -> Record:
+    accepted = sum(row["tasks"]["accepted"] for row in runs)
+    costs = [row["cost_microusd"] for row in runs]
+    compute = sum(row["hardware"] + row["energy"] for row in costs)
+    total = sum(sum(row.values()) for row in costs)
+    return {
+        "accepted_tasks": accepted,
+        "compute_microusd_per_accepted_task": ceil_div(compute, accepted) if accepted else None,
+        "total_microusd_per_accepted_task": ceil_div(total, accepted) if accepted else None,
+    }
+
+
 def compare(*, seeds: Sequence[int] = SEEDS, count: int = 150, workers: Any = None) -> Record:
     names = list(configurations())
     calm = [build(name, seed=seed, count=count) for name in names for seed in seeds]
@@ -152,10 +164,12 @@ def compare(*, seeds: Sequence[int] = SEEDS, count: int = 150, workers: Any = No
             "speedup_per_host_milli": _mean(speedups) // len(hosts),
             "model_loads": _mean([r["loads"]["cold"] + r["loads"]["swap"] for r in good]),
             "energy_mj": _mean([r["energy_mj"] for r in good]),
+            "declared_economics": _economics(good),
             "with_crash": {
                 "backlog_ms": _mean([r["end_ms"] for r in hit]),
                 "requeued": sum(r["recovery"]["requeued"] for r in hit),
                 "unfinished": sum(r["tasks"]["planned"] - r["tasks"]["finished"] for r in hit),
+                "declared_economics": _economics(hit),
             },
             "unsafe": sum(sum(r["safety"].values()) for r in [*good, *hit]),
             "run_digests": [r["digest"] for r in good],
@@ -180,6 +194,7 @@ def compare(*, seeds: Sequence[int] = SEEDS, count: int = 150, workers: Any = No
                 "host": HOST,
                 "reserved_bytes": RESERVED,
                 "models": MODELS,
+                "rates": RATES,
                 "two_requests_on_one_host_milli": SHARED,
                 "crash": CRASH,
             },

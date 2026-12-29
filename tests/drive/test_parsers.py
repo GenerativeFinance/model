@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from drive_support import World
 
 import gefi_model.adapters.drive.parsers as parsers
 from gefi_model.adapters.drive.chunks import MAX_CHARS, chunk, warnings
@@ -317,3 +318,36 @@ def test_other_refusals_of_the_parser() -> None:
     fails("malformed_text", b"a\0b", MARKDOWN)
     fails("media_type_unsupported", b"x", "image/png")
     fails("document_empty", b"\n\n", MARKDOWN)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        '<row r="1"><c r="A1" t="s"><v>-1</v></c></row>',
+        '<row r="1"><c r="A1"><v>7</v></c><c r="A1"><v>8</v></c></row>',
+        '<row r="1"><c r="A1"><v>7</v></c></row><row r="1"><c r="B1"><v>8</v></c></row>',
+        '<row r="1"><c r="XFE1"><v>7</v></c></row>',
+        '<row r="1048577"><c r="A1048577"><v>7</v></c></row>',
+    ],
+    ids=["negative-shared-index", "duplicate-cell", "duplicate-row", "large-column", "large-row"],
+)
+def test_spreadsheets_reject_ambiguous_values_and_coordinates(rows: str) -> None:
+    fails("malformed_document", book(rows, shared="<si><t>Last value</t></si>"), XLSX)
+
+
+def test_changed_spreadsheet_validation_replaces_a_cached_extraction(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    raw = book('<row r="1"><c r="A1" t="inlineStr"><is><t>runway</t></is></c></row>')
+    name = world.add("file-sheet", "Sheet", raw, media_type=XLSX)
+    world.approve(name)
+    first = world.sync()
+    [hit] = world.index.find("runway")
+    world.index.db.execute("UPDATE documents SET chunker = 'chunks-2' WHERE file_id = ?", (name,))
+    world.drive.calls.clear()
+
+    second = world.sync()
+    assert second.generation == first.generation + 1
+    assert world.read_bytes() == [name]
+    assert world.index.trace(hit.chunk_id).source.reference.locator == hit.source.reference.locator
+    assert world.sync() == second
+    assert world.read_bytes() == [name]

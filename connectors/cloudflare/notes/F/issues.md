@@ -118,10 +118,10 @@ No specialist model exists, and nothing here shows financial knowledge.
 | #76 E19 | `events/` | `E/` | 92, 104, 110 | 154 | T | T | D | Built. Next: real logs under a data owner's decision |
 | #77 E20 | `cost/` | `E/` | 92, 104, 110 | 154 | T | T | D | Built. Shared cost is divided by measured use. Next: reviewed rates |
 | #78 E21 | `incident/` | `E/` | 92, 104, 110, 135 | 154 | T | T | L | Compares a deployment with other services, and says so when one was not measured. Has two windows by the same author. Next: windows by somebody else |
-| #79 F23 | `mcp/` | `F/` | 96, 104, 111 | 137, F | T | T | C | A tool that is not granted is neither listed nor reachable. HTTP exists for local tests only and opens no port. `cf_cost` stays hidden. Next: a session with an official remote client |
-| #80 F24 | `clients/` | `F/` | 96, 104, 111 | 137, F | P | T | M O | Python, Claude Code, Codex and the official SDK give the same answers with a fixed list of calls, SDK also over HTTP. MLX is `not_run`. Next: a model that chooses calls |
-| #81 F25 | `simulator/` | `F/` | 96, 104, 111 | 137 | T | T | C | Built. Next: a comparison with Cloudflare |
-| #82 F26 | `evaluation/` | `F/` | 96, 104, 111 | 137, F | T | T | L O | Reports skips, refuses contradicting receipts and compares one revision with a combination. Next: the owner makes `check` and `connector` required; 100 private cases by somebody else |
+| #79 F23 | `mcp/` | `F/` | 96, 104, 111 | 137, F | T | T | C | Permission-filtered discovery and execution, version-bound local HTTP and terminal disconnects. Remote transport remains unavailable. |
+| #80 F24 | `clients/` | `F/` | 96, 104, 111 | 137, F | P | T | M O | Python, Claude Code, Codex and the SDK matched scripted calls. SDK loopback HTTP was tested on the reference server. Real MLX and model-selected calls need approved hardware and a model. |
+| #81 F25 | `simulator/` | `F/` | 96, 104, 111 | 137 | T | T | C | Per-call fixture coverage covers 87 of 88 registered mappings and protocols. Billing success is unrepresented and needs approved entitlement. |
+| #82 F26 | `evaluation/` | `F/` | 96, 104, 111 | 137, F | T | T | L O | The Python receipt requires a verified report. Independent labels, live evidence and a trusted evaluator output register are pending. |
 | #83 F27 | `docs/reference/` | `F/` | 96, 104, 111 | F | P | T | S | Built and generated. Every example is run. Next: a new developer follows it |
 | #84 E22 | `automation/` | `E/` | 92, 104, 110, 135 | 154 | – | T | S L | Keeps cases, limits and halts over a restart. Next: windows by somebody else |
 | #85 F28 | `docs/runbooks/` | `F/` | 96, 104, 111 | – | – | T | S | Built. Next: a second operator runs the drill, with real names and contacts |
@@ -146,7 +146,7 @@ in the combination. It does not mean that every box of the issue is met.
 | #126 Monitoring over a restart | E | Built. 154 lets several processes share one memory |
 | #127 Rights through views, offers and briefs | E, C | Built in 144, with the repair of [150](https://github.com/GenerativeFinance/model/issues/150) |
 | #129 Warm listings and repeated receipts | F | Built. A first list takes about 160 ms, a kept one 0.01 ms, one after a change about 260 ms |
-| #130 Phases in order | F | Built. 1,000 records take 39 ms |
+| #130 Phases in order | F | Trusted review digests and inherited expiry now hold later phases when the predecessor loses acceptance. Local synthetic timing and the independent review boundary are recorded in the [client qualification report](client-qualification.md). |
 | #131 What a green run shows | F | Built. Hosted runs and their times are in the [report](report.md#test-matrix). The slowest job took under 5 of 15 minutes |
 | #132 Exclusive folders for backup and restore | B | Built and in `main`. The rename on macOS is `not_run` |
 | #133 Input and target overlap | E | Built in 141. F judges a rehearsed answer only by an outcome with approved lineage. |

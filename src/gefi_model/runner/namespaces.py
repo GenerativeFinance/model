@@ -27,7 +27,15 @@ from pathlib import Path
 
 from gefi_model.policy.common import Denied
 from gefi_model.runner import proofs
-from gefi_model.runner.boundary import GUARANTEES, Boundary, GuestLimits, GuestResult, GuestSpec, StopReason
+from gefi_model.runner.boundary import (
+    GUARANTEES,
+    Boundary,
+    CleanupIncomplete,
+    GuestLimits,
+    GuestResult,
+    GuestSpec,
+    StopReason,
+)
 from gefi_model.runner.owner import Owner
 
 CGROUPS = Path("/sys/fs/cgroup")
@@ -43,6 +51,8 @@ def missing_controls() -> list[str]:
     if sys.platform != "linux" or os.uname().machine != "x86_64":
         return ["Linux on x86_64"]
     missing = [] if os.geteuid() == 0 else ["root"]
+    if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
+        missing.append("process references (pidfd) for cleanup")
     groups = (name for name in CONTROLLERS if not os.access(CGROUPS / name / "cgroup.procs", os.W_OK))
     return missing + [f"a writable version 1 control group for {name}" for name in groups]
 
@@ -87,8 +97,11 @@ class ControlGroups:
                 (self.paths["memory"] / "memory.limit_in_bytes").write_text(str(limits.memory_bytes))
                 (self.paths["memory"] / "memory.swappiness").write_text("0")
         except OSError:
-            for path in made:  # Nobody has joined them yet.
-                path.rmdir()
+            try:
+                for path in made:  # Nobody has joined them yet.
+                    path.rmdir()
+            except OSError as cleanup:
+                raise CleanupIncomplete() from cleanup
             raise Denied("isolation_unavailable") from None
 
     def cpu_seconds(self) -> float:
@@ -107,10 +120,7 @@ class ControlGroups:
         for path in self.paths.values():
             while path.exists() and (members := (path / "cgroup.procs").read_text().split()):
                 for pid in members:
-                    try:
-                        os.kill(int(pid), signal.SIGKILL)
-                    except ProcessLookupError:
-                        continue
+                    _stop_member(path, pid)
                 if time.monotonic() > deadline:
                     raise Denied("containment_unproven")
                 time.sleep(0.005)
@@ -120,6 +130,21 @@ class ControlGroups:
         for path in self.paths.values():
             if path.exists():
                 path.rmdir()
+
+
+def _stop_member(group: Path, pid: str) -> None:
+    """Signal a process reference only after it still appears in this run's group."""
+    try:
+        handle = os.pidfd_open(int(pid))
+    except ProcessLookupError:
+        return
+    try:
+        if pid in (group / "cgroup.procs").read_text().split():
+            signal.pidfd_send_signal(handle, signal.SIGKILL)
+    except (FileNotFoundError, ProcessLookupError):
+        pass
+    finally:
+        os.close(handle)
 
 
 class _Control:
@@ -200,7 +225,10 @@ class NamespaceBackend:
         try:
             return self._run(spec, stop, groups)
         finally:
-            groups.remove()
+            try:
+                groups.remove()
+            except (Denied, OSError) as error:
+                raise CleanupIncomplete() from error
 
     def _run(self, spec: GuestSpec, stop: StopReason, groups: ControlGroups) -> GuestResult:
         limits, started = spec.limits, time.monotonic()

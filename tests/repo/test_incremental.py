@@ -11,12 +11,13 @@ from typing import Any
 
 import pytest
 from repo.bench_index import measure
-from repo.conftest import World
+from repo.conftest import World, make_world
 from repo.product import CALC, PRODUCT
 from repo.support import Repo
 
 from gefi_model.adapters.repo import build as module
 from gefi_model.adapters.repo import extract
+from gefi_model.adapters.repo import store as store_module
 from gefi_model.adapters.repo.build import LOGICAL, SCHEMA
 from gefi_model.adapters.repo.consistency import consistency
 from gefi_model.adapters.repo.git import Git, GitError
@@ -300,8 +301,85 @@ def test_without_the_earlier_text_everything_is_read_again(
 def test_the_benchmark_counts_what_it_says(tmp_path: Path) -> None:
     """The counts are exact, so they are checked here. Times are not."""
     rows = {row["change"]: row for row in measure(60, 1, tmp_path)}
-    assert rows["start"]["blobs_read"] == 62
+    assert rows["start"]["blobs_read"] == 59
     assert {name: row["blobs_read"] for name, row in rows.items() if name != "start"} == {
-        "same": 1, "edit": 3, "rename": 3, "remove": 2, "owner": 1,
+        "same_commit": 0, "same": 1, "edit": 3, "rename": 3, "remove": 2, "owner": 1,
     }  # fmt: skip
     assert all(row["same_as_clean"] for name, row in rows.items() if name != "start")
+
+
+def test_changed_parser_cannot_inherit_upstream_records(tmp_path: Path) -> None:
+    world = make_world(tmp_path, "double")
+    _made(world, world.store)[1].close()
+    world.bridge.identity = "updated-parser"
+    world.repo.commit("same tree", {})
+    work = _same_as_clean(world, tmp_path)
+    assert world.bridge.previous == [None, None, None]
+    assert work["files_read_into_search"] == 0  # The fresh parser found identical symbols.
+
+
+def test_same_commit_checks_the_published_files_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world = make_world(tmp_path, "double")
+    _made(world, world.store)[1].close()
+    calls = []
+    sha256 = store_module._sha256
+
+    def counted(path: str | Path, folder: int | None = None) -> str:
+        calls.append(str(path))
+        return sha256(path, folder)
+
+    monkeypatch.setattr(store_module, "_sha256", counted)
+    made = world.store.build(world.git, world.bridge, world.commit, use_members=False)
+    assert made["work"]["reuse"] == "same_commit"
+    assert calls == list(store_module.FILES)
+    assert made["records"]["total"] == made["records_total"]
+
+
+def test_withheld_code_never_reaches_the_saved_upstream_index(tmp_path: Path) -> None:
+    world = make_world(tmp_path, "double")
+    path = "platform/packages/calc/src/holdOut-[abc].ts"
+    marker = "sensitiveFixtureMarker"
+    world.repo.commit("synthetic withheld source", {path: f"export function {marker}() {{ return 1; }}\n"})
+    made, index = _made(world, world.store)
+    assert index.file(path)[3].startswith("withheld:")
+    index.close()
+    root = world.store.generations / made["generation"]
+    assert marker.encode() not in (root / "upstream.json").read_bytes()
+    assert marker.encode() not in (root / "index.sqlite").read_bytes()
+
+
+def test_upstream_record_must_name_the_committed_blob(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world = make_world(tmp_path, "double")
+    _made(world, world.store)[1].close()
+    original, parse = world.store.current(), world.bridge.call
+
+    def bad(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        answer: dict[str, Any] = parse(*args, **kwargs)
+        next(record for record in answer["index"]["files"] if record["path"] == CALC)["blob"] = "0" * 40
+        return answer
+
+    monkeypatch.setattr(world.bridge, "call", bad)
+    with pytest.raises(GitError, match="index_record_mismatch"):
+        _made(world, world.store, incremental=False)
+    assert world.store.current() == original
+
+
+def test_many_paths_with_one_blob_share_one_read(tmp_path: Path) -> None:
+    world = make_world(tmp_path, "double")
+    files: Files = {f"platform/notes/{n}.md": "# Same note\n\nledger terms\n" for n in range(510)}
+    world.repo.commit("copies", files)
+    git_blobs = world.git.blobs
+    counts: list[str] = []
+
+    def counted(oids: Any) -> dict[str, bytes]:
+        data = git_blobs(oids)
+        counts.extend(data)
+        return data
+
+    world.git.blobs = counted  # type: ignore[method-assign]
+    made, index = _made(world, world.store)
+    blob = index.file(next(iter(files)))[1]
+    assert counts.count(blob) == 1
+    assert made["work"]["files_read_into_search"] >= len(files)
+    assert index.db.execute("SELECT COUNT(*) FROM files WHERE blob=?", (blob,)).fetchone() == (len(files),)
+    index.close()

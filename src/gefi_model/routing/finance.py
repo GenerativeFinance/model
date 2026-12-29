@@ -36,7 +36,7 @@ from gefi_model.adapters.inference.profiling.canon import (
     seal,
     when,
 )
-from gefi_model.routing import consistency
+from gefi_model.routing import consistency, intent
 from gefi_model.routing.figures import WORDS, readable
 
 QUESTION_SCHEMA = "gefi.model.finance-question.v1"
@@ -269,17 +269,22 @@ def _data_problems(entry: Record, asked: Record, vintages: Mapping[str, Record],
     return problems
 
 
-def _conflicts(entry: Record, asked: Record, also: Sequence[Record]) -> list[str]:
+def _conflicts(entry: Record, asked: Record, also: Sequence[Record], figure_scope: Sequence[Record]) -> list[str]:
     """Where the words of the question say something else than what the engine would be given."""
     query, needs = asked["query"], entry["needs"]
     signed = [
-        n for n, spec in entry["inputs"].items() if spec.get("minimum", {"amount": "0"})["amount"].startswith("-")
+        n
+        for own in (entry, *figure_scope)
+        for n, spec in own["inputs"].items()
+        if spec.get("minimum", {"amount": "0"})["amount"].startswith("-")
     ]
+    inputs = asked["inputs"]
+    text = readable(asked["text"])
     return consistency.conflicts(
-        readable(asked["text"]),
+        text,
         period=query["period"] if "period" in needs else None,
         currency=query["currency"] if "currency" in needs else None,
-        inputs=asked["inputs"],
+        inputs=inputs,
         signed=signed,
         calculates=entry["kind"] in ("calculation", "scenario", "specialist"),
         other_periods=[item["query"]["period"] for item in also],
@@ -306,6 +311,33 @@ def route(
     """One question in, one sealed route out: `proposed`, `clarify` or `abstained`. Malformed input is a refusal.
 
     `also` are the same question about other subjects, which the caller routes too."""
+    return _route(
+        asked,
+        router=router,
+        catalogue=catalogue,
+        grants=grants,
+        vintages=vintages,
+        now=now,
+        expires_at=expires_at,
+        proposed_by=proposed_by,
+        also=also,
+    )
+
+
+def _route(
+    asked: Record,
+    *,
+    router: Router,
+    catalogue: Record,
+    grants: Grants,
+    vintages: Mapping[str, Record],
+    now: str,
+    expires_at: str,
+    proposed_by: str,
+    also: Sequence[Record] = (),
+    selected_entries: Sequence[Record] = (),
+    selected_inputs: Record | None = None,
+) -> Record:
     validate_question(asked)
     validate_catalogue(catalogue)
     need_str(proposed_by, "proposed_by", LABEL)
@@ -338,8 +370,18 @@ def route(
 
     if not entries:
         return answer("abstained", None, ["nothing_permitted"])
+    text = readable(asked["text"])
+    if intent.has_mixed_script_token(text):
+        return answer("clarify", Vote(CLARIFY, "mixed_script_token"), missing=["intent"])
+    if intent.asks_for_an_act(text):
+        return answer("abstained", Vote(ABSTAIN, "act_requested"), ["not_supported"])
+    non_financial = intent.non_financial_goal(text)
+    if non_financial == "unrelated":
+        return answer("abstained", Vote(ABSTAIN, "non_financial_goal"), ["not_supported"])
+    if non_financial == "mixed":
+        return answer("clarify", Vote(CLARIFY, "mixed_goals"), missing=["intent"])
     try:
-        vote = router.vote(readable(asked["text"]), [view(entries[name]) for name in sorted(entries)])
+        vote = router.vote(text, [view(entries[name]) for name in sorted(entries)])
     except Refusal as refusal:
         return answer("abstained", None, [f"router_failed:{refusal.reason}"])
     if vote.choice == ABSTAIN:
@@ -353,12 +395,26 @@ def route(
         return answer("abstained", vote, ["choice_not_offered"])
     problems = _input_problems(entry, asked) + _data_problems(entry, asked, vintages, now)
     if entry["kind"] != "model_discovery" and consistency.other_version(
-        readable(asked["text"]), entry["engine_version"]
+        text, entry["engine_version"], specialist=entry["specialist_version"]
     ):
         problems.append("version_not_offered")
+    if entry["kind"] != "model_discovery" and consistency.other_model(text, entry["specialist"]):
+        problems.append("model_not_offered")
     if problems:
         return answer("abstained", vote, problems)
-    missing, conflicts = _missing(entry, asked), _conflicts(entry, asked, also)
+    scoped = {**asked, "inputs": selected_inputs} if selected_inputs is not None else asked
+    missing, conflicts = _missing(entry, asked), _conflicts(entry, scoped, also, selected_entries)
+    goal = intent.ambiguous_goal(text, entry["kind"], entry["operation"])
+    if goal and all(intent.ambiguous_goal(text, item["kind"], item["operation"]) for item in selected_entries):
+        conflicts = sorted({*conflicts, goal})
+    if (
+        not conflicts
+        and entry["kind"] in ("calculation", "scenario")
+        and intent.unbound_condition(
+            text, entry["kind"], explicit_figures=bool(consistency.stated(text)), has_inputs=bool(scoped["inputs"])
+        )
+    ):
+        conflicts = sorted({*conflicts, "condition_not_bound"})
     if missing or conflicts:
         return answer("clarify", vote, missing=missing, conflicts=conflicts, candidates=[entry["operation"]])
     proposal = {

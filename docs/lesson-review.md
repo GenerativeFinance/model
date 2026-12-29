@@ -33,6 +33,7 @@ The probe is what catches a false cause. If the test still passes with the state
 computes digests and states again instead of trusting them. `from_model_receipts` turns this repository's
 `ExecutionReceipt` and `ReviewReceipt` into the same form. The result is a mock if any part of the evidence is.
 Pass that result to `propose` as `integration`. A lesson that claims more than its evidence is refused.
+[Pinned GeFi reader](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/ci/intelligence/repair/history.py#L182)
 
 Compare with the product's own code:
 
@@ -93,8 +94,9 @@ and it changes nothing by itself. When any of its lessons stops being usable, th
 - `similar` finds lessons with the same change or nearly the same reasoning. A reviewer has to pass `similar_digest` to
   `decide`, which shows that they saw them.
 - A lesson that was rejected cannot come back with the same content under another ID.
-- `record_regression` links later test runs to a lesson. A failed run says that the defect is back. It does not
-  refute the lesson, which is about its own two revisions.
+- `record_regression` links comparable later test runs to a lesson. Both the verifier and the test executor must be
+  independent of the original repair and lesson. A failed run says that the defect is back and blocks improvement
+  proposals based on that lesson. The original lesson remains evidence about its own two revisions.
 - `adaptation/data.py` takes text for training only when `statements` finds it word for word in a usable lesson. Rejected
   lessons and failed repairs are refused, also as near copies.
 

@@ -344,6 +344,40 @@ def test_an_authorization_works_for_one_run(check: Callable[..., HostVerificatio
     assert check(documents(allowed=other, seen=other)).verdict == "consistent"
 
 
+def test_the_same_nonce_cannot_be_reissued_with_new_authorization_dates(
+    check: Callable[..., HostVerification],
+) -> None:
+    assert check(documents()).verdict == "consistent"
+    again = documents(allowed={"expires_at": stamp(NOW + 7200)})
+    assert codes(check(again)) == {"nonce_reused"}
+
+
+def test_legacy_nonce_entries_stay_spent(tmp_path: Path) -> None:
+    given = documents()
+    nonces = NonceLog(tmp_path / "nonces.sqlite3", clock=lambda: NOW)
+    earlier = digest([sha256_hex(given.receipt), sha256_hex(given.observation or b"")])
+    assert nonces.use(ALLOWED["nonce"], earlier)
+    reviewed = verify_host(given, keyring=Keyring(KEYS), withdrawn=(), nonces=nonces, now=NOW + 30)
+    assert codes(reviewed) == {"nonce_reused"}
+
+
+def test_a_concurrent_expiry_applies_to_the_current_review(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "nonces.sqlite3"
+    first, second = (NonceLog(path, clock=lambda: NOW) for _ in range(2))
+    keys, end = Keyring(KEYS), NOW + 3600
+    verify = keys.verify
+
+    def checked(*args: Any, **kwargs: Any) -> Any:
+        signed = verify(*args, **kwargs)
+        if args[1] == "reviewer":
+            second.expired(end, end)
+        return signed
+
+    monkeypatch.setattr(keys, "verify", checked)
+    reviewed = verify_host(documents(), keyring=keys, withdrawn=(), nonces=first, now=NOW + 30)
+    assert codes(reviewed) == {"authorization_expired"}
+
+
 def test_documents_without_a_valid_signature_do_not_use_up_an_authorization(
     check: Callable[..., HostVerification],
 ) -> None:

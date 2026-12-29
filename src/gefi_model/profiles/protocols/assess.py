@@ -88,7 +88,6 @@ def _binding(
     record: RoundRecord,
     key: bytes,
     now: int,
-    history: History | None,
 ) -> set[str]:
     study, found = authority.study.study_id, set()
     if (terms.study_id, terms.authority_commitment) != (study, commitment(key, "authority", authority.to_wire())):
@@ -102,12 +101,20 @@ def _binding(
     end = _retention_end(authority, evidence, terms)
     if end is not None and now >= end:
         found.add("retention_over")
-    if history is not None:
-        newest = history.newest_authority(study)
-        if newest is not None and newest > seconds(authority.as_of):
-            found.add("authority_superseded")
-        if history.withdrawn(study) - {tag(key, study, item.consent_id) for item in authority.withdrawals}:
-            found.add("withdrawal_undone")
+    return found
+
+
+def _authority_changes(authority: StudyAuthority, terms: StudyTerms, key: bytes, history: History) -> set[str]:
+    study = authority.study.study_id
+    newest = history.newest_authority(study)
+    withdrawn = {tag(key, study, item.consent_id) for item in authority.withdrawals}
+    found = {"authority_superseded"} if newest is not None and newest > seconds(authority.as_of) else set()
+    if not history.withdrawn(study) <= withdrawn:
+        found.add("withdrawal_undone")
+    if _rolled_back(authority, terms, key, history):
+        found.add("consent_version_rolled_back")
+    if _reworded(authority, terms, key, history):
+        found.add("consent_version_reworded")
     return found
 
 
@@ -350,12 +357,18 @@ def assess(
 ) -> AssuranceDecision:
     """`now` is Unix seconds. Without a history the answer says that nobody compared earlier rounds."""
     mine, study = commitment(key, "evidence", evidence.to_wire()), authority.study.study_id
-    history = history and history.before(study, evidence.round_id, mine)
+    changes = _authority_changes(authority, terms, key, history) if history is not None else set()
+    head = None if history is None else history.head
+    if history is not None:
+        current = history
+        history = history.before(study, evidence.round_id, mine)
+        if history is current or changes == _authority_changes(authority, terms, key, history):
+            head = history.head
     base = evaluate(authority, evidence, key=key, now=now, used=None if history is None else history.used())
     roster = {item.participant: item for item in authority.participants.members}
     policies = {item.institution: item for item in terms.institutions}
 
-    codes = _binding(authority, evidence, terms, record, key, now, history)
+    codes = _binding(authority, evidence, terms, record, key, now) | changes
     codes |= _order(authority, evidence, terms, record, history)
     codes |= _backend(evidence, terms, record, exchange)
     codes |= _versions(authority, terms, set(roster))
@@ -367,8 +380,6 @@ def assess(
     if history is None:
         codes.add("history_unknown")
     else:
-        codes |= {"consent_version_rolled_back"} if _rolled_back(authority, terms, key, history) else set()
-        codes |= {"consent_version_reworded"} if _reworded(authority, terms, key, history) else set()
         plan = _plan(terms, evidence.round_id)
         number = plan.number if plan else None
         codes |= _continued(authority, number, key, history)
@@ -401,7 +412,7 @@ def assess(
             terms_commitment=commitment(key, "terms", terms.to_wire()),
             record_commitment=commitment(key, "record", record.to_wire()),
             exchange_commitment=None if exchange is None else commitment(key, "exchange", exchange.to_wire()),
-            history_head=None if history is None else history.head,
+            history_head=head,
         ),
         not_established=tuple(matrix()["not_established"]),
     )
@@ -429,7 +440,9 @@ def decide(
     open_accounting = {item.code for item in decision.unmet if item.group == "accounting"}
     accounted, asked = open_accounting <= {"privacy_budget_exceeded"}, limits(authority, terms)
     if decision.strongest_claim is not None:
-        book.enter(decision, authority, evidence, record, key, accounted=accounted, limits=asked)
+        book.enter(
+            decision, authority, evidence, record, key, checked_head=history.head, accounted=accounted, limits=asked
+        )
     else:
         plan = _plan(terms, evidence.round_id)
         number = plan.number if plan else None

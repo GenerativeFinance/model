@@ -8,6 +8,7 @@
 import { ceiling } from "../policy/operations.ts";
 import { Denied } from "../policy/reasons.ts";
 import type { OperatorActions } from "../audit/register.ts";
+import { activeToken } from "./credentials.ts";
 import type { Credentials, TokenVerifier } from "./credentials.ts";
 import type { LocalVault } from "./store.ts";
 import type { CredentialRecord, Secret } from "./vault.ts";
@@ -30,7 +31,7 @@ export interface TokenAdmin {
 }
 
 /** Compare the record with the provider's answer. Both more and less than recorded is refused. */
-export function compareGrant(record: CredentialRecord, found: Discovery | null): void {
+export function compareGrant(record: CredentialRecord, found: Discovery | null): number {
   // What a part of the answer shows is true. What it does not show is unknown, and that says nothing about the token.
   if (!found) throw new Denied("credential_unavailable");
   if (found.account !== record.account || found.zones?.some((z) => !record.zones.includes(z))) throw new Denied("credential_mismatch");
@@ -39,8 +40,10 @@ export function compareGrant(record: CredentialRecord, found: Discovery | null):
   if (!found.complete) throw new Denied("credential_unavailable");
   // A token that lives longer than its record would still work after the policy has forgotten it.
   const { zones } = found;
-  if (zones === null || found.expires_at === null || found.expires_at > record.expires_at) throw new Denied("credential_mismatch");
+  const expiry = found.expires_at;
+  if (zones === null || expiry === null || !Number.isSafeInteger(expiry) || expiry > record.expires_at) throw new Denied("credential_mismatch");
   if (record.permissions.some((p) => !found.permissions.includes(p)) || record.zones.some((z) => !zones.includes(z))) throw new Denied("permission_missing");
+  return expiry;
 }
 
 /** Longer than any attempt may last: `deadline_ms` in `policy/documents.ts` ends at 30 seconds. */
@@ -61,7 +64,6 @@ export class Lifecycle {
   }
 
   async #inspect(record: CredentialRecord, secret: Secret): Promise<void> {
-    const now = this.#p.clock();
     let status;
     let found;
     try {
@@ -70,8 +72,9 @@ export class Lifecycle {
     } catch {
       throw new Denied("credential_unavailable");
     }
-    if (status.status !== "active" || (status.expires_at !== null && status.expires_at <= now) || now < record.not_before || now >= record.expires_at) throw new Denied("credential_inactive");
-    compareGrant(record, found);
+    const now = this.#p.clock();
+    if (!activeToken(status, now) || now < record.not_before || now >= record.expires_at) throw new Denied("credential_inactive");
+    if (compareGrant(record, found) <= now) throw new Denied("credential_inactive");
   }
 
   /** Take in a new credential, or the next generation of one. It becomes current only when every check passes. */

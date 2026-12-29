@@ -202,6 +202,8 @@ def test_registration_comes_before_the_run_and_needs_the_key_of_a_protected_set(
         "cases": CONTEXT.cases,
         "corpus": CORPUS,
         "split": "protected",
+        "abstentions": CONTEXT.abstentions,
+        "run_facts": {key: RECEIPT[key] for key in ("code", "environment")},
     }
     with pytest.raises(EvalError, match="custody_key_required"):
         provenance.register(READY, RECEIPT["subject"], registered_at=BEFORE, **values)
@@ -227,7 +229,10 @@ def test_a_canary_that_was_found_is_no_false_report() -> None:
     honest = resealed(receipt, "receipt_digest", contamination=told)
     custody = context.custody or {}
     held = replace(
-        context, reports=reports, custody={**custody, "set": {**custody["set"], "run": honest["receipt_digest"]}}
+        context,
+        reports=reports,
+        custody={**custody, "set": {**custody["set"], "run": honest["receipt_digest"]}},
+        canaries=None,
     )
     assert checked(honest, held) == ("unverified", [], ["canaries"])
     found = checked(honest, replace(held, canaries=("somewhere-else",)))
@@ -409,7 +414,7 @@ def test_a_bundle_cannot_vouch_for_itself(tmp_path: Path, capsys: pytest.Capture
     context = handoff.context(bundle, now=NOW, plan=CONTEXT.plan, case_key=KEY)
     assert handoff.claimed(bundle) == ["custody", "opened_before"]
     missing = provenance.verify(RECEIPT, replace(context, abstentions=CONTEXT.abstentions))["missing"]
-    assert missing == ["custody_book", "sets_opened_before"]
+    assert missing == ["canaries", "custody_book", "sets_opened_before", "trusted_custody_head"]
 
 
 def test_the_examples_for_other_sessions_say_what_they_show(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -444,3 +449,90 @@ def test_a_protected_bundle_may_not_lie_in_a_checkout(tmp_path: Path, capsys: py
     (tmp_path / "bundle").write_text(json.dumps({"receipt": RECEIPT}))
     assert main(["eval", "provenance", str(tmp_path / "bundle")]) != 0
     assert "custody_inside_repository" in "".join(capsys.readouterr())
+
+
+def test_protected_labels_cannot_be_substituted_with_a_matching_score_and_receipt() -> None:
+    from gefi_model.evaluation.scoring import score
+
+    context = CONTEXT
+    wrong = {**(context.abstentions or {}), FIRST: not (context.abstentions or {})[FIRST]}
+    rescored = score(
+        context.plan,
+        context.outcomes,
+        arm=RECEIPT["subject"]["arm"],
+        evaluator=EVALUATOR,
+        subject_owner=OWNER,
+        split="protected",
+        abstentions=wrong,
+    )
+    rewritten = rerun(score=rescored)
+    assert receipts.verify(rewritten, context.plan, context.outcomes, wrong) == []
+    held = replace(book(run=rewritten["receipt_digest"]), abstentions=wrong)
+    assert checked(rewritten, held) == ("refused", ["abstention_policy_differs"], [])
+
+
+def test_missing_custodian_inputs_do_not_turn_into_clean_protected_evidence() -> None:
+    assert checked(context=replace(CONTEXT, canaries=None)) == ("unverified", [], ["canaries"])
+    assert checked(context=replace(CONTEXT, abstentions=None)) == ("unverified", [], ["abstention_expectations"])
+    assert checked(context=replace(CONTEXT, custody_head=None)) == ("unverified", [], ["trusted_custody_head"])
+    assert checked(context=replace(CONTEXT, custody_head="0" * 64)) == ("refused", ["custody_head_differs"], [])
+
+
+def test_old_protected_registration_is_reviewable_but_has_no_label_commitment() -> None:
+    old = dict(CONTEXT.registration or {})
+    old.pop("abstention_policy")
+    old.pop("run_facts")
+    old = resealed(old, schema="gefi.model.run-registration.v1")
+    receipt = rerun(registration=old["digest"])
+    held = replace(book(run=receipt["receipt_digest"]), registration=old)
+    assert checked(receipt, held) == ("unverified", [], ["registered_abstentions", "registered_run_facts"])
+
+
+def test_protected_bundle_cannot_supply_its_own_labels_or_book_head() -> None:
+    bundle = {
+        "receipt": RECEIPT,
+        "outcomes": CONTEXT.outcomes,
+        "abstentions": CONTEXT.abstentions,
+        "custody_head": CONTEXT.custody_head,
+    }
+    held = handoff.context(bundle, now=NOW, plan=READY)
+    assert held.abstentions is None
+    assert held.custody_head is None
+    assert handoff.claimed(bundle) == ["custody_head", "abstentions"]
+
+
+def test_resealed_receipt_cannot_claim_another_protocol() -> None:
+    rewritten = rerun(protocol="different-protocol")
+    assert checked(rewritten, book(run=rewritten["receipt_digest"])) == (
+        "refused",
+        ["receipt_protocol_mismatch"],
+        [],
+    )
+
+
+def test_canary_in_task_prompt_is_exposure() -> None:
+    slot = next(s for s in READY["slots"] if s["split"] == "protected") | {"cutoff": NOW}
+    found = scan(
+        slot,
+        "Invented task with a marker token",
+        "A different reply",
+        [],
+        ("marker token",),
+        subject_digest=RECEIPT["subject_digest"],
+    )
+    assert found["findings"] == [{"code": "canary_in_prompt", "at": "prompt"}]
+
+
+@pytest.mark.parametrize("name", ["code", "environment"])
+def test_a_resealed_receipt_cannot_replace_registered_run_facts(name: str) -> None:
+    rewritten = rerun(**{name: {"invented": "different"}})
+    assert receipts.verify(rewritten, READY, CONTEXT.outcomes, CONTEXT.abstentions) == []
+    held = book(run=rewritten["receipt_digest"])
+    assert checked(rewritten, held) == ("refused", ["registered_run_facts_differ"], [])
+
+
+def test_public_check_does_not_echo_an_unvalidated_digest() -> None:
+    private = "invented sensitive task text"
+    found = provenance.verify({**RECEIPT, "receipt_digest": private}, CONTEXT)
+    assert found["receipt_digest"] is None
+    assert private not in json.dumps(found)

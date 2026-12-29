@@ -44,6 +44,10 @@ Each task ends in exactly one outcome, and every task stays in the count.
 
 `right` and `abstained_rightly` are accepted. A protected result shows only these totals. It names no task.
 
+The public plan fixes any abstention expectation that it declares. A custodian can fill the omitted
+protected slots. Verification checks the private expectations against the keyed commitment made at
+registration. A change to a rubric requires a fresh registration and replay.
+
 ## Records of the first version
 
 `sealed-set.v1`, `bound-answers.v1` and `blinded-result.v1` are legacy. `custody.standing` names them, and the tools

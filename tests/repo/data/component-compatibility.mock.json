@@ -249,6 +249,7 @@
      "schemas": {},
      "state": "complete",
      "studies": [],
+     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
      "version": "a-1.0.0",
      "version_chosen_by": "routed"
     },
@@ -337,6 +338,7 @@
      "schemas": {},
      "state": "complete",
      "studies": [],
+     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
      "version": "b-1.0.0",
      "version_chosen_by": "routed"
     },
@@ -429,6 +431,7 @@
      "schemas": {},
      "state": "incomplete",
      "studies": [],
+     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
      "version": "c-1.0.0",
      "version_chosen_by": "routed"
     }
@@ -546,6 +549,7 @@
      "schemas": {},
      "state": "complete",
      "studies": [],
+     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
      "version": "a-1.0.0",
      "version_chosen_by": "routed"
     },
@@ -639,6 +643,7 @@
      "schemas": {},
      "state": "complete",
      "studies": [],
+     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
      "version": "b-1.0.0",
      "version_chosen_by": "routed"
     },
@@ -727,6 +732,7 @@
      "schemas": {},
      "state": "complete",
      "studies": [],
+     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
      "version": "c-1.0.0",
      "version_chosen_by": "routed"
     }
@@ -784,7 +790,7 @@
    "replay": "denied"
   }
  },
- "sha256": "a136d724f6b128383afa138a71ee237936239a5fa00165ffd57b191f31b6cb52",
+ "sha256": "9bb9fab1ca18acbcc362f0477e29bb2cc4668221d564c3794141608497233eb6",
  "standing": "compares records at fixed commits; it approves no model and changes no lock",
  "version": 1
 }

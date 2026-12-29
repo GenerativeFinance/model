@@ -144,9 +144,11 @@ command, not absent. The reviewer decides how that is shown and records it.
 - A guest reached the network, a host file that is not a share, or another machine.
 - A credential or customer data turns up anywhere in the guest, the log or the output.
 - The authorization has ended, or the work needs something that it does not name.
+- The supervisor cannot confirm cleanup, or a machine or scratch folder has no matching owner record.
 
-Then: engage the halt (`uv run gefi-model ops halt --state <folder>`), end the machines, keep the disks and logs for the
-reviewer, and sign nothing. The record of a stopped qualification says `rejected`. It is not left out.
+Engage the halt with `uv run gefi-model ops halt --state <folder>`. End only machines whose ownership you have verified.
+Preserve the journal and evidence for the reviewer, and record the qualification as `rejected`. The
+[recovery runbook](../docs/runbook.md#incident-stop-first) explains how to inspect resources before restarting.
 
 ## The decision
 

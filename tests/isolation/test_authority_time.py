@@ -145,6 +145,8 @@ def test_a_thread_that_reads_the_clock_and_then_waits_is_not_late(world: World, 
     slow.join()
     fast.join()
     assert found == [{"poll": None, "decision": "allowed"}[call]]
+    # On a slow machine the file was busy for the fast thread, and then the next poll stores its time.
+    assert world.ledger.still_authorized(grant) is None
     assert floor(world) == 1
 
 
