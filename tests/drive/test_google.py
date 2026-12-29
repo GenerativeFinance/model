@@ -185,3 +185,54 @@ def test_authorization_failures_have_safe_operator_codes(code: int, detail: byte
     with pytest.raises(DriveUnavailable) as caught:
         reader.metadata("file-00001")
     assert caught.value.readiness == blocker
+
+
+def forbidden(*reasons: str) -> urllib.error.HTTPError:
+    errors = [{"domain": "global", "reason": reason, "message": "synthetic"} for reason in reasons]
+    return http(403, json.dumps({"error": {"code": 403, "message": "synthetic", "errors": errors}}).encode())
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [
+        ("appNotAuthorizedToFile", "source_gone"),
+        ("cannotDownloadAbusiveFile", "source_flagged_by_drive"),
+        ("exportSizeLimitExceeded", "source_too_large"),
+        ("fileNotDownloadable", "source_not_downloadable"),
+        ("insufficientFilePermissions", "source_gone"),
+    ],
+)
+def test_a_refused_download_that_is_about_one_file_says_so(reason: str, code: str) -> None:
+    reader, server = client(forbidden(reason))
+    with pytest.raises(GefiModelError) as caught:
+        reader.content(drive.FileMeta("file-00001", "Doc", DOCUMENT, "v7"))
+    assert caught.value.code == code
+    assert not isinstance(caught.value, DriveUnavailable)
+    assert "acknowledgeAbuse" not in server.requests[0].full_url  # Drive's malware warning is never overridden.
+
+
+@pytest.mark.parametrize(
+    "reasons",
+    [
+        ("downloadQuotaExceeded",),
+        ("dailyLimitExceeded",),
+        ("rateLimitExceeded",),
+        ("domainPolicy",),
+        ("insufficientPermissions",),
+        ("somethingNew",),
+        (),
+        ("exportSizeLimitExceeded", "rateLimitExceeded"),
+    ],
+    ids=lambda reasons: "+".join(reasons) or "none",
+)
+def test_a_refused_download_for_any_other_reason_is_an_outage(reasons: tuple[str, ...]) -> None:
+    reader, _ = client(forbidden(*reasons))
+    with pytest.raises(DriveUnavailable):
+        reader.content(drive.FileMeta("file-00001", "Doc", DOCUMENT, "v7"))
+
+
+@pytest.mark.parametrize("reason", ["cannotDownloadAbusiveFile", "exportSizeLimitExceeded", "fileNotDownloadable"])
+def test_a_download_reason_on_a_metadata_request_is_not_understood(reason: str) -> None:
+    reader, _ = client(forbidden(reason))
+    with pytest.raises(DriveUnavailable):
+        reader.metadata("file-00001")

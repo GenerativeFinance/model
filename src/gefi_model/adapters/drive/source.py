@@ -29,6 +29,14 @@ MAX_FILES = 10_000
 MAX_BYTES = 20 * 1024 * 1024
 FILE_ID = re.compile(r"[A-Za-z0-9_-]{8,120}")
 
+# Why Google answers 403. Only these reasons are about one file. Any other one, such as a quota, is an outage.
+_ACCESS_LOST = {"insufficientFilePermissions", "appNotAuthorizedToFile"}
+_NOT_DOWNLOADABLE = {
+    "cannotDownloadAbusiveFile": "source_flagged_by_drive",
+    "exportSizeLimitExceeded": "source_too_large",
+    "fileNotDownloadable": "source_not_downloadable",
+}
+
 
 class DriveUnavailable(GefiModelError):
     """Drive cannot answer now. The last import stays in place until it is too old."""
@@ -169,7 +177,7 @@ class GoogleDrive:
             return []
         return [reason for reason in reasons if isinstance(reason, str)]
 
-    def _get(self, path: str, query: dict[str, str], limit: int) -> bytes:
+    def _get(self, path: str, query: dict[str, str], limit: int, *, download: bool = False) -> bytes:
         url = f"{_HOST}{path}?{urllib.parse.urlencode({**query, 'supportsAllDrives': 'true'})}"
         # The scheme and host are constants above; only the path and query vary.
         request = urllib.request.Request(url, method="GET", headers={"Authorization": f"Bearer {self._token()}"})  # noqa: S310
@@ -179,8 +187,12 @@ class GoogleDrive:
         except urllib.error.HTTPError as error:
             with error:
                 reasons = self._forbidden_reasons(error)
-                if error.code == 404 or "insufficientFilePermissions" in reasons:
+                if error.code == 404 or _ACCESS_LOST.intersection(reasons):
                     raise DriveGone from None
+                if download and reasons and _NOT_DOWNLOADABLE.keys() >= set(reasons):
+                    raise GefiModelError(
+                        _NOT_DOWNLOADABLE[reasons[0]], "Drive does not give out the content of this file"
+                    ) from None
                 if error.code == 401:
                     readiness = "drive_credential_rejected"
                 elif "insufficientPermissions" in reasons:
@@ -267,5 +279,5 @@ class GoogleDrive:
     def content(self, meta: FileMeta) -> bytes:
         path = f"/{self._id(meta.file_id)}"
         if meta.media_type in (DOCUMENT, SHEET):
-            return self._get(f"{path}/export", {"mimeType": READ_AS[meta.media_type]}, MAX_BYTES)
-        return self._get(path, {"alt": "media"}, MAX_BYTES)
+            return self._get(f"{path}/export", {"mimeType": READ_AS[meta.media_type]}, MAX_BYTES, download=True)
+        return self._get(path, {"alt": "media"}, MAX_BYTES, download=True)

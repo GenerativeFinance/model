@@ -125,6 +125,10 @@ record scopes, the first import asks for the same decision (`scope_not_recorded`
    an unchanged revision is kept when the extraction version and any upstream digest still match. It is compared with
    the guard again if the custodian has a new one. The next sync discards abandoned staged files that lost permission
    or whose revision, scope or extraction version no longer matches.
+   If Google refuses the download of one file, only that file is refused: `source_flagged_by_drive` (Google calls it
+   malware or spam, and the import never overrides that), `source_too_large` (more than Google exports),
+   `source_not_downloadable` or `source_gone`. A quota, a rate limit or a reason this version does not know stops the
+   import, and the previous generation stays, without the files that step 1 stopped.
 4. **Check again.** Verify the current metadata of accepted files and the path from each folder to the configured
    root. A file from a listing that names a different parent, or a file whose folder moved out of scope, is refused.
    Newly read files also get a metadata check before the body is opened. Folder checks are shared within each pass.
