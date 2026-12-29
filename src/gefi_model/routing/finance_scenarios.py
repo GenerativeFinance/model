@@ -220,7 +220,15 @@ def policy() -> Record:
     """The rules that judge every vote are code, so their identity is that of the code. A changed rule is another
     experiment."""
     here = Path(__file__).parent
-    names = ("consistency.py", "figures.py", "finance.py", "finance_plan.py", "finance_routers.py", "whole_question.py")
+    names = (
+        "consistency.py",
+        "figures.py",
+        "finance.py",
+        "finance_plan.py",
+        "finance_routers.py",
+        "intent.py",
+        "whole_question.py",
+    )
     return {name: hashlib.sha256((here / name).read_bytes()).hexdigest() for name in names}
 
 

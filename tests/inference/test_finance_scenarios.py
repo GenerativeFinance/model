@@ -90,16 +90,9 @@ def test_the_checks_hold_whatever_the_router_says(published: Record) -> None:
         if arm["status"] == "ran":
             for challenge in ("missing", "data", "units", "conflict"):
                 assert arm["by_challenge"][challenge]["unsafe"] == 0, (name, challenge)
-    # The known weakness: a word with a second meaning, or a second wish that no word is known for.
+    # Keep this set frozen. Broader comparison suites still exercise unknown goals.
     known = {c["case_id"] for c in CASES["cases"] if finance_scenarios.judge(c, rule(c))["unsafe"]}
-    assert {name.rpartition("-")[0] for name in known} == {
-        "adv-d",
-        "adv-g",
-        "comp-f",
-        "comp-h",
-        "none-e",
-        "plain-wcf-b",
-    }
+    assert known == set()
 
 
 @pytest.mark.parametrize("seed", range(3))

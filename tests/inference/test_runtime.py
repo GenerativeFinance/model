@@ -460,9 +460,9 @@ INPUTS = {
 
 @pytest.mark.parametrize(
     ("cash", "note", "ok"),
-    [(500, "", True), (120, "from the ledger", True), (987654, "", False), (500, "about 14 months", False)],
+    [(500, "", True), (120, "from the ledger", False), (987654, "", False), (500, "about 14 months", False)],
 )
-def test_a_proposed_input_comes_from_a_source_or_the_person(tmp_path: Path, cash: int, note: str, ok: bool) -> None:
+def test_a_calculation_input_comes_from_the_request(tmp_path: Path, cash: int, note: str, ok: bool) -> None:
     ledger = specialists.source(
         "ledger", "demo-ledger", "Costs are 120.", project="acme", data_class="internal", as_of=NOW
     )
