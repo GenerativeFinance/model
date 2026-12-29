@@ -119,6 +119,14 @@ class ProductEngine:
         self.digest = digest(found)
         self.authority = "product_kernel" if found == pinned else "unpinned"
         self.calls = 0
+        self._product = product.resolve()
+        self._copied_digests = found
+
+    def verify_release(self, commit: str) -> None:
+        """Check that the supported pilot kernels were copied and are present at the declared release."""
+        if self._copied_digests != PINNED:
+            raise EvalError("engine_not_pinned")
+        pinned_at(self._product, commit)
 
     def close(self) -> None:
         self._home.cleanup()

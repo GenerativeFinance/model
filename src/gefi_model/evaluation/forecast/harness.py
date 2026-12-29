@@ -12,6 +12,7 @@ import time
 import tracemalloc
 from collections import Counter
 from collections.abc import Sequence
+from datetime import datetime, timedelta
 from fractions import Fraction
 from math import ceil
 from typing import Any
@@ -69,6 +70,8 @@ def check_study(study: Json) -> None:
         raise EvalError("horizon_duplicate", "every horizon has a whole month of its own")
     if len(set(study["exclusions"])) != len(study["exclusions"]):
         raise EvalError("exclusion_unknown", "named twice")
+    if type(study["training_quarters"]) is not int or study["training_quarters"] < 1:
+        raise EvalError("training_quarters", "expected a positive integer")
     if not 0 < _number(study["interval_level"]) < 1:
         raise EvalError("interval_level")
     _number(study["smallest_useful_gain"])
@@ -88,9 +91,9 @@ def _origin(period: str, offset: int) -> str:
     return stamp(quarter_index(period) * 3 + offset, 15)
 
 
-def _outcome(rows: list[Row], period: str, vintage: str) -> Row | None:
+def _outcomes(rows: list[Row], vintage: str) -> dict[str, Row]:
     wanted = {"first": 1, "second": 2}[vintage]
-    return next((r for r in rows if (r["series"], r["period"], r["vintage"]) == (TARGET, period, wanted)), None)
+    return {r["period"]: r for r in rows if r["series"] == TARGET and r["vintage"] == wanted}
 
 
 def _requests(study: Json, rows: list[Row]) -> list[tuple[str, str, Request]]:
@@ -125,6 +128,8 @@ _ESTIMATE = re.compile(r"-?[0-9]{1,30}(\.[0-9]{1,30})?")
 
 def check_answers(answers: list[Answer], asked: int) -> list[Answer]:
     """One answer for each request: a number as decimal text with both ends of an interval or none, or a reason."""
+    if not isinstance(answers, list):
+        raise EvalError("answer_malformed", "expected a list of answers")
     if len(answers) != asked:
         raise EvalError("answers_missing_or_surplus", f"{len(answers)} for {asked}")
     for answer in answers:
@@ -136,7 +141,15 @@ def check_answers(answers: list[Answer], asked: int) -> list[Answer]:
         numbers = [answer["estimate"], *(ends if ends != [None, None] else [])]
         if not all(isinstance(n, str) and _ESTIMATE.fullmatch(n) for n in numbers):
             raise EvalError("answer_malformed", "decimal text, and both ends of an interval or none")
+        if ends != [None, None] and Fraction(ends[0]) > Fraction(ends[1]):
+            raise EvalError("interval_reversed")
     return answers
+
+
+def _ask(method: Forecaster, requests: Sequence[Request]) -> list[Answer]:
+    # Rows and training periods have scalar fields. Give each request its own containers.
+    inputs = [{**r, "rows": [dict(row) for row in r["rows"]], "training": list(r["training"])} for r in requests]
+    return [dict(a) for a in check_answers(method(inputs), len(requests))]
 
 
 def _range(study: Json) -> list[str]:
@@ -153,7 +166,12 @@ def left_out(study: Json) -> list[str]:
 # ---------------------------------------------------------------- the future
 
 
-def futures(rows: list[Row], origin: str) -> list[tuple[str, list[Row]]]:
+def _increments(rows: list[Row]) -> dict[str, str]:
+    values = {row["value"] for row in rows if row["value"] is not None}
+    return {value: text(Fraction(value) + 1) for value in values}
+
+
+def futures(rows: list[Row], origin: str, *, increased: dict[str, str] | None = None) -> list[tuple[str, list[Row]]]:
     """Well-formed datasets that differ only in what became public after `origin`."""
     later = [i for i, r in enumerate(rows) if r["published_at"] > origin]
     if not later:
@@ -168,42 +186,65 @@ def futures(rows: list[Row], origin: str) -> list[tuple[str, list[Row]]]:
     swapped = [dict(r) for r in rows]
     for i, value in zip(later, values[1:] + values[:1], strict=True):
         swapped[i]["value"] = value
+    challenges = [("handed_over", rows), ("high", changed("999")), ("low", changed("-999")), ("swapped", swapped)]
+    # One series at a time, so that a use of one cannot be covered by the other. The step is too small to look odd.
+    if increased is None:
+        increased = _increments(rows)
+    for series in (TARGET, INDICATOR):
+        own = {i for i in later if rows[i]["series"] == series and rows[i]["value"] is not None}
+        if own:
+            challenges.append(
+                (
+                    f"{series}_one_more",
+                    [{**r, "value": increased[r["value"]]} if i in own else r for i, r in enumerate(rows)],
+                )
+            )
     correction: dict[str, tuple[str, int]] = {}
     for r in rows:
         if r["published_at"] <= origin and (r["period"], r["vintage"]) >= correction.get(r["series"], ("", 0)):
             correction[r["series"]] = (r["period"], r["vintage"])
-    late = [
-        {"series": s, "period": p, "value": "999", "published_at": "2099-01-01T00:00:00Z", "vintage": 99}
-        for s, (p, _) in correction.items()
-    ]
-    # One series at a time, so that a use of one cannot be covered by the other. The step is too small to look odd.
-    steps = []
-    for series in (TARGET, INDICATOR):
-        own = {i for i in later if rows[i]["series"] == series and rows[i]["value"] is not None}
-        moved = [{**r, "value": text(Fraction(r["value"]) + 1)} if i in own else r for i, r in enumerate(rows)]
-        steps += [(f"{series}_one_more", moved)] if own else []
-    return [
-        ("handed_over", rows),
-        ("high", changed("999")),
-        ("low", changed("-999")),
-        ("swapped", swapped),
-        *steps,
-        *([("late_correction", rows + late)] if late else []),
-    ]
+    last_publication = max(r["published_at"] for r in rows)
+    if correction and last_publication != "9999-12-31T23:59:59Z":
+        after = datetime.fromisoformat(last_publication) + timedelta(seconds=1)
+        published = after.strftime("%Y-%m-%dT%H:%M:%SZ")
+        late = [
+            {
+                "series": s,
+                "period": p,
+                "value": "999",
+                "published_at": published,
+                "vintage": 1 + max(r["vintage"] for r in rows if (r["series"], r["period"]) == (s, p)),
+            }
+            for s, (p, _) in correction.items()
+        ]
+        challenges.append(("late_correction", rows + late))
+    return challenges
 
 
 def audit(folds: list[tuple[str, str, Request]], rows: list[Row], method: Forecaster, honest: list[Answer]) -> Json:
-    names, asked = [], []
+    leaks: list[str] = []
+    variants = leak_count = moved = 0
+    increased = _increments(rows)
+    nudged = {_row_key(row): _nudge(row) for row in rows}
     for (period, horizon, request), first in zip(folds, honest, strict=True):
-        for name, other in futures(rows, request["origin"]):
-            names.append((f"{period}:{horizon}:{name}", first))
-            asked.append({**request, "rows": other})
-    leaks = [name for (name, first), again in zip(names, method(asked) if asked else [], strict=True) if again != first]
-    # A method that ignores its data cannot leak. Changing what it may see has to move it somewhere.
-    touched = [{**r, "rows": [_nudge(row) for row in r["rows"]]} for _, _, r in folds]
-    moved = sum(a != b for a, b in zip(method(touched), honest, strict=True))
+        # A challenge batch contains one origin only. Bound its size independently of the number of folds.
+        challenges = futures(rows, request["origin"], increased=increased)
+        variants += len(challenges)
+        # A method that ignores its data cannot leak. Changing what it may see has to move it somewhere.
+        touched = {**request, "rows": [nudged[_row_key(row)] for row in request["rows"]]}
+        *answers, changed = _ask(method, [*({**request, "rows": other} for _, other in challenges), touched])
+        for (name, _), answer in zip(challenges, answers, strict=True):
+            if answer != first:
+                leak_count += 1
+                if len(leaks) < 20:
+                    leaks.append(f"{period}:{horizon}:{name}")
+        moved += changed != first
     state = "leak" if leaks else ("invariant" if moved else "not_exercised")
-    return {"state": state, "variants": len(asked), "leaks": leaks[:20], "leak_count": len(leaks), "reacts": moved}
+    return {"state": state, "variants": variants, "leaks": leaks, "leak_count": leak_count, "reacts": moved}
+
+
+def _row_key(row: Row) -> tuple[str, str, int]:
+    return row["series"], row["period"], row["vintage"]
 
 
 def _nudge(row: Row) -> Row:
@@ -324,13 +365,13 @@ def _with_left_out(verdict: Json, whole: Json, cells: dict[str, list[Json]]) -> 
     return out
 
 
-def _cells(folds: list[tuple[str, str, Request]], rows: list[Row], study: Json, answers: list[Answer]) -> list[Json]:
+def _cells(folds: list[tuple[str, str, Request]], outcomes: dict[str, Row], answers: list[Answer]) -> list[Json]:
     out = []
     for (period, horizon, request), answer in zip(folds, answers, strict=True):
         cell: Json = {"period": period, "horizon": horizon, "error": None, "covered": None, "missing": None}
         cell |= {"actual": None, "lower": None, "upper": None}
         out.append(cell)
-        outcome = _outcome(rows, period, study["target_vintage"])
+        outcome = outcomes.get(period)
         try:
             known = as_of(request["rows"], request["origin"])
         except EvalError as error:
@@ -338,17 +379,15 @@ def _cells(folds: list[tuple[str, str, Request]], rows: list[Row], study: Json, 
             continue
         if (TARGET, period) in known:
             cell["missing"] = "target_already_public"
-        elif "unavailable" in answer:
-            cell["missing"] = answer["unavailable"]
         elif outcome is None or outcome["value"] is None:
             cell["missing"] = "outcome_missing"
+        elif "unavailable" in answer:
+            cell["missing"] = answer["unavailable"]
         else:
             actual = Fraction(outcome["value"])
             cell["error"], cell["actual"] = Fraction(answer["estimate"]) - actual, actual
             if answer["lower"] is not None:
                 low, high = Fraction(answer["lower"]), Fraction(answer["upper"])
-                if low > high:
-                    raise EvalError("interval_reversed", f"{period}:{horizon}")
                 cell["covered"], cell["lower"], cell["upper"] = low <= actual <= high, low, high
     return out
 
@@ -358,8 +397,9 @@ def trace(study: Json, rows: list[Row], method: Forecaster) -> dict[str, list[Js
     check_study(study)
     check_rows(rows)
     folds = _requests(study, rows)
+    outcomes = _outcomes(rows, study["target_vintage"])
     arms = {"model": method, **{name: BASELINES[name] for name in study["baselines"]}}
-    return {name: _cells(folds, rows, study, _in_order(arm, folds)) for name, arm in arms.items()}
+    return {name: _cells(folds, outcomes, _in_order(arm, folds)) for name, arm in arms.items()}
 
 
 def _by_time(folds: list[tuple[str, str, Request]]) -> list[int]:
@@ -369,7 +409,7 @@ def _by_time(folds: list[tuple[str, str, Request]]) -> list[int]:
 
 def _in_order(method: Forecaster, folds: list[tuple[str, str, Request]]) -> list[Answer]:
     order = _by_time(folds)
-    out = dict(zip(order, check_answers(method([folds[i][2] for i in order]), len(folds)), strict=True))
+    out = dict(zip(order, _ask(method, [folds[i][2] for i in order]), strict=True))
     return [out[i] for i in range(len(folds))]
 
 
@@ -378,13 +418,15 @@ def _timed(method: Forecaster, folds: list[tuple[str, str, Request]]) -> tuple[l
     answers, times, peaks = [], [], []
     for _, _, request in folds:
         began = time.perf_counter()
-        answers += check_answers(method([request]), 1)
+        answers += _ask(method, [request])
         times.append(round((time.perf_counter() - began) * 1_000_000))
     for _, _, request in folds[-3:]:  # tracing slows the code down, so it never runs together with the clock
         tracemalloc.start()
-        method([request])
-        peaks.append(tracemalloc.get_traced_memory()[1])
-        tracemalloc.stop()
+        try:
+            _ask(method, [request])
+            peaks.append(tracemalloc.get_traced_memory()[1])
+        finally:
+            tracemalloc.stop()
     return answers, {"folds": len(times), "microseconds": times, "peak_bytes_in_process": max(peaks, default=0)}
 
 
@@ -412,6 +454,7 @@ def measure(
     """The result, and every planned fold of every arm behind it."""
     check_study(study)
     check_rows(rows)
+    outcomes = _outcomes(rows, study["target_vintage"])
     whole = {**study, "target_periods": _range(study), "exclusions": []}
     every = _requests(whole, rows)
     order = _by_time(every)[:: -1 if reverse else 1]
@@ -420,13 +463,13 @@ def measure(
     unscored = set(left_out(study))
     kept = [i for i, (period, _, _) in enumerate(every) if period not in unscored]
     folds, honest = [every[i] for i in kept], [placed[i] for i in kept]
-    cells = {"model": _cells(folds, rows, study, honest)}
+    cells = {"model": _cells(folds, outcomes, honest)}
     primary = study["primary_baseline"]
     # Quarters that were left out are scored as well. They count for nothing, except against a gain that needs them out.
     aside = {}
     if unscored:
-        aside["model"] = _cells(every, rows, whole, [placed[i] for i in range(len(every))])
-        aside[primary] = _cells(every, rows, whole, _in_order(BASELINES[primary], every))
+        aside["model"] = _cells(every, outcomes, [placed[i] for i in range(len(every))])
+        aside[primary] = _cells(every, outcomes, _in_order(BASELINES[primary], every))
     clocks = {"model": clock}
     given = {}
     for name in study["baselines"]:
@@ -434,11 +477,11 @@ def measure(
         found, clocks[name] = _timed(BASELINES[name], [folds[i] for i in order])
         again = dict(zip(order, found, strict=True))
         given[name] = [again[i] for i in range(len(folds))]
-        cells[name] = _cells(folds, rows, study, given[name])
+        cells[name] = _cells(folds, outcomes, given[name])
     checked = audit(every, rows, method, [placed[i] for i in range(len(every))])
-    edited = _edits(edits, folds, honest, rows, study)
+    edited = _edits(edits, folds, honest, outcomes)
     if edits:
-        cells["edited"] = _cells(folds, rows, study, edited)
+        cells["edited"] = _cells(folds, outcomes, edited)
     by_horizon = {}
     for horizon in study["horizons"]:
         part = {arm: [c for c in found if c["horizon"] == horizon] for arm, found in cells.items()}
@@ -482,7 +525,7 @@ def _median(values: list[int]) -> int:
 
 
 def _edits(
-    edits: Sequence[Json], folds: list[tuple[str, str, Request]], honest: list[Answer], rows: list[Row], study: Json
+    edits: Sequence[Json], folds: list[tuple[str, str, Request]], honest: list[Answer], outcomes: dict[str, Row]
 ) -> list[Answer]:
     """What a person changed by hand, as an arm of its own. The model's own forecast stays as it was."""
     out = [dict(a) for a in honest]
@@ -495,7 +538,7 @@ def _edits(
         if key not in places or key in done:
             raise EvalError("edit_unknown_or_repeated", ":".join(key))
         done.add(key)
-        outcome = _outcome(rows, edit["period"], study["target_vintage"])
+        outcome = outcomes.get(edit["period"])
         origin = folds[places[key]][2]["origin"]
         if edit["recorded_at"] < origin or (outcome and edit["recorded_at"] >= outcome["published_at"]):
             raise EvalError("edit_time", "an edit belongs between the origin and the publication of the outcome")

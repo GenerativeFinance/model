@@ -273,12 +273,18 @@ def findings(m: Json) -> list[tuple[str, str, str]]:
         if len(who) > 1:
             out += [("double_counted", node, f"{name} has {len(who)} owners") for node in sorted(set(who))]
     funding = startup["funding"] + runway["funding"]
-    out += [
-        ("flow_without_owner", node, item["id"])
+    postings = [
+        (node, item["id"])
         for node, facts in (("startup", startup), ("runway", runway))
         for item in facts["funding"] + facts["hires"]
-        if item["id"] not in owners
     ]
+    posted = set(postings)
+    for node, name in postings:
+        declared = owners.get(name, [])
+        if not declared:
+            out.append(("flow_without_owner", node, name))
+        elif len(declared) == 1 and (declared[0], name) not in posted:
+            out.append(("flow_owner_mismatch", node, f"{name} is not posted by {declared[0]}"))
     marks = {(f["date"], f["amountMinor"]) for f in funding}
     names = {f["id"] for f in funding} | {h["id"] for h in startup["hires"] + runway["hires"]}
     for event in cash["events"]:
@@ -350,15 +356,27 @@ def _receipt(m: Json, node: Json, engine: Engine, value: Json, answer: Json, bef
     return {**body, "digest": digest(body)}
 
 
-def _held(receipt: Json, answer: Json, expected: Json) -> None:
+def _held(receipt: Json, expected: Json) -> None:
     """A kept answer may be used again only when everything it depends on is still the same."""
     body = {k: v for k, v in receipt.items() if k != "digest"}
-    if digest(body) != receipt["digest"] or digest(answer) != receipt["output_digest"]:
-        raise EvalError("receipt_altered", receipt.get("node", ""))
-    if receipt["workspace"] != expected["workspace"]:
-        raise EvalError("workspace_mismatch", receipt["node"])
-    if any(receipt[k] != expected[k] for k in expected):
-        raise EvalError("receipt_stale", receipt["node"])
+    node = expected["node"]
+    if digest(body) != receipt.get("digest") or expected["output_digest"] != receipt.get("output_digest"):
+        raise EvalError("receipt_altered", node)
+    if receipt.get("workspace") != expected["workspace"]:
+        raise EvalError("workspace_mismatch", node)
+    if not identical(receipt, expected):
+        raise EvalError("receipt_stale", node)
+
+
+def _check_kept(kept: Json, path: list[str]) -> None:
+    for field in ("receipts", "answers"):
+        entries = kept.get(field)
+        if (
+            not isinstance(entries, dict)
+            or set(entries) != set(path)
+            or not all(isinstance(entry, dict) for entry in entries.values())
+        ):
+            raise EvalError("result_altered", field)
 
 
 def compose(m: Json, engine: Engine, *, workspace: str, kept: Json | None = None) -> Json:
@@ -366,44 +384,46 @@ def compose(m: Json, engine: Engine, *, workspace: str, kept: Json | None = None
     path = check_manifest(m, workspace=workspace)
     if engine.authority == "unpinned":
         raise EvalError("engine_not_pinned")
+    if kept is not None:
+        _check_kept(kept, path)
     began = time.perf_counter()
     nodes = {n["node"]: n for n in m["nodes"]}
     outputs: dict[str, Json] = {}
     answers: dict[str, Json] = {}
     receipts: dict[str, Json] = {}
     calls: list[Json] = []
+    answer: Json
     for name in path:
         value = deepcopy(nodes[name]["input"])
         before = sorted(receipts[s]["digest"] for s, t in m["depends"] if t == name)
+        refused = False
         if name == "runway" and ["startup", "runway"] in [list(d) for d in m["depends"]]:
-            if "startup" not in outputs:
-                receipts[name] = _receipt(m, nodes[name], engine, value, {"error": "UPSTREAM_REFUSED"}, before)
-                answers[name] = {"error": "UPSTREAM_REFUSED"}
-                continue
-            value["cash"]["events"] += operating_events(outputs["startup"])
-        if kept is not None:
-            expected = {
-                "workspace": m["workspace"],
-                "company": m["company"],
-                "node": name,
-                "model_version": nodes[name]["model_version"],
-                "engine_digest": engine.digest,
-                "input_digest": digest(value),
-                "depends_on": before,
-            }
-            _held(kept["receipts"][name], kept["answers"][name], expected)
-            answers[name], receipts[name] = kept["answers"][name], kept["receipts"][name]
+            refused = "startup" not in outputs
+            if not refused:
+                value["cash"]["events"] += operating_events(outputs["startup"])
+        if refused:
+            answer = {"error": "UPSTREAM_REFUSED"}
+        elif kept is not None:
+            answer = kept["answers"][name]
         else:
             start = time.perf_counter()
-            answers[name] = engine(nodes[name]["model_id"], value)
+            answer = engine(nodes[name]["model_id"], value)
             calls.append({"node": name, "microseconds": round((time.perf_counter() - start) * 1_000_000)})
-            receipts[name] = _receipt(m, nodes[name], engine, value, answers[name], before)
-        if "value" in answers[name]:
-            outputs[name] = answers[name]["value"]
+        receipt = _receipt(m, nodes[name], engine, value, answer, before)
+        if kept is not None:
+            _held(kept["receipts"][name], receipt)
+            if refused and not identical(kept["answers"][name], answer):
+                raise EvalError("receipt_altered", name)
+        answers[name], receipts[name] = answer, receipt
+        if "value" in answer:
+            outputs[name] = answer["value"]
+    manifest_digest = digest(m)
+    if kept is not None and kept.get("manifest_digest") != manifest_digest:
+        raise EvalError("result_manifest_mismatch", m["composition_id"])
     result = {
         "schema": "gefi.model.venture-result.v1",
         "composition_id": m["composition_id"],
-        "manifest_digest": digest(m),
+        "manifest_digest": manifest_digest,
         "order": path,
         "receipts": receipts,
         "answers": answers,
@@ -412,9 +432,14 @@ def compose(m: Json, engine: Engine, *, workspace: str, kept: Json | None = None
         "evidence_class": "synthetic_benchmark",
         "qualified": False,
     }
+    result_digest = digest(result)
+    if kept is not None:
+        held_body = {k: v for k, v in kept.items() if k not in ("measured", "result_digest")}
+        if kept.get("result_digest") != result_digest or not identical(held_body, result):
+            raise EvalError("result_altered", m["composition_id"])
     return {
         **result,
-        "result_digest": digest(result),
+        "result_digest": result_digest,
         # Timing differs from run to run, so it stays outside the digest.
         "measured": {"calls": calls, "microseconds": round((time.perf_counter() - began) * 1_000_000)},
     }

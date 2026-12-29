@@ -13,7 +13,7 @@ from typing import Any
 
 from ..canonical import EvalError, digest
 from ..venture import compose as venture
-from ..venture.engines import MODELS, Engine
+from ..venture.engines import MODELS, Engine, ProductEngine
 
 Json = dict[str, Any]
 SCHEMA = "gefi.model.runway-evidence-pack.v1"
@@ -45,6 +45,8 @@ def components(view: Json) -> dict[str, Json]:
         ]
         if len(experiment) != 1:
             raise EvalError("component_result_missing", model)
+        if experiment[0]["key"]["version"] != version:
+            raise EvalError("component_result_version_mismatch", model)
         out[node] = {
             "model_id": model,
             "definition": name,
@@ -73,6 +75,10 @@ def assemble(manifest: Json, engine: Engine, view: Json, *, workspace: str, engi
     parts = components(view)
     if engine_commit != view["source"]["commit"]:
         raise EvalError("release_mixed", f"code of {engine_commit[:12]}, register of {view['source']['commit'][:12]}")
+    if engine.authority == "product_kernel":
+        if not isinstance(engine, ProductEngine):
+            raise EvalError("product_engine_unverified")
+        engine.verify_release(engine_commit)
     result = venture.compose(manifest, engine, workspace=workspace)
     if any("error" in a for a in result["answers"].values()):
         raise EvalError("component_refused", ", ".join(sorted(n for n, a in result["answers"].items() if "error" in a)))

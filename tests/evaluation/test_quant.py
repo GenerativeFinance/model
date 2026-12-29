@@ -321,3 +321,22 @@ def test_a_model_cannot_supply_an_expected_value() -> None:
     test = {"title": "x", "input": None, "expected_from": "reference"}
     assert codes(review(proposed_tests=[test])) == set()
     assert codes(review(proposed_tests=[{**test, "expected": "42"}])) != set()
+
+
+def test_replay_detects_differences_in_a_reused_answer_buffer() -> None:
+    buffer: dict[str, Any] = {}
+    calls = 0
+
+    def reuses_output(operation: str, config: dict[str, Any]) -> dict[str, Any]:
+        nonlocal calls
+        calls += 1
+        buffer.clear()
+        buffer.update(value={"amount": str(calls)})
+        config.clear()
+        return buffer
+
+    candidate = checks.guarded(reuses_output)
+    config = deepcopy(STUDY)
+    first, second = candidate("study", config), candidate("study", config)
+    assert (first, second) == ({"value": {"amount": "1"}}, {"value": {"amount": "2"}})
+    assert config == STUDY
