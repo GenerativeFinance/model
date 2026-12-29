@@ -131,16 +131,18 @@ _AS_ALTERNATIVES = re.compile(
 )
 
 # Labels used in the reviewed finance catalogues. Unknown labels can only match the host input's exact words.
+# The first alternative that fits wins, so the longer one stands first: "growth rate" is no "rate".
 _QUANTITY_WORDS = {
     "cost_change": r"costs?|expenses?",
     "funding": r"funding|capital raised|proceeds",
     "minimum_balance": r"minimum (?:cash )?balance|cash floor",
     "change": r"revenue|sales",
-    "growth": r"growth|growth rate",
-    "shift": r"interest rates?|rates?|rate shock",
+    "growth": r"growth rates?|rates? of growth|growth",
     "tax_rate": r"tax(?: rates?)?",
     "discount_rate": r"discount(?: rates?)?",
-    "target_return": r"target return|required return",
+    "target_return": r"(?:target|required) (?:rates? of )?returns?",
+    "other_return": r"rates? of returns?",
+    "shift": r"interest rates?|rate shock|rates?",
     "dilution": r"dilution",
     # These are other quantities. They must not be accepted as synonyms for an expense assumption.
     "other_quantity": r"income|prices?|payments?|spending|receivables?|inventory|payables?",
@@ -148,6 +150,8 @@ _QUANTITY_WORDS = {
 _QUANTITY = re.compile(
     "|".join(rf"(?P<{name}>\b(?:{words})\b)" for name, words in _QUANTITY_WORDS.items()), re.IGNORECASE
 )
+_GROWTH_OF = re.compile(r"\s+(?:in|of)\s+(?:(?:the|our|their|its)\s+)?", re.IGNORECASE)
+_NEXT_TO_IT = re.compile(r"\s*(?:(?:annual|yearly|quarterly|monthly)\s+)?", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -233,12 +237,31 @@ def _same(figure: Figure, given: Mapping[str, str]) -> bool:
     return figure.unit == unit and figure.amount == abs(Decimal(given["amount"]))
 
 
-def _quantity(before: str, inputs: Mapping[str, Mapping[str, str]]) -> set[str]:
-    named = list(_QUANTITY.finditer(before))
-    if named:
+def _pair(first: re.Match[str], second: re.Match[str]) -> str | None:
+    """What grows in "cost growth" and in "growth in costs", or None when the two words do not belong together."""
+    between = first.string[first.end() : second.start()]
+    if second.lastgroup == "growth" and not between.strip():
+        return first.lastgroup
+    if first.lastgroup == "growth" and _GROWTH_OF.fullmatch(between):
+        return second.lastgroup
+    return None
+
+
+def _quantity(before: str, after: str, inputs: Mapping[str, Mapping[str, str]]) -> set[str]:
+    """The inputs that the words beside an amount can mean. A name right behind it ("a 12% tax rate") says it best."""
+    behind = list(_QUANTITY.finditer(after))
+    if behind and _NEXT_TO_IT.fullmatch(after[: behind[0].start()]):
+        name, pair, moves = behind[0].lastgroup, behind[:2], False
+    else:
+        behind = list(_QUANTITY.finditer(before))
         # In "discount rates", the specific label wins. A generic name cannot override it.
-        last = named[-1].lastgroup
-        return {last} if last is not None else set()
+        name, pair = behind[-1].lastgroup if behind else None, behind[-2:]
+        moves = bool(_UP.search(before) or _DOWN.search(before))
+    grown = _pair(*pair) if len(pair) == 2 else None
+    if name is not None:
+        name = grown or name
+        # The forecast calls the growth of revenue `growth`, and other calculations call it `change`.
+        return {"change", "growth"} if name == "change" and (grown or moves) else {name}
     return {name for name in inputs if re.search(rf"\b{re.escape(name.replace('_', ' '))}\b", before, re.IGNORECASE)}
 
 
@@ -269,7 +292,7 @@ def conflicts(
             found.add("figure_binding_ambiguous")
         for figure, before, after in _with_context(text):
             fits = [name for name, given in inputs.items() if _same(figure, given)]
-            roles = _quantity(before, inputs)
+            roles = _quantity(before, after, inputs)
             if roles:
                 if fits and not roles.intersection(fits):
                     found.add("figure_quantity")

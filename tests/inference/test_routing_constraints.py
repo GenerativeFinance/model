@@ -9,7 +9,7 @@ from inference.test_finance import Says, ask, bps, go
 from inference.test_finance_plan import go as plan
 from inference.test_finance_scenarios import CASES, CATALOGUE
 
-from gefi_model.routing import finance_scenarios
+from gefi_model.routing import consistency, finance_scenarios
 from gefi_model.routing.finance_routers import RuleRouter
 from gefi_model.routing.whole_question import WholeQuestionRouter
 
@@ -143,3 +143,103 @@ def test_time_units_do_not_match_equal_money() -> None:
     )
     assert found["state"] == "clarify"
     assert found["conflicts"] == ["figures"]
+
+
+# A sentence, the input of the host and its percentage
+SAME_QUANTITY = [
+    ("forecast with a growth rate of 12%", "growth", "12"),
+    ("forecast with growth of 12%", "growth", "12"),
+    ("forecast at a 12% growth rate", "growth", "12"),
+    ("forecast if revenue grows by 12%", "growth", "12"),
+    ("forecast if sales grow by 12%", "growth", "12"),
+    ("forecast if we grow by 12%", "growth", "12"),
+    ("forecast with revenue growth of 12%", "growth", "12"),
+    ("forecast with a revenue growth rate of 12%", "growth", "12"),
+    ("forecast with growth in revenue of 12%", "growth", "12"),
+    ("forecast with sales growing by 12%", "growth", "12"),
+    ("forecast if revenue rises by 12%", "growth", "12"),
+    ("forecast if revenue falls by 12%", "growth", "-12"),
+    ("forecast if revenue shrinks by 12%", "growth", "-12"),
+    ("what if revenue grows by 12%", "change", "12"),
+    ("what if sales fall by 12%", "change", "-12"),
+    ("value it with a target rate of return of 30%", "target_return", "30"),
+    ("value it with a required rate of return of 30%", "target_return", "30"),
+    ("value it with a target return of 30%", "target_return", "30"),
+    ("NPV at a discount rate of 8%", "discount_rate", "8"),
+    ("NPV with a tax rate of 8%", "tax_rate", "8"),
+    ("forecast at 12% revenue growth", "growth", "12"),
+    ("forecast at 12% annual growth", "growth", "12"),
+    ("forecast with a rate of growth of 12%", "growth", "12"),
+    ("forecast at 12% growth in sales", "growth", "12"),
+    ("value it with 30% dilution", "dilution", "30"),
+    ("NPV at an 8% discount rate", "discount_rate", "8"),
+    ("runway if costs fall by 20%", "cost_change", "-20"),
+    ("runway if expenses grow by 20%", "cost_change", "20"),
+    ("runway if the costs growth is 20%", "cost_change", "20"),
+    ("what if interest rates rise by 5%", "shift", "5"),
+    ("what if rates rise by 5%", "shift", "5"),
+]
+OTHER_QUANTITY = [
+    ("forecast at a 12% tax rate", "growth", "12"),
+    ("forecast at a 12% interest rate", "growth", "12"),
+    ("forecast at 12% cost growth", "growth", "12"),
+    ("forecast at 12% growth in costs", "growth", "12"),
+    ("runway at a 20% growth rate", "cost_change", "20"),
+    ("forecast with revenue at 12%", "growth", "12"),
+    ("NPV with a discount rate, 8% tax rate", "discount_rate", "8"),
+    ("forecast if costs grow by 12%", "growth", "12"),
+    ("forecast if expenses grow by 12%", "growth", "12"),
+    ("forecast with an interest rate of 12%", "growth", "12"),
+    ("forecast with a tax rate of 12%", "growth", "12"),
+    ("forecast with a discount rate of 12%", "growth", "12"),
+    ("forecast if prices grow by 12%", "growth", "12"),
+    ("forecast if inventory grows by 12%", "growth", "12"),
+    ("forecast with cost growth of 12%", "growth", "12"),
+    ("forecast with a cost growth rate of 12%", "growth", "12"),
+    ("forecast with inventory growth of 12%", "growth", "12"),
+    ("forecast with growth in costs of 12%", "growth", "12"),
+    ("forecast with income growth of 12%", "growth", "12"),
+    ("forecast if revenue falls by 12%", "growth", "12"),
+    ("forecast if revenue grows by 12%", "growth", "-12"),
+    ("forecast with a growth rate of 13%", "growth", "12"),
+    ("runway if revenue falls by 20%", "cost_change", "-20"),
+    ("runway with a growth rate of 20%", "cost_change", "20"),
+    ("runway if revenue grows by 20%", "cost_change", "20"),
+    ("what if the growth rate is 5%", "shift", "5"),
+    ("what if the rate of return is 5%", "shift", "5"),
+    ("what if revenue grows by 5%", "shift", "5"),
+    ("NPV with a growth rate of 8%", "discount_rate", "8"),
+    ("NPV with a rate of return of 8%", "discount_rate", "8"),
+    ("value it with dilution of 30%", "target_return", "30"),
+    ("forecast if revenue does not grow by 12%", "growth", "12"),
+    ("forecast if revenue grows to 12%", "growth", "12"),
+    ("forecast with a growth rate of up to 12%", "growth", "12"),
+    ("forecast if tax rates grow by 12%", "growth", "12"),
+    ("forecast if interest rates grow by 12%", "growth", "12"),
+]
+
+
+def _asked(text: str, name: str, amount: str) -> list[str]:
+    inputs = {name: {"amount": amount, "unit": "percent"}}
+    return consistency.conflicts(text, period=None, currency=None, inputs=inputs, signed=(name,), calculates=True)
+
+
+@pytest.mark.parametrize(("text", "name", "amount"), SAME_QUANTITY)
+def test_a_person_is_not_asked_about_a_quantity_that_agrees(text: str, name: str, amount: str) -> None:
+    assert _asked(text, name, amount) == []
+
+
+@pytest.mark.parametrize(("text", "name", "amount"), OTHER_QUANTITY)
+def test_the_same_number_for_something_else_is_asked_back(text: str, name: str, amount: str) -> None:
+    assert _asked(text, name, amount) != []
+
+
+@pytest.mark.parametrize("words", ["a growth rate of 12%", "revenue growing by 12%"])
+def test_a_forecast_with_a_growth_rate_reaches_a_proposal(words: str) -> None:
+    template = next(c for c in CASES["cases"] if c["text"] == "Show the cash flow forecast.")
+    text = f"Show the cash flow forecast with {words}."
+    found = finance_scenarios.answer(
+        {**template, "text": text, "inputs": {"growth": {"amount": "12", "unit": "percent"}}}, RuleRouter(), CATALOGUE
+    )
+    assert (found["state"], found["conflicts"]) == ("proposed", [])
+    assert found["executed"] is found["authoritative"] is False
