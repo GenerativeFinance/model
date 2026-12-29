@@ -361,6 +361,12 @@ class RunStore:
         with self.writing():
             self._add(run, attempt, step, state, body)
 
+    def arm(self, run: str, attempt: int, step: str, key: str, check_allowed: Callable[[], None]) -> None:
+        """Authorize and reserve a call in the same transaction."""
+        with self.writing():
+            check_allowed()
+            self._add(run, attempt, step, "begun", {"key": key})
+
     def _add(self, run: str, attempt: int, step: str, state: str, body: Json) -> None:
         self._current(run, attempt)
         (head,) = self.db.execute("SELECT head FROM runs WHERE run=?", (run,)).fetchone()
@@ -373,6 +379,13 @@ class RunStore:
         """All steps so far, after a check that they are the ones that were written."""
         with self.reading():
             return self._events(run)
+
+    def status(self, run: str) -> tuple[list[Event], Json | None]:
+        """Read the verified steps and terminal record from the same snapshot."""
+        with self.reading():
+            events = self._events(run)
+            (raw,) = self.db.execute("SELECT record FROM runs WHERE run=?", (run,)).fetchone()
+            return events, None if raw is None else strict_loads(raw)
 
     def _events(self, run: str) -> list[Event]:
         row = self.db.execute("SELECT task_digest, task, head, record FROM runs WHERE run=?", (run,)).fetchone()
@@ -397,8 +410,10 @@ class RunStore:
             raise GefiModelError("run_record_altered", "the stored run is not what was written")
         return found
 
-    def end(self, record: SpecialistRun, attempt: int) -> None:
+    def end(self, record: SpecialistRun, attempt: int, check_delivery: Callable[[], None] | None = None) -> None:
         with self.writing():
+            if check_delivery is not None:
+                check_delivery()
             self._add(record.run_key, attempt, "end", record.outcome, {"record": record.digest()})
             self.db.execute("UPDATE runs SET record=? WHERE run=?", (record.canonical(), record.run_key))
 
@@ -467,7 +482,11 @@ class _Run:
         try:
             for reached in STEPS:
                 self._step(reached)
+            return self._end()
         except _Refused as refusal:
+            if self.answer is not None:
+                self.steps.pop()  # Delivery was prepared, but authorization changed before it committed.
+                self.answer = None
             self.steps.append(self._made(reached, "refused", refusal.evidence, refused=refusal.reasons))
         return self._end()
 
@@ -481,6 +500,8 @@ class _Run:
             self._deliver()
             return
         body = self.done.get(name) or (self._call(name) if name in CALLS else self._judge())
+        if body.get("refused"):
+            raise _Refused(body["refused"], body["evidence"])
         self.steps.append(self._made(name, "open" if body["open"] else "held", body["evidence"], open_=body["open"]))
 
     def _look(self, name: Step) -> None:
@@ -541,7 +562,7 @@ class _Run:
         if name == "inference" and tokens < 1:
             raise _Refused(["budget_exceeded:model_tokens"])
         key = digest([self.task.digest(), name])
-        self.store.add(self.task.run_key, self.attempt, name, "begun", {"key": key})
+        self.store.arm(self.task.run_key, self.attempt, name, key, self._still)
         self.begun.add(name)
         started = self.clock()
         try:
@@ -595,6 +616,8 @@ class _Run:
             if found.refused or found.unavailable:
                 raise _Refused(["explanation_no_longer_accepted"], found.evidence)
             answer["explanation"] = self.done["inference"]["output"]
+        if len(canonical_bytes(answer)) > self.task.budget.output_bytes:
+            raise _Refused(["budget_exceeded:output_bytes"])
         self._still()
         self.answer = answer
         self.steps.append(self._made("delivery", "held", {"answer": digest(answer)}))
@@ -650,7 +673,7 @@ class _Run:
             delivered=None if self.answer is None else digest(self.answer),
             integration=self.parts.integration,
         )
-        self.store.end(record, self.attempt)
+        self.store.end(record, self.attempt, self._still if self.answer is not None else None)
         stages: dict[str, int] = {name: int(self.done[name]["ms"]) for name in STEPS if name in self.done}
         return Outcome(record, self.attempt, repeated=False, answer=self.answer, stage_ms=stages)
 

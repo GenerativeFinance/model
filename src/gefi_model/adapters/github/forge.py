@@ -327,6 +327,8 @@ class GitHubForge:
     def pull_state(self, repo: str, number: int) -> PullState:
         self._open(repo, again=True)
         found = self._get(f"pulls/{number}")
+        if _of(found, int, "number") != number:
+            raise _unexpected("the pull request response names another number")
         ours = _of(found, int, "base", "repo", "id") == self._grant.repository_id
         same = ((found.get("head") or {}).get("repo") or {}).get("id") == self._grant.repository_id
         return PullState(
