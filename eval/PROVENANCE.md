@@ -31,7 +31,8 @@ evaluator is, what the host was, whether a model saw a public fix in training, a
 | Tasks and answers | Digest of all cases, or a keyed commitment for a protected set |
 | Documents of the arm | Digest of the corpus |
 | Each scan for exposure | Made again from the task, the answer and the documents |
-| Outcomes and score | Digest and full recomputation |
+| Outcomes and score | Digest and full recomputation against the frozen public rubric and the protected expectations from the checker |
+| Protected expectations and run facts | The run registration names a domain-separated keyed commitment to the abstention map and a digest of the declared code and environment |
 | Custody | See below |
 | Time | registered <= started <= finished <= issued <= now < expires. `now` never comes from the bundle, see below |
 
@@ -56,13 +57,20 @@ A bundle is written by whoever wants it to pass. These come from the person who 
 |---|---|
 | `now` | The clock of this host. `--at` replays an earlier check, and `clock` then says `given_by_the_caller` |
 | `custody`, `opened_before` | `--custody file.json`: `{"book": <as below>, "opened_before": [<case sets>]}` from your own reading of the book |
+| `custody_head` | `--custody-head`, from an independent note of the book's current verified head |
 | `case_key` | `--key` |
-| `canaries` | `--canaries`, a JSON list |
+| `canaries` | `--canaries`, a JSON list, including an explicit empty list when the custodian used none |
+| `abstentions` | `--abstentions`, the private slot-to-Boolean map used in the protected registration |
 
-Without them a protected receipt is `unverified`: `custody_book`, `sets_opened_before`, `custody_key`. A report that
-says it found a canary needs `canaries`, because the finding cannot be made again without them. The files of the last
-three rows have to lie outside every git checkout. That a custody file is genuine is not checked here; `custody_head` in
-the result is the value to compare with the custodian's.
+The protected verifier requires these independent inputs. Use private files outside every Git checkout. Older
+protected registrations lack the keyed expectations and run-facts bindings. Use the original evaluator for
+historical replay. Register and score again to obtain an assessable receipt under the current verifier. Keep the custody snapshot separate from the evaluator's bundle.
+The verifier compares the supplied snapshot head with the independent note. It relies on the custodian to verify
+the original book and authenticate the people who recorded its entries.
+
+A human decision supports a level up to the expiration of the assessment it actually accepted. New evidence may
+lower that level before then. Keeping later evidence current requires a decision for that evidence before it can
+extend an earlier approval.
 
 ## For Session F: custody
 
@@ -117,3 +125,24 @@ Two things made this possible, and neither changes a result:
 ## To go back
 
 Revert the commit. Receipts of the second version are then unknown to the old code. None exists outside tests.
+
+## Follow-up verification benchmark
+
+Run on generated development cases with 100 synthetic corpus documents and no provider access.
+
+```bash
+PYTHONPATH=tests uv run python -m evaluation.benchmark_integrity provenance 1000 10000
+PYTHONPATH=tests uv run python -m evaluation.benchmark_integrity arms 1000 10000
+```
+
+| Cases | Provenance replay on main / follow-up | Three-arm comparison on main / follow-up |
+|---:|---:|---:|
+| 1,000 | 0.234 / 0.207 s | 3.904 / 3.150 s |
+| 10,000 | 3.062 / 3.777 s | 29.251 / 21.585 s |
+
+These single samples use model main `ba8182486fbc04d1fcf0ba896c5049e3fc1bb476` and the follow-up on a shared
+Linux runner. Main and the follow-up returned identical arithmetic scores, arm summaries and paired readings.
+The provenance replay repeated one scan per case. At 10,000 cases it reported 8,500 accepted, 1,000 failed oracles
+and 500 missing, with an exact 95% acceptance interval of 84.28–85.70%. Cost per accepted task was unavailable
+because usage was incomplete. The three-arm benchmark added 10.82 MiB peak RSS after the synthetic inputs were
+built. All inputs and usage in both measurements are mock.

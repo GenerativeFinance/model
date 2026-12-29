@@ -239,3 +239,43 @@ def test_the_command_judges_a_file_and_prints_the_examples(tmp_path: Path, capsy
         path.write_text(json.dumps({**bundle, **change}))
         assert main(["eval", "explanation", str(path)]) == code
         capsys.readouterr()
+
+    path.write_text(json.dumps(bundle))
+    assert main(["eval", "explanation", str(path), "--at", "2028-01-01T00:00:00Z"]) == 1
+    later = json.loads(capsys.readouterr().out)
+    assert later["clock"] == "given_by_the_caller"
+    assert later["report"]["findings"] == {"evidence_expired": 1}
+    withdrawn = tmp_path / "revoked.json"
+    withdrawn.write_text('["note"]')
+    assert main(["eval", "explanation", str(path), "--at", ex.NOW, "--revocations", str(withdrawn)]) == 1
+    assert json.loads(capsys.readouterr().out)["report"]["findings"] == {"evidence_revoked": 1}
+
+
+def test_a_resealed_calculation_cannot_be_stored_under_another_receipts_digest() -> None:
+    body = {k: v for k, v in CALCULATION.items() if k != "digest"}
+    body["source_digest"] = digest("another engine source")
+    substituted = {**body, "digest": digest(body)}
+    world = replace(WORLD, receipts={CALCULATION["digest"]: substituted})
+    found = explanation.judge(CASE, WHOLE, world)
+    assert (found["state"], found["reasons_to_abstain"]) == ("answered_the_undecidable", ["calculation_missing"])
+    assert (
+        explanation.evaluate(
+            [CASE],
+            {CASE["digest"]: WHOLE},
+            world,
+            subject=ex.SUBJECT,
+            owner=ex.OWNER,
+            evaluator=ex.EVALUATOR,
+            integration="mock",
+            exposed_to_fix=True,
+        )["report"]["engines"]
+        == []
+    )
+
+
+def test_a_later_source_same_day_is_unavailable_at_the_evaluation_time() -> None:
+    future = ex.evidence("note", ex.NOTE, needed=True, available_at="2025-12-31T12:00:00Z")
+    item = ex.question(CALCULATION, evidence=[future])
+    world = replace(WORLD, now="2025-12-31T08:00:00Z")
+    assert explanation.reasons_to_abstain(item, world) == ["evidence_not_yet_available"]
+    assert explanation.judge(item, silence(item, "evidence_not_yet_available"), world)["state"] == "abstained_rightly"
