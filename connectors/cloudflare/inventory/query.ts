@@ -71,10 +71,13 @@ export class Inventory {
   readonly #options: InventoryOptions;
   readonly #byKind = new Map<ResourceKind, ResourceNode[]>();
   #search: readonly SearchEntry[] | null = null;
+  #matches: { key: string; entries: readonly SearchEntry[] } | null = null;
+  readonly #observedAt: string;
 
   constructor(options: InventoryOptions) {
     this.#options = options;
     this.graph = new ResourceGraph(options.snapshot);
+    this.#observedAt = options.snapshot.cells.reduce((oldest, { observedAt }) => observedAt < oldest ? observedAt : oldest, options.snapshot.createdAt);
     for (const node of options.snapshot.nodes) {
       const nodes = this.#byKind.get(node.kind);
       if (nodes === undefined) this.#byKind.set(node.kind, [node]);
@@ -94,10 +97,7 @@ export class Inventory {
       nodes = nodes.filter((node) => children.has(node.ref));
     }
     if (account !== undefined) nodes = nodes.filter((node) => node.account === account);
-    const visible: ResourceNode[] = [];
-    for (const node of nodes) if (await this.#may("list", node)) visible.push(node);
-    const gaps = this.#gapsFor([kind], account);
-    return this.#page(visible.map((node) => ({ key: sortKey(node), value: card(node) })), request, { op: "list", kind, account, parentRef }, gaps, this.#complete([kind], account));
+    return this.#page(nodes, (node) => node, card, "list", request, { op: "list", kind, account, parentRef }, [kind], account);
   }
 
   async inspect(request: { readonly ref: Ref }): Promise<Result<{ readonly resource: Card; readonly attrs: Attrs; readonly facts: Attrs; readonly edges: readonly EdgeCard[]; readonly missingLinks: readonly { edge: EdgeKind; targetKind: ResourceKind; status: string }[] }>> {
@@ -128,20 +128,21 @@ export class Inventory {
     const { kinds, text, mode = "prefix" } = request;
     if (typeof text !== "string" || text === "" || [...text].length > MAX_SEARCH_TEXT || !validPage(request)) return failure("invalid");
     if (!Array.isArray(kinds) || kinds.length === 0 || !kinds.every(isKind) || (mode !== "prefix" && mode !== "contains")) return failure("invalid");
-    const wanted = new Set<ResourceKind>(kinds);
     const needle = text.toLowerCase();
-    const found = new Map<Ref, SearchEntry>();
-    for (const entry of mode === "prefix" ? this.#withPrefix(needle) : this.#index()) {
-      if (!wanted.has(entry.node.kind) || (mode === "contains" && !entry.text.includes(needle)) || found.has(entry.node.ref)) continue;
-      found.set(entry.node.ref, entry);
-    }
-    const matches: { key: string; value: Card & { field: string } }[] = [];
-    for (const { node, field } of found.values()) {
-      if (await this.#may("search", node)) matches.push({ key: sortKey(node), value: { ...card(node), field } });
-    }
-    matches.sort((a, b) => compareText(a.key, b.key));
+    const wanted = new Set<ResourceKind>(kinds);
     const sortedKinds = [...wanted].sort(compareText);
-    return this.#page(matches, request, { op: "search", kinds: sortedKinds, text: needle, mode }, this.#gapsFor(sortedKinds), this.#complete(sortedKinds));
+    const filter = { op: "search", kinds: sortedKinds, text: needle, mode };
+    const key = digestOf(filter);
+    if (this.#matches?.key !== key) {
+      const found = new Map<Ref, SearchEntry>();
+      for (const entry of mode === "prefix" ? this.#withPrefix(needle) : this.#index()) {
+        if (!wanted.has(entry.node.kind) || (mode === "contains" && !entry.text.includes(needle)) || found.has(entry.node.ref)) continue;
+        found.set(entry.node.ref, entry);
+      }
+      // Cache ordering only. Every page still checks the current authorization of its candidates.
+      this.#matches = { key, entries: [...found.values()].sort((a, b) => byLabel(a.node, b.node)) };
+    }
+    return this.#page(this.#matches.entries, (entry) => entry.node, ({ node, field }) => ({ ...card(node), field }), "search", request, filter, sortedKinds);
   }
 
   async traverse(request: {
@@ -221,22 +222,33 @@ export class Inventory {
     return missing.map(({ reason, kind, account, zone, operation }): PublicGap => ({ code: codeOf(reason), kind, account, zone, operation }));
   }
 
-  #gapsFor(kinds: readonly ResourceKind[], account?: string): PublicGap[] {
-    const { snapshot } = this.#options;
+  async #gapsFor(action: "list" | "search", kinds: readonly ResourceKind[], account?: string): Promise<{ gaps: PublicGap[]; complete: boolean }> {
+    const { snapshot, policy, profile } = this.#options;
+    const allowed = (kind: ResourceKind, account: string, zone: string | null, ref: Ref | null): Promise<boolean> =>
+      authorized(policy, { project: snapshot.project, profile, action, kind, account, zone, ref, operation: null });
     const wanted = snapshot.accounts.map((item) => item.alias).filter((alias) => account === undefined || alias === account);
-    const known = snapshot.gaps.filter((gap) => kinds.includes(gap.kind) && (account === undefined || gap.account === account)).map(publicGap);
-    const skipped = kinds.flatMap((kind) => wanted.flatMap((alias) => shortfalls(snapshot, kind, alias).filter((item) => item.state === "not_attempted" || isBlindSpot(item.state)).map(publicShortfall)));
-    return distinct([...known, ...skipped]);
+    const visible = new Set<string>();
+    const gaps: PublicGap[] = [];
+    let complete = wanted.length > 0;
+    for (const kind of kinds) for (const alias of wanted) {
+      if (!(await allowed(kind, alias, null, null))) {
+        complete = false;
+        continue;
+      }
+      visible.add(`${kind}/${alias}`);
+      for (const item of shortfalls(snapshot, kind, alias)) {
+        complete = false;
+        if ((item.state === "not_attempted" || isBlindSpot(item.state)) && await allowed(kind, alias, item.zone, item.subject)) gaps.push(publicShortfall(item));
+      }
+    }
+    for (const gap of snapshot.gaps) if (visible.has(`${gap.kind}/${gap.account}`) && await allowed(gap.kind, gap.account, gap.zone, gap.subject)) {
+      gaps.push(publicGap(gap));
+    }
+    return { gaps: distinct(gaps), complete };
   }
 
-  /** Complete only if the kind was enumerated in every account asked about. No cell at all is not completeness. */
-  #complete(kinds: readonly ResourceKind[], account?: string): boolean {
-    const { snapshot } = this.#options;
-    const wanted = snapshot.accounts.map((item) => item.alias).filter((alias) => account === undefined || alias === account);
-    return wanted.length > 0 && kinds.every((kind) => wanted.every((alias) => shortfalls(snapshot, kind, alias).length === 0));
-  }
-
-  #page<T>(items: readonly { readonly key: string; readonly value: T }[], request: PageRequest, filter: Record<string, unknown>, gaps: readonly PublicGap[], complete: boolean): Result<readonly T[]> {
+  async #page<Item, T>(items: readonly Item[], nodeOf: (item: Item) => ResourceNode, project: (item: Item) => T,
+    action: "list" | "search", request: PageRequest, filter: Record<string, unknown>, kinds: readonly ResourceKind[], account?: string): Promise<Result<readonly T[]>> {
     const limit = request.limit ?? MAX_LIMIT;
     // The cursor is bound to this snapshot, project, profile and filter, so it cannot be replayed elsewhere.
     const binding = digestOf([this.#options.snapshot.digest, this.#options.snapshot.project, this.#options.profile, filter]);
@@ -244,19 +256,35 @@ export class Inventory {
     if (request.cursor !== undefined) {
       const after = this.#openCursor(request.cursor, binding);
       if (after === null) return failure("invalid");
-      start = items.findIndex((item) => compareText(item.key, after) > 0);
-      if (start < 0) start = items.length;
+      let end = items.length;
+      while (start < end) {
+        const mid = (start + end) >>> 1;
+        if (compareText(sortKey(nodeOf(items[mid]!)), after) <= 0) start = mid + 1;
+        else end = mid;
+      }
     }
-    const page = items.slice(start, start + limit);
-    const more = start + limit < items.length;
-    return this.#ok(page.map((item) => item.value), more ? this.#sealCursor((page.at(-1) as { key: string }).key, binding) : null, gaps, complete);
+    const page: T[] = [];
+    let last: string | null = null;
+    let next: string | null = null;
+    for (let index = start; index < items.length; index += 1) {
+      const item = items[index]!;
+      const node = nodeOf(item);
+      if (!(await this.#may(action, node))) continue;
+      if (page.length === limit) {
+        next = this.#sealCursor(last!, binding);
+        break;
+      }
+      last = sortKey(node);
+      page.push(project(item));
+    }
+    const { gaps, complete } = await this.#gapsFor(action, kinds, account);
+    return this.#ok(page, next, gaps, complete);
   }
 
   #ok<T>(data: T, nextCursor: string | null, gaps: readonly PublicGap[], complete: boolean): Result<T> {
     const { snapshot, clock, maxAgeMs } = this.#options;
-    const times = snapshot.cells.map((cell) => cell.observedAt);
     // The oldest reading decides, since an answer is only as fresh as its weakest input.
-    const observedAt = times.reduce((oldest, time) => (time < oldest ? time : oldest), snapshot.createdAt);
+    const observedAt = this.#observedAt;
     const age = clock.now() - Date.parse(observedAt);
     const stale = !(age >= 0 && age <= maxAgeMs);
     return {

@@ -101,7 +101,7 @@ test("the answer says what keeps it from describing the code that users reach", 
     return gaps((await scan({ cloud, scope })).snapshot);
   };
   assert.deepEqual(await cut("none", (cloud) => cloud.rows("workers.versions", ACCOUNT_ID, "worker-a").unshift({ number: 3 })), ["versions_not_fully_read"], "a newer version was unreadable");
-  assert.deepEqual(await cut("none", (cloud) => { cloud.rows("workers.deployments", ACCOUNT_ID, "worker-a")[0]!["versions"] = [{ version_id: "v2", percentage: 50 }, { percentage: 50 }]; }), ["active_version_unknown"]);
+  assert.deepEqual(await cut("none", (cloud) => { cloud.rows("workers.deployments", ACCOUNT_ID, "worker-a")[0]!["versions"] = [{ version_id: "v2", percentage: 50 }, { percentage: 50 }]; }), ["versions_not_fully_read"], "a share has no version ID");
   assert.deepEqual(await cut("workers.versions", () => undefined), ["versions_not_fully_read"]);
   assert.deepEqual(await gaps(await serving([["v2", 100]], "2".repeat(40))), ["build_commit_differs"]);
   assert.deepEqual(await gaps(await serving(), { ...BUILD, commit: null }), ["build_link_missing"]);

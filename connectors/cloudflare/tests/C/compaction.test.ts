@@ -243,6 +243,35 @@ test("a reader with the old head and a backup from before both meet the current 
   new HistoryArchive(file, { ...OPTIONS, expectedHead: receipt.head, floor: [B] }).close();
 });
 
+test("a backup adopts newer authority and cached readers end with the archive handle", (t) => {
+  const { path } = place(t);
+  const old = filled(t, path);
+  const other = snapshots[0]!.nodes.find((node) => node.account === "acct-b")!;
+  const cached = old.history.stateAt;
+  const cachedOwner = old.ownership.ownerAt;
+  assert.equal(cached(other.ref, at(1)).status, "present");
+  assert.ok(!("restore" in old.history));
+  old.revoke(B.subject, at(2));
+  assert.equal(cached(other.ref, at(1)).status, "not_recorded");
+  old.close();
+  assert.throws(() => cached(other.ref, at(1)), refused("unavailable"));
+  assert.throws(() => cachedOwner(other.ref, at(1)), refused("unavailable"));
+
+  const opened = new HistoryArchive(path, { ...OPTIONS, floor: [B] });
+  t.after(() => opened.close());
+  assert.deepEqual(opened.history.revocations, [B]);
+  assert.equal(opened.history.stateAt(other.ref, at(1)).status, "not_recorded");
+  assert.throws(() => opened.restore(B.subject, at(5)), refused("conflict"));
+  assert.throws(() => planCompaction(opened, authority([{ ...B, at: at(2) }]), at(4)), refused("conflict"));
+  assert.equal(planCompaction(opened, authority([B]), at(4)).state, "ready");
+
+  opened.close();
+  const cleared = new HistoryArchive(path, OPTIONS);
+  t.after(() => cleared.close());
+  cleared.restore(B.subject, at(5));
+  assert.equal(cleared.history.isRevoked(B.subject), false);
+});
+
 test("a part or snapshot that nothing accounts for, or a changed manifest, stops the plan", (t) => {
   const { path } = place(t);
   filled(t, path, [B]).close();
@@ -251,6 +280,7 @@ test("a part or snapshot that nothing accounts for, or a changed manifest, stops
     ["INSERT INTO snapshots SELECT 'zz', manifest FROM snapshots LIMIT 1", "conflict"],
     ["UPDATE snapshots SET manifest = replace(manifest, 'policy-1', 'policy-9')", "conflict"],
     ["DELETE FROM parts WHERE digest = (SELECT min(digest) FROM parts)", "unavailable"],
+    ["UPDATE snapshots SET manifest = replace(manifest, 'cf-discovery.archive/1', 'cf-discovery.archive/2')", "invalid"],
     ["PRAGMA user_version = 2", "invalid"],
   ];
   for (const [index, [sql, code]] of cases.entries()) {

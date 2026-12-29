@@ -27,6 +27,8 @@ the archive and of the decisions, and can be carried out once.
 ## Steps
 
 1. Keep the list of revocations in force **outside** the archive. This is the floor. Open every archive with `floor`.
+   Use the subject and effective timestamp of each current revocation. Close existing archive handles when authority changes.
+   A restore needs a newer decision after the host has removed the subject from its authoritative floor and reopened the archive.
 2. Make a directory for the new file, readable only by the host's user, and not the one the archive is in. It needs free
    space for a second copy of the archive.
 3. Call `planCompaction` and have somebody read the counts. Call `stageCompaction` with the ticket as `basis`.
@@ -40,7 +42,8 @@ the archive and of the decisions, and can be carried out once.
 
 - **A run is killed:** the archive was only read. A file without `.partial` in its name is complete. Run it again.
 - **Rollback:** stop the host and open the old file with the current `floor`. What was revoked since is written into it
-  before it answers. Never open it without the floor.
+  before it answers. Close cached readers and open it with the current floor even if the backup already records an older
+  revocation for the same subject. Serve filtered history queries. The raw snapshot iterator is for maintenance only.
 - **An older backup:** the same. If it holds a `restore` that is newer than a revocation in force, it is refused, because
   nobody can tell which decision holds.
 - **`stale`:** a decision or the archive changed meanwhile. Make a new plan.

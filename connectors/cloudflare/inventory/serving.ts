@@ -58,10 +58,17 @@ export function servingOf(graph: ResourceGraph, ref: Ref): Serving {
   if (!readAll) return nothing("versions_not_fully_read");
   const versions = graph.neighbours(ref, "out", "has_version");
   const numbers = versions.map(numberOf);
-  const newest = versions.length === 0 || numbers.includes(null) ? null : (versions[numbers.indexOf(Math.max(...(numbers as number[])))] as ResourceNode).ref;
+  const max = numbers.reduce<number>((best, number) => number === null ? best : Math.max(best, number), -Infinity);
+  const newest = numbers.includes(null) || numbers.indexOf(max) < 0 || numbers.indexOf(max) !== numbers.lastIndexOf(max)
+    ? null : versions[numbers.indexOf(max)]!.ref;
   const shares = graph.edges(deployment.ref, "out", "activates");
-  const total = shares.reduce((sum, edge) => sum + Number(edge.attrs["percentage"]), 0);
-  if (unresolved.some((item) => item.from === deployment.ref && item.edge === "activates") || total !== 100) return nothing("active_version_unknown", newest);
+  const ownVersions = new Set(versions.map((version) => version.ref));
+  const percentages = shares.map((edge) => edge.attrs["percentage"]);
+  if (shares.some((edge) => !ownVersions.has(edge.to)) || new Set(shares.map((edge) => edge.to)).size !== shares.length ||
+    percentages.some((value) => typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) ||
+    unresolved.some((item) => item.from === deployment.ref && item.edge === "activates")) return nothing("active_version_unknown", newest);
+  const total = (percentages as number[]).reduce((sum, value) => sum + value, 0);
+  if (Math.abs(total - 100) > 0.01) return nothing("active_version_unknown", newest);
   const active = shares.filter((edge) => edge.attrs["percentage"] !== 0).map((edge): ServingVersion => {
     const version = graph.node(edge.to) as ResourceNode;
     return { ref: version.ref, number: numberOf(version), commit: text(version.attrs["commit"]), percentage: Number(edge.attrs["percentage"]) };

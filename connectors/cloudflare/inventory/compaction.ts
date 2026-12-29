@@ -88,11 +88,12 @@ function survey(archive: HistoryArchive, authority: Authority, at: string): Surv
   const { scopeRevision, retention, floor, checkpoints } = checked(authority);
   const now = moment(at);
   const { history } = archive;
-  const known = new Set(history.revocations.map((item) => keyOf(item.subject)));
-  const required = new Set(floor.map((item) => keyOf(item.subject)));
-  if ([...required].some((key) => !known.has(key))) throw new InventoryError("conflict", "a revocation in force is not in the archive; open it with the floor first");
+  const known = new Map(history.revocations.map((item) => [keyOf(item.subject), moment(item.at)]));
+  const required = new Map(floor.map((item) => [keyOf(item.subject), moment(item.at)]));
+  if (required.size !== floor.length) throw new InventoryError("invalid", "the floor names one subject more than once");
+  if ([...required].some(([key, at]) => known.get(key) !== at)) throw new InventoryError("conflict", "a revocation in force differs from the archive; open it with the current floor first");
   // Without it a backup that is restored later would show again what this run removes.
-  if ([...known].some((key) => !required.has(key))) throw new InventoryError("conflict", "the archive holds a revocation that the floor lacks");
+  if ([...known.keys()].some((key) => !required.has(key))) throw new InventoryError("conflict", "the archive holds a revocation that the floor lacks");
 
   const all = floor.map(({ subject }) => ({ subject, covered: history.coveredBy(subject) }));
   const gone = new Set(floor.flatMap(({ subject }) => ("account" in subject ? [subject.account] : [])));
@@ -183,7 +184,8 @@ function compare(archive: HistoryArchive, candidate: HistoryArchive, { covered, 
   const stored = new Set(candidate.partsNaming(covered).map((part) => (part.named.size > 0 ? differs("what it should have left out") : part.digest)));
   if (keep.some((digest) => !stored.has(digest)) || drop.some((digest) => stored.has(digest))) differs("the parts it keeps");
   const [before, after] = [archive.history, candidate.history];
-  if (before.versions.length !== after.versions.length || before.versions.some((version, index) => version.createdAt !== after.versions[index]?.createdAt)) differs("its versions");
+  const [beforeVersions, afterVersions] = [before.versions, after.versions];
+  if (beforeVersions.length !== afterVersions.length || beforeVersions.some((version, index) => version.createdAt !== afterVersions[index]?.createdAt)) differs("its versions");
 
   const refs = new Set<Ref>();
   let [resources, edges] = [0, 0];
@@ -203,11 +205,11 @@ function compare(archive: HistoryArchive, candidate: HistoryArchive, { covered, 
     edges += right.edges.size;
   }
   // Without versions there are no refs either.
-  const last = before.versions.at(-1)?.createdAt ?? "";
+  const last = beforeVersions.at(-1)?.createdAt ?? "";
   for (const ref of refs) if (digestOf(before.eventsOf(ref, last)) !== digestOf(after.eventsOf(ref, last))) differs("its history of changes");
   // One version after the other, because a history keeps only a few of them unpacked.
-  for (const { createdAt } of before.versions) for (const ref of refs) if (state(before, ref, createdAt) !== state(after, ref, createdAt)) differs("its answers");
-  return { versions: after.versions.length, resources, edges, answers: refs.size * (1 + before.versions.length) };
+  for (const { createdAt } of beforeVersions) for (const ref of refs) if (state(before, ref, createdAt) !== state(after, ref, createdAt)) differs("its answers");
+  return { versions: afterVersions.length, resources, edges, answers: refs.size * (1 + beforeVersions.length) };
 }
 
 function digests(snapshot: Snapshot, covered: ReadonlySet<Ref>): Record<"nodes" | "edges" | "unresolved" | "cells" | "gaps" | "rest", ReadonlySet<string>> {

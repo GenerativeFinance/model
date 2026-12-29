@@ -1,3 +1,11 @@
+# Session C inventory follow-up
+
+Refs #65, #66, #67, #68, #69, #122. Pagination checks current policy and withholds out-of-scope coverage metadata.
+Incremental scans validate scope and time before reuse, and ambiguous Worker traffic splits remain unknown. Archive
+recovery applies the current revocation floor before serving and retires cached readers on close. See the [GeFi comparison,
+synthetic benchmarks and host handoff](inventory-follow-up.md). Independent acceptance and authorized provider
+qualification are pending.
+
 # Session C handoff, wave 7
 
 Refs #121, #122, #9, #11, #15, #23, #38, #65, #66, #67, #69. Branch `cf/w7-c-product-intelligence`, on top of

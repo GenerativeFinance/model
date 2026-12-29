@@ -34,6 +34,15 @@ interface Manifest extends Omit<SnapshotBody, (typeof LISTS)[number]> {
   readonly format: typeof FORMAT;
   readonly parts: readonly string[];
 }
+function readManifest(value: unknown): Manifest {
+  const manifest = JSON.parse(String(value)) as Manifest | null;
+  if (manifest?.format !== FORMAT || !Array.isArray(manifest.parts) ||
+    !manifest.parts.every((part) => typeof part === "string" && /^[0-9a-f]{64}$/u.test(part))) {
+    throw new InventoryError("invalid", "a snapshot manifest has an unknown format or invalid parts");
+  }
+  return manifest;
+}
+
 type Entry =
   | { readonly type: "version"; readonly digest: string; readonly chain: string }
   | { readonly type: "revoke"; readonly subject: Subject; readonly at: string }
@@ -102,6 +111,31 @@ export interface PartUse {
 /** What may be asked. Every change goes through the archive, or it would be gone after a restart. */
 export type HistoryView = Omit<History, "append" | "revoke" | "restore">;
 
+/** A retained reader must still observe closure and must not expose the in-memory mutators. */
+function readView(history: History, usable: () => void): HistoryView {
+  return Object.freeze<HistoryView>({
+    get versions() { usable(); return history.versions; },
+    get maxAgeMs() { usable(); return history.maxAgeMs; },
+    get integration() { usable(); return history.integration; },
+    get project() { usable(); return history.project; },
+    get revocations() { usable(); return history.revocations; },
+    numberOf: (...args) => { usable(); return history.numberOf(...args); },
+    versionAt: (...args) => { usable(); return history.versionAt(...args); },
+    stateAt: (...args) => { usable(); return history.stateAt(...args); },
+    dependenciesAt: (...args) => { usable(); return history.dependenciesAt(...args); },
+    servingAt: (...args) => { usable(); return history.servingAt(...args); },
+    servingChanges: (...args) => { usable(); return history.servingChanges(...args); },
+    pictureAt: (...args) => { usable(); return history.pictureAt(...args); },
+    coveredBy: (...args) => { usable(); return history.coveredBy(...args); },
+    isRevoked: (...args) => { usable(); return history.isRevoked(...args); },
+    searchAt: (...args) => { usable(); return history.searchAt(...args); },
+    driftBetween: (...args) => { usable(); return history.driftBetween(...args); },
+    eventsOf: (...args) => { usable(); return history.eventsOf(...args); },
+    dependencyEventsOf: (...args) => { usable(); return history.dependencyEventsOf(...args); },
+    revisionOf: (...args) => { usable(); return history.revisionOf(...args); },
+  });
+}
+
 class PartStore implements SnapshotStore {
   readonly #db: DatabaseSync;
   readonly #recent = new Map<string, Snapshot>();
@@ -135,7 +169,7 @@ class PartStore implements SnapshotStore {
     if (recent !== undefined) return recent;
     const row = this.#db.prepare("SELECT manifest FROM snapshots WHERE digest=?").get(digest);
     if (row === undefined) return undefined;
-    const { format: _format, parts, ...rest } = JSON.parse(String(row["manifest"])) as Manifest;
+    const { format: _format, parts, ...rest } = readManifest(row["manifest"]);
     const read = this.#db.prepare("SELECT data FROM parts WHERE digest=?");
     const loaded = parts.map((name): Part => {
       const data = read.get(name)?.["data"];
@@ -164,6 +198,8 @@ export class HistoryArchive {
   readonly #db: DatabaseSync;
   readonly #path: string;
   readonly #history: History;
+  readonly #view: HistoryView;
+  readonly #floor = new Set<string>();
   readonly #ownership = new Ownership();
   #head: string = sha256(FORMAT);
   #entries = 0;
@@ -181,12 +217,24 @@ export class HistoryArchive {
       if (this.#db.prepare("SELECT count(*) AS n FROM sqlite_schema").get()?.["n"] === 0) this.#db.exec(SCHEMA);
       if (this.#db.prepare("PRAGMA user_version").get()?.["user_version"] !== 1) throw new InventoryError("invalid", "the archive has an unknown format");
       this.#db.exec("COMMIT");
-      this.#history = new History({ ...rest, store: new PartStore(this.#db) });
-      this.#replay();
+      const store = new PartStore(this.#db);
+      this.#history = new History({ ...rest, store });
+      this.#view = readView(this.#history, () => this.#usable());
+      this.#replay(store);
       if (expectedHead !== undefined && expectedHead !== this.#head) throw new InventoryError("conflict", "the archive is not in the state that was noted for it");
+      const recorded = new Map(this.#history.revocations.map(({ subject, at }) => [subjectKey(subject), Date.parse(at)]));
       for (const { subject, at } of floor ?? []) {
-        if (!this.#history.isRevoked(subject)) this.revoke(subject, at);
+        const key = subjectKey(subject);
+        const when = Date.parse(at);
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u.test(at) || !Number.isFinite(when) || this.#floor.has(key)) {
+          throw new InventoryError("invalid", "the archive revocation floor is invalid");
+        }
+        if (when > (recorded.get(key) ?? -Infinity)) {
+          this.revoke(subject, at);
+          recorded.set(key, when);
+        }
         if (!this.#history.isRevoked(subject)) throw new InventoryError("conflict", "the archive holds a newer decision than a revocation that is in force");
+        this.#floor.add(key);
       }
     } catch (error) {
       this.#db.close();
@@ -197,12 +245,15 @@ export class HistoryArchive {
 
   get history(): HistoryView {
     this.#usable();
-    return this.#history;
+    return this.#view;
   }
 
   get ownership(): Pick<Ownership, "ownerAt" | "changesOf"> {
     this.#usable();
-    return this.#ownership;
+    return {
+      ownerAt: (...args) => { this.#usable(); return this.#ownership.ownerAt(...args); },
+      changesOf: (...args) => { this.#usable(); return this.#ownership.changesOf(...args); },
+    };
   }
 
   /** Digest over every entry so far. */
@@ -219,7 +270,10 @@ export class HistoryArchive {
   *snapshots(): Iterable<Snapshot> {
     this.#usable();
     const store = new PartStore(this.#db);
-    for (const { digest } of this.#history.versions) yield store.get(digest) as Snapshot;
+    for (const { digest } of this.#history.versions) {
+      this.#usable();
+      yield store.get(digest) as Snapshot;
+    }
   }
 
   /** What each part holds of `refs`. Refuses a file with a part or a snapshot that no version accounts for. */
@@ -229,7 +283,7 @@ export class HistoryArchive {
     const versions = new Set(this.#history.versions.map((version) => version.digest));
     for (const row of this.#db.prepare("SELECT digest, manifest FROM snapshots").iterate()) {
       if (!versions.has(String(row["digest"]))) throw new InventoryError("conflict", "the archive holds a snapshot that no version names");
-      for (const part of (JSON.parse(String(row["manifest"])) as Manifest).parts) uses.set(part, (uses.get(part) ?? 0) + 1);
+      for (const part of readManifest(row["manifest"]).parts) uses.set(part, (uses.get(part) ?? 0) + 1);
     }
     const found: PartUse[] = [];
     for (const row of this.#db.prepare("SELECT digest, data FROM parts ORDER BY digest").iterate()) {
@@ -258,6 +312,8 @@ export class HistoryArchive {
   }
 
   restore(subject: Subject, at: string): void {
+    this.#usable();
+    if (this.#floor.has(subjectKey(subject))) throw new InventoryError("conflict", "the host still lists the revocation in force; reopen with current authority");
     this.#write(() => [this.#history.restore(subject, at), { type: "restore", subject, at }]);
   }
 
@@ -383,8 +439,8 @@ export class HistoryArchive {
     }
   }
 
-  #replay(): void {
-    for (const row of this.#db.prepare("SELECT number, entry, chain FROM journal ORDER BY number").all()) {
+  #replay(store: PartStore): void {
+    for (const row of this.#db.prepare("SELECT number, entry, chain FROM journal ORDER BY number").iterate()) {
       const text = String(row["entry"]);
       this.#entries += 1;
       this.#head = digestOf([this.#head, this.#entries, text]);
@@ -394,7 +450,7 @@ export class HistoryArchive {
       else if (entry.type === "erased") this.#erasures.push(freeze(entry.receipt));
       else if (entry.type !== "version") this.#history[entry.type](entry.subject, entry.at);
       else {
-        const snapshot = new PartStore(this.#db).get(entry.digest);
+        const snapshot = store.get(entry.digest);
         if (snapshot === undefined) throw new InventoryError("unavailable", "a recorded snapshot is missing from the archive");
         if (this.#history.append(snapshot).chain !== entry.chain) throw new InventoryError("conflict", "a recorded version does not follow the one before it");
       }
@@ -404,6 +460,7 @@ export class HistoryArchive {
 
 const WORD = /[A-Za-z0-9_.-]+/gu;
 const REF = /ref_[0-9a-f]{40}/gu;
+const subjectKey = (subject: Subject): string => "ref" in subject ? `ref:${subject.ref}` : `account:${subject.account}`;
 const sameSubject = (a: Subject, b: Subject): boolean => ("ref" in a ? "ref" in b && a.ref === b.ref : "account" in b && a.account === b.account);
 
 /**
