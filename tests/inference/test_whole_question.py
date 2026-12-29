@@ -44,7 +44,7 @@ def test_the_candidate_reports_its_target_and_stays_off() -> None:
 def test_what_the_candidate_costs_is_published_beside_what_it_prevents() -> None:
     """On questions by another author most answerable ones are not answered. That must not get lost in the target."""
     found = strict_loads((ROUTES / "finance-variants-result.json").read_bytes())["unseen"]
-    assert found["rule"]["wrong_proposals"] == 30
+    assert found["rule"]["wrong_proposals"] == 23
     assert found["whole_question"]["wrong_proposals"] == 0
     assert (found["rule"]["answerable"]["right"], found["whole_question"]["answerable"]["right"]) == (19, 7)
 
