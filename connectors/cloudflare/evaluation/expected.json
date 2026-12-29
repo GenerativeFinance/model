@@ -15,8 +15,8 @@
   "repository_python/tests_evaluation": 884,
   "repository_python/tests_experience": 98,
   "repository_python/tests_inference": 948,
-  "repository_python/tests_integration": 657,
-  "repository_python/tests_isolation": 2053,
+  "repository_python/tests_integration": 658,
+  "repository_python/tests_isolation": 2059,
   "repository_python/tests_knowledge": 529,
   "repository_python/tests_repo": 566,
   "repository_python/tests_security": 186,
@@ -84,9 +84,6 @@
    "host_cannot"
   ],
   "tests/isolation/test_node.py": [
-   "host_cannot"
-  ],
-  "tests/isolation/test_private.py": [
    "host_cannot"
   ],
   "tests/isolation/test_protocols.py": [
