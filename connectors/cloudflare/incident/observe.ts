@@ -98,10 +98,14 @@ export async function observe(scope: Scope, specs: readonly ServiceSpec[], ports
     calls += usage.calls; bytes += usage.bytes; retries += usage.retries;
     return series;
   };
+  const takeRead = (): boolean => {
+    if (calls >= budget.maxCalls || clock.now() >= budget.deadline) return false;
+    calls += 1;
+    return true;
+  };
   // One further read. It counts, and it fails closed when the budget is used up.
   const once = async <T>(work: () => Promise<T>, otherwise: T): Promise<T> => {
-    if (left().maxCalls < 1) return otherwise;
-    calls += 1;
+    if (!takeRead()) return otherwise;
     try { return await work(); } catch (error) {
       if (error instanceof SignalError) throw error;
       return otherwise;
@@ -144,8 +148,7 @@ export async function observe(scope: Scope, specs: readonly ServiceSpec[], ports
       usageAnomalies: samples && anomalies(samples, HOURLY, { from: hour - 3 * HOUR, to: hour }),
     });
   }
-  const timeline = await collectTimeline(scope, { from: now - EVENT_PERIOD, to: now }, ports.events, now, regions);
-  calls += 5;
+  const timeline = await collectTimeline(scope, { from: now - EVENT_PERIOD, to: now }, ports.events, now, regions, takeRead);
   return { project: scope.project, env: scope.env, at: now, window, services, timeline, usage: { calls, bytes, retries } };
 }
 

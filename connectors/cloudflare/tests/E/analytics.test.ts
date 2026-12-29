@@ -133,7 +133,9 @@ test("a service that could not be measured is no proof that only this one has tr
   assert.deepEqual(other("worker-a", (f) => ({ errors: { ...f.errors!, ...dark } })), ["not_compared"]);
   assert.deepEqual(other("worker-a", (f) => ({ errors: { ...f.errors!, points: f.errors!.points.map((p) => ({ ...p, value: null })) } })), ["not_compared"]);
   // Known to have had no requests: it says nothing, but another service was measured.
-  const still = (f: ServiceFacts): Partial<ServiceFacts> => ({ requests: { ...f.requests!, points: f.requests!.points.map((p) => ({ ...p, value: 0 })) } });
+  const zero = (series: NonNullable<ServiceFacts["requests"]>) => ({ ...series, points: series.points.map((p) => ({ ...p, value: 0 })) });
+  const still = (f: ServiceFacts): Partial<ServiceFacts> => ({ requests: zero(f.requests!), errors: zero(f.errors!) });
+  assert.deepEqual(other("worker-a", (f) => ({ requests: zero(f.requests!) })), ["not_compared"]);
   assert.deepEqual(other("worker-a", still), ["rose_only_here"]);
   assert.deepEqual(found((_, f) => (f.requests && f.errors ? still(f) : {})), ["not_compared"]);
 });

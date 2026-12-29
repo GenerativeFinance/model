@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DAY, HOUR, MINUTE, SignalError, digest } from "../../metrics/basics.ts";
+import { DAY, HOUR, MINUTE, SignalError, digest, stamp } from "../../metrics/basics.ts";
 import { CaseRegister, review, type CaseFile } from "../../incident/case.ts";
 import { draftIssue, readyForDecision, sanitized, submitIssue, type Approval, type ApprovalPort, type IssueDraft, type IssueWriter } from "../../incident/draft.ts";
 import { observe, ordered, type Snapshot } from "../../incident/observe.ts";
 import { applyToDeclared, planRemediation, validateChange, verifyRecovery, type RemediationPlan } from "../../incident/remediation.ts";
+import { normalizeEvent } from "../../events/normalize.ts";
 import { suppress } from "../../incident/symptoms.ts";
 import { STEPS, rehearse } from "../../incident/workflow.ts";
 import { LIMIT, REGIONS, look, simulator } from "./evaluate.ts";
@@ -20,12 +21,55 @@ async function open(of = spec()): Promise<{ snapshot: Snapshot; file: CaseFile; 
   return { snapshot, file, plan, draft: draftIssue(file, file.fingerprint, plan, REPO, true) };
 }
 
+test("a shadow security surge opens a read-only case only with complete matched windows", async () => {
+  const snapshot = await look(new World(spec({ faults: [] })));
+  const entries = Array.from({ length: 28 }, (_, i) => normalizeEvent(snapshot.project, {
+    id: `synth-${i}`, ref: "worker-c", category: "security", action: "block",
+    eventTime: stamp(snapshot.at - (i < 25 ? 10 : 40) * MINUTE + i), observedTime: stamp(snapshot.at),
+  }));
+  const freshTail = [{ category: "security", reason: "not_yet_ingested", from: snapshot.window.to, to: snapshot.at, next: null }] as const;
+  const timeline = { ...snapshot.timeline, entries, conflicts: [], gaps: freshTail };
+  const clean = review({ ...snapshot, timeline });
+  assert.equal(clean.cases.length, 1);
+  const [file] = clean.cases;
+  assert.equal(file!.diagnosis.leading?.cause, "security_activity");
+  assert.equal(planRemediation(file!, file!.fingerprint, snapshot, declaredOf(spec({ faults: [] })), "security").change, null);
+  const gaps = [{ category: "security", reason: "sampled", from: snapshot.at - HOUR, to: snapshot.at, next: null }] as const;
+  const alert = [{ id: "s1", kind: "security_spike", ref: "worker-c", at: snapshot.at }] as const;
+  const sampled = review({ ...snapshot, timeline: { ...timeline, gaps } }, alert);
+  assert.deepEqual([sampled.cases, sampled.untested], [[], [{ alert: "s1", reason: "evidence_missing" }]]);
+  const { snapshot: broken } = await open();
+  const mixed = review({ ...broken, timeline: { ...broken.timeline, gaps } }, alert);
+  assert.equal(mixed.cases[0]?.diagnosis.leading?.cause, "release");
+  assert.deepEqual(mixed.untested, [{ alert: "s1", reason: "evidence_missing" }]);
+  const foreign = review({ ...snapshot, timeline: { ...timeline, entries: entries.map((event) => ({ ...event, ref: "foreign" })) } }, alert);
+  assert.deepEqual([foreign.cases, foreign.dismissed], [[], [{ alert: "s1", reason: "not_confirmed" }]]);
+});
+
 test("a release is the leading explanation, and it is never called proven", async () => {
   const { file } = await open();
   const { diagnosis } = file;
   assert.deepEqual([diagnosis.leading?.cause, diagnosis.leading?.ref, diagnosis.relation, diagnosis.established], ["release", "worker-c", "consistent_with", false]);
   assert.ok(diagnosis.alternatives.length >= 2 && diagnosis.leading!.counterfactual.startsWith("If "));
   assert.ok(file.timeline.every((l, i, all) => i === 0 || all[i - 1]!.at <= l.at));
+});
+
+test("old logs and unrelated permission changes do not become release evidence", async () => {
+  const { snapshot, file } = await open();
+  const add = (id: string, category: "log" | "audit", ref: string, ago: number, extra: object) => normalizeEvent(snapshot.project, {
+    id, category, ref, eventTime: stamp(snapshot.at - ago * MINUTE), observedTime: stamp(snapshot.at), ...extra,
+  });
+  const entries = [
+    ...snapshot.timeline.entries,
+    ...Array.from({ length: 8 }, (_, i) => add(`stale-${i}`, "log", "worker-c", 110, { version: "v1", text: "permission denied" })),
+    add("other", "audit", "worker-a", 61, { action: "permission_changed" }),
+  ];
+  const revised = review({ ...snapshot, timeline: { ...snapshot.timeline, entries } }).cases[0]!;
+  assert.equal(revised.diagnosis.leading?.cause, file.diagnosis.leading?.cause);
+  assert.ok(!revised.timeline.some((line) => line.ref === "worker-a" && line.what === "audit_permission_changed"));
+  const permission = revised.diagnosis.alternatives.find((h) => h.cause === "permission_failure");
+  assert.equal(permission?.predictions.find((p) => p.name === "permission_errors_in_logs")?.holds, false);
+  assert.equal(permission?.predictions.find((p) => p.name === "permission_changed_before_onset")?.holds, false);
 });
 
 test("a deployment at the right time alone does not make a cause", async () => {
@@ -81,7 +125,12 @@ test("a repeat joins its case, and a return reopens it", async () => {
   const decision = { by: "operator-a", role: "person", recovery: "recovered" } as const;
   assert.throws(() => register.close(first.fingerprint, NOW, { ...decision, role: "agent" }), code("person_required"));
   assert.throws(() => register.close(first.fingerprint, NOW, { ...decision, recovery: "unconfirmed" }), code("recovery_not_confirmed"));
-  register.close(first.fingerprint, NOW, decision);
+  assert.throws(() => register.close(first.fingerprint, NOW, decision), code("closure_before_latest_evidence"));
+  register.close(first.fingerprint, NOW + 1, decision);
+  const restored = new CaseRegister();
+  restored.restore(register.entries());
+  assert.equal(restored.record(file).outcome, "repeated");
+  assert.equal(restored.get(first.fingerprint)?.state, "closed");
   assert.equal(register.record({ ...file, at: NOW + HOUR }).outcome, "reopened");
   assert.equal(register.get(first.fingerprint)!.reopened, 1);
   register.close(first.fingerprint, NOW + HOUR, decision);
@@ -210,6 +259,9 @@ test("a foreign service stops the read before any call", async () => {
   assert.equal(world.calls, 0);
   const few = await observe(scope(), world.specs(), world, world.clock, { ...limit, maxCalls: 4 }, REGIONS);
   assert.ok([...few.services.values()].some((s) => s.verdict.state === "unknown"));
+  assert.ok(few.usage.calls <= 4);
+  assert.equal(few.timeline.entries.length, 0);
+  assert.ok(few.timeline.gaps.some((g) => g.reason === "read_budget_exhausted"));
 });
 
 test("a dependency cycle is refused", () => {
