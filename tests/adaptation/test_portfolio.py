@@ -146,6 +146,7 @@ def other(**over: Any) -> dict[Domain, PairedResult]:
         ({"results": other(better=0, worse=3)}, "harms_other_domain"),
         ({"results": other(slices_worse=("alpha",))}, "harms_other_domain"),
         ({"results": other(protected_losses=1)}, "harms_other_domain"),
+        ({"results": other(missing_pairs=1)}, "other_domain_not_measured"),
         ({"effort": {"research": effort(None)}}, "cost_not_measured"),
         ({"effort": {"research": effort(review_microusd=None)}}, "cost_not_measured"),
         ({"effort": {"research": effort(peak_memory_mb=None)}}, "cost_not_measured"),
@@ -196,7 +197,7 @@ def test_failed_attempts_and_review_are_part_of_the_cost() -> None:
 
 def test_the_fallback_is_deterministic() -> None:
     decision = decided(candidate("lexical_retrieval"))
-    clean: dict[str, list[str]] = {H("lexical_retrieval"): []}
+    clean: dict[str, list[str]] = {BASE: [], H("lexical_retrieval"): []}
 
     def at(now: str = NOW, problems: Any = clean, reviewed: bool = True) -> tuple[Approach, str | None]:
         return route_at(decision, "research", now=now, problems=problems, reviewed=reviewed)
@@ -206,13 +207,14 @@ def test_the_fallback_is_deterministic() -> None:
     assert at(reviewed=False) == (back, "not_reviewed")
     assert at(now=FAR) == (back, "evidence_expired")
     assert at(problems={}) == (back, "not_checked")
-    assert at(problems={H("lexical_retrieval"): ["source_revoked"]}) == (back, "source_problem")
+    assert at(problems={**clean, H("lexical_retrieval"): ["source_revoked"]}) == (back, "source_problem")
+    assert at(problems={**clean, BASE: ["source_revoked"]}) == (back, "source_problem")
 
 
 def test_each_domain_has_its_own_route_and_invented_evidence_stays_marked() -> None:
     results = {d: paired(BASE, H("lexical_retrieval"), better=10 if d == "research" else 1) for d in DOMAINS}
     decision = decided(candidate("lexical_retrieval", results=results))
-    clean: dict[str, list[str]] = {H("lexical_retrieval"): []}
+    clean: dict[str, list[str]] = {BASE: [], H("lexical_retrieval"): []}
     routes = {d: route_at(decision, d, now=NOW, problems=clean, reviewed=True)[0] for d in DOMAINS}
     assert routes == {**dict.fromkeys(DOMAINS, "deterministic_lookup"), "research": "lexical_retrieval"}
     assert decision.integration is REAL
@@ -225,6 +227,17 @@ def test_a_chain_is_proven_only_as_long_as_its_shortest_part() -> None:
     first = candidate("lexical_retrieval", evidence_expires_at="2026-03-01T00:00:00Z")
     second = candidate("reranking", control=first.manifest_digest)
     assert decided(first, second).domains[0].expires_at == "2026-03-01T00:00:00Z"
+
+
+def test_a_candidate_loses_its_case_when_a_prior_comparison_loses_its_sources() -> None:
+    lexical, rerank = H("lexical_retrieval"), H("reranking")
+    decision = decided(candidate("lexical_retrieval"), candidate("reranking", control=lexical))
+    clean: dict[str, list[str]] = {BASE: [], lexical: [], rerank: []}
+    assert route_at(decision, "research", now=NOW, problems=clean, reviewed=True) == ("reranking", None)
+    assert route_at(decision, "research", now=NOW, problems={**clean, lexical: ["source_revoked"]},
+                    reviewed=True) == ("deterministic_lookup", "source_problem")  # fmt: skip
+    assert route_at(decision, "research", now=NOW, problems={BASE: [], rerank: []},
+                    reviewed=True) == ("deterministic_lookup", "not_checked")  # fmt: skip
 
 
 # Improvements

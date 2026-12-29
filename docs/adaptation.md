@@ -56,6 +56,9 @@ exactly the sources needed (`context`).
 The verdict and the probability are computed again from the counts whenever a result is read.
 
 A family is a target for adaptation only when its persistent errors outnumber all the others.
+An unsafe or over-budget run cannot resolve a probe. An affected baseline run is unavailable, and an affected probe
+leaves the failure unmeasured unless another complete, usable probe resolves it. The comparison checks observed CPU,
+memory and output as well as elapsed time, tokens and cost. An unmeasured extra resource remains unknown.
 
 ## Improvements without training
 
@@ -94,7 +97,8 @@ that budget is never useful. Rows of the book are never changed or replaced, and
 does not open.
 
 `improvement-proposal.v1` (`adaptation/proposals.py`) ties a proposed change to the lessons and the error behind it, and
-names the regression tests that must pass. It carries out nothing.
+names the regression tests that must pass. A new proposal needs a measured remedy and supporting lessons with no known
+failed or unstable regression. A regression reported later makes the proposal unfit for use.
 
 ## Which approach for which task
 
@@ -144,17 +148,21 @@ uv run gefi-model routing-import baseline.json words.json --statement statement.
 
 | Missing or unusable | What happens |
 | --- | --- |
-| Altered, incomplete or unknown field; summary that differs from the runs | The record is rejected with a code |
+| Altered, incomplete or unknown run fields, or missing or inconsistent decision counters in the summary | The record is rejected with a code |
 | Every run unavailable, no statement, other tasks, same evidence twice, two records for one approach | Listed under `rejected` |
 | Runs dated in the future | Listed under `rejected` |
-| The statement's reviewer wrote the route | A weakness of that route; on the simple route, of all |
+| The statement's reviewer or the evaluator wrote the route | A weakness of that route; on the simple route, of all |
 | Tasks, seeds, evaluator or date differ from the plan, or the comparison was not registered | A gap; the domain counts as not measured |
 | Synthetic, exposed, expired or withdrawn evidence, no independent evaluator | The simpler route stays, with the reason |
 | Any of these on the simple route itself | `control_evidence_unusable` for every other route |
 | No accepted task | No cost for each accepted task, so no proposal |
 
 Each more complex route is compared with the one that would be in place in that domain, so that comparison must be in the
-plan. The plans of all domains share one error rate of 5%.
+plan. The plans of all domains share one error rate of 5%. An incomplete comparison in another domain leaves negative
+transfer unresolved and blocks a proposal. Reading a reviewed decision needs current rights for the deterministic
+control, every accepted intermediate candidate and the proposed manifest. The earliest evidence expiry governs the
+chain. An import that crosses that expiry is refused before a ledger entry is written. A later ledger read reports
+expired or withdrawn evidence beside the saved proposal. It remains a historical recommendation.
 
 `gefi-model routing-withdraw` takes back evidence for good. Evidence is identified by its runs alone, so the same runs do
 not come back with another date, statement, route, revision or approach. A new measurement is new evidence. The command
@@ -172,11 +180,33 @@ The report also names the cheapest next step for the tasks that still fail: rest
 that passes them, add a retry or a check, or probe with an ideal prompt and ideal sources. A route that was found this way
 was picked after the results, so it needs a new plan with fresh tasks. Training is never a step.
 
-On 10,080 invented runs of two routes the import took 1.2 seconds, and the order of the records did not matter.
+Run `uv run python tests/adaptation/benchmark_import.py` for the two-route, 10,080-run rehearsal. The benchmark repeats
+the import with reversed record order and requires the same decisions, denominators and effort. The bootstrap interval
+is constant when every observed family has the same gain rate, so those comparisons use the exact constant interval.
+
+On a shared Linux host, the median of three imports was 1,952.7 ms at
+`ba8182486fbc04d1fcf0ba896c5049e3fc1bb476` and 1,371.4 ms with the changes. Peak process RSS was 100,364 KiB and
+98,604 KiB, respectively. All four decisions, the comparison statistics and the effort totals matched.
+
+| Domain | Lexical vs. deterministic synthetic gain | Proposed route |
+|---|---:|---|
+| Exact money | 0 percentage points | Deterministic lookup |
+| Quantitative | 0 percentage points | Deterministic lookup |
+| Research | 99.76 percentage points, interval 99.04 to 100 | Deterministic lookup |
+| Refusal | 0 percentage points | Deterministic lookup |
+
+The research fixture deliberately makes the control pass three of 1,260 runs and lexical retrieval pass all 1,260.
+Both have the same invented machine bill. That gives 2,940 vs. 7 synthetic microdollars per accepted run. No model
+was called and no real cost, energy use or performance gain was measured by this comparison.
 
 An owner may also limit the time of one attempt and the memory. Such a limit can only rule an approach out.
 
-**Today** no approach has been measured on real tasks, so deterministic lookup stays in all four domains.
+**Today** no approach has been measured on real tasks, so deterministic lookup stays in all four domains. Keep exact
+money and quantitative results with their deterministic calculation or constrained tool. Compare lexical, graph,
+embedding and reranking candidates for source discovery and grounding. A pinned open-weight classifier or foundation
+model would need separately approved runtime, licence, cost and independent evidence. Consider an adapter only after
+the untrained comparisons, verified persistent errors, explicit training rights and sealed split checks support a new
+proposal. The workflow currently carries out no training.
 
 ## Training data
 
@@ -184,9 +214,11 @@ A record needs an admitted lesson or claim with an explicit training right. It i
 evaluation content or another record. Refusals are counted, and one refusal is enough to block the gate: fix the dataset
 instead of letting it shrink unnoticed.
 
-`check_splits` compares text, incident family, lineage and time, and checks both splits against the sealed wave. Word
-overlap cannot find a paraphrase. Without an approved semantic judge, the check is `not_run` and the splits do not count
-as disjoint. No such judge exists yet.
+`check_splits` compares text, incident family, lineage and time, and checks both splits against the sealed wave. A lesson
+or claim shared by both splits counts as shared lineage even if each example has a different name. Both admission and
+split checks look for digests protected by the custodian in the example's content and lineage. Word overlap cannot find
+a paraphrase. Without an approved semantic judge, the check is `not_run` and the splits do not count as disjoint. No such
+judge exists yet.
 
 A dataset is registered as a derivative of its sources. The manifest of a trained arm must name that dataset. Losing one source or
 right disables both.
