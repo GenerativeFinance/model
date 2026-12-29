@@ -31,7 +31,12 @@ def fits(
     if manifest["kind"] not in worker["kinds"]:
         return None
     needed = sum(item["run_bytes"] for item in own) + manifest["run_bytes"]
-    running = {item["profile_digest"]: item["weight_bytes"] for item in own if item["profile_digest"]}
+    running: dict[str, int] = {}
+    for item in own:
+        if model := item["profile_digest"]:
+            running[model] = max(running.get(model, 0), item["weight_bytes"])
+    if resident is not None and resident in running:
+        running[resident] = max(running[resident], resident_bytes)
     if manifest["kind"] == "execution":
         needed += sum(running.values())
         if needed > free_bytes:
@@ -39,11 +44,13 @@ def fits(
         return "none" if resident is None or resident in running or needed + resident_bytes <= free_bytes else "evict"
     if manifest["profile_digest"] not in worker["profiles"]:
         return None
-    if running and manifest["profile_digest"] not in running:
+    model = manifest["profile_digest"]
+    if running and set(running) != {model}:
         return None  # one model at a time: it cannot be unloaded under a running request
-    if needed + manifest["weight_bytes"] > free_bytes:
+    weights = max(manifest["weight_bytes"], running.get(model, 0), resident_bytes if model == resident else 0)
+    if needed + weights > free_bytes:
         return None
-    return "resident" if manifest["profile_digest"] == resident else "swap" if resident else "cold"
+    return "resident" if model == resident else "swap" if resident else "cold"
 
 
 def choose(
@@ -103,7 +110,16 @@ def choose(
         mine = min({item["project"] for item, _ in options}, key=lambda name: (project_turns[first, name], name))
         options = [option for option in options if option[0]["project"] == mine]
     oldest = options[0]
-    if policy == "locality" and now_ms - oldest[0]["submitted_ms"] < MAX_WAIT_MS:
+    if now_ms - oldest[0]["submitted_ms"] >= MAX_WAIT_MS:
+        return oldest[0]["manifest"], oldest[1], oldest[0]["tenant"]
+    if any(item.get("priority", 0) for item, _ in options):
+        # A priority stays within this project's turn and cannot jump ahead of a fresh attempt.
+        failed_here = oldest[0].get("failed_here", False)
+        eligible = [option for option in options if option[0].get("failed_here", False) == failed_here]
+        priority = max(item.get("priority", 0) for item, _ in eligible)
+        options = [option for option in eligible if option[0].get("priority", 0) == priority]
+        oldest = options[0]
+    if policy == "locality":
         near = [option for option in options if option[1] in ("resident", "none")]
         oldest = near[0] if near else oldest
     return oldest[0]["manifest"], oldest[1], oldest[0]["tenant"]

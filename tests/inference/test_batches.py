@@ -167,6 +167,56 @@ def test_the_whole_operation_has_a_limit_too() -> None:
     assert refusal(batches.plan, "embedding", ["x" * (batches.MAX_BYTES + 1)], 1 << 30) == "batch_too_large"
 
 
+def test_one_item_and_repeated_query_must_fit_the_wire_limit() -> None:
+    limit = batches.BATCH_BYTES
+    largest = "é" * (limit // 2)
+    assert batches.plan("embedding", [largest], limit + 1).largest == limit
+    assert refusal(batches.plan, "embedding", [largest + "x"], limit + 1) == "batch_too_large"
+    assert refusal(batches.plan, "reranking", ["x"], limit + 1, largest) == "batch_too_large"
+    assert refusal(batches.plan, "reranking", ["x"], limit + 1) == "batch_malformed"
+
+
+def test_later_batches_receive_the_validated_input_snapshot(tmp_path: Path) -> None:
+    texts = words(65)
+    expected = MockBackend().embed(texts, 1).rows
+
+    def replace(number: int, reply: Rows) -> Rows:
+        if number == 1:
+            texts[-1] = "changed"
+        return reply
+
+    session = opened(tmp_path, Counting(change=replace))
+    assert session.embed(texts) == expected
+    session.unload()
+
+
+def test_aggregate_vector_limit_is_checked_once_dimensions_are_known(tmp_path: Path) -> None:
+    def wide(_: int, found: Rows) -> Rows:
+        return Rows([[1] * batches.MAX_DIMENSIONS for _ in found.rows], found.prompt_tokens)
+
+    backend = Counting(change=wide)
+    session = opened(tmp_path, backend)
+    count = batches.MAX_OUTPUT_VALUES // batches.MAX_DIMENSIONS
+    assert refusal(session.embed, ["x"] * (count + 1)) == "batch_output_too_large"
+    assert backend.sizes == [64]
+    assert last(tmp_path)["batch"]["done"] == 64
+    assert refusal(session.embed, ["x"] * (count + 1)) == "batch_output_too_large"
+    assert backend.sizes == [64]
+    assert len(session.embed(["x"] * count)) == count
+    session.unload()
+
+
+@pytest.mark.parametrize("charged", [790, 900])
+def test_measured_tokens_can_stop_follow_up_batches(tmp_path: Path, charged: int) -> None:
+    backend = Counting(change=lambda _, found: Rows(found.rows, charged))
+    session = opened(tmp_path, backend, budget=Budget(calls=2, tokens=800, time_us=10**12))
+    assert refusal(session.embed, ["four"] * 65) == "budget_exhausted:tokens"
+    assert backend.sizes == [64]
+    assert session.budget.spent["tokens"] == charged
+    assert last(tmp_path)["batch"]["done"] == 64
+    session.unload()
+
+
 def test_the_budget_is_reserved_for_the_whole_operation(tmp_path: Path) -> None:
     texts = ["four"] * 100  # 12 tokens each at most
     session = opened(tmp_path, budget=Budget(calls=9, tokens=1199, time_us=10**12))
