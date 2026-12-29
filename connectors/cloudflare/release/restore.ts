@@ -110,6 +110,9 @@ export interface Reconciliation extends Place {
   readonly checkpoint: string | null;
   readonly journal: string | null;
   readonly epoch: number;
+  readonly approvals: string | null;
+  /** Commits to the observations, version origins and migration prefixes that were compared. */
+  readonly evidence: string;
   readonly resources: readonly { readonly ref: string; readonly state: string | null }[];
   /** Jobs that ended well. Nothing about them changes, however often a store is put back. */
   readonly verified: readonly string[];
@@ -135,9 +138,11 @@ function sure(receipts: readonly Receipt[]): boolean {
   const effect = receipts.findLast((item) => item.to === "failed" && item.facts["effect"] !== undefined)?.facts["effect"];
   return effect === undefined || effect === "none" || effect === "uploaded_not_active" || effect === "active";
 }
-function headsOf(journal: Journal): JobHead[] {
-  return journal.jobs().map((job) => {
-    const receipts = journal.read(job);
+function readJobs(journal: Journal): ReadonlyMap<string, readonly Receipt[]> {
+  return new Map(journal.jobs().map((job) => [job, journal.read(job)]));
+}
+function headsOf(jobs: ReadonlyMap<string, readonly Receipt[]>): JobHead[] {
+  return Array.from(jobs, ([job, receipts]) => {
     const last = receipts.at(-1)!;
     return { job, seq: last.seq, head: last.digest, state: last.to, sure: sure(receipts) };
   });
@@ -170,14 +175,17 @@ export function positionOf(state: Json, files: MigrationJournal | undefined): { 
 
 // --------------------------------------------------------------------------------------------------- the comparison
 
-function lastConfirmed(journal: Journal): Map<string, { at: string; state: Json }> {
+function lastConfirmed(chains: ReadonlyMap<string, readonly Receipt[]>): Map<string, { at: string; state: Json }> {
   const found = new Map<string, { at: string; state: Json }>();
-  for (const job of journal.jobs()) {
-    const receipts = journal.read(job);
-    for (const { at, facts } of receipts) {
-      if (facts["confirmedStep"] === undefined) continue;
-      const change = receipts.find((item) => item.to === "dispatched" && item.step === facts["confirmedStep"])!.change!;
-      if (!early(at, found.get(change)?.at ?? at)) found.set(change, { at, state: facts["confirmed"] ?? null });
+  for (const receipts of chains.values()) {
+    const dispatched = new Map<number, string>();
+    for (const { to, at, facts, step, change } of receipts) {
+      if (to === "dispatched" && step !== null && change !== null && !dispatched.has(step)) dispatched.set(step, change);
+      const confirmed = facts["confirmedStep"];
+      if (confirmed === undefined) continue;
+      const ref = typeof confirmed === "number" ? dispatched.get(confirmed) : undefined;
+      if (ref === undefined) throw new Refusal("journal_damaged", "a confirmation has no dispatch");
+      if (!early(at, found.get(ref)?.at ?? at)) found.set(ref, { at, state: facts["confirmed"] ?? null });
     }
   }
   return found;
@@ -191,61 +199,74 @@ export function reconcile(now: Situation, noted: HostRecord | null, generation: 
   const epoch = authority.epoch();
 
   let jobs: readonly JobHead[] = [];
+  let chains: ReadonlyMap<string, readonly Receipt[]> = new Map();
+  let confirmed = new Map<string, { at: string; state: Json }>();
   let head: string | null = null;
+  let missingOwner = false;
+  let holder: string | null = null;
   try {
-    jobs = headsOf(journal);
+    chains = readJobs(journal);
+    jobs = headsOf(chains);
+    confirmed = lastConfirmed(chains);
     journal.checkOwners(scopeKey(now));
-    const holder = journal.holder(scopeKey(now));
+    holder = journal.holder(scopeKey(now));
     head = journalDigest(jobs, holder);
     // The owner may have changed since the last record, but then the line of that record is still there.
-    if (noted !== null && noted.holder !== holder && !journal.hasOwnerLine(scopeKey(now), noted.owner)) add("owner_changed", noted.holder ?? holder);
+    missingOwner = noted !== null && !journal.hasOwnerLine(scopeKey(now), noted.owner);
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
     add("journal_damaged");
   }
   if (noted === null) add("checkpoint_missing");
+  let olderBackup = false;
   for (const old of head === null ? [] : (noted?.jobs ?? [])) {
-    const receipts = journal.read(old.job);
+    const receipts = chains.get(old.job) ?? [];
     if (receipts.length < old.seq) {
       if (!old.sure) add("unknown_send", old.job); // The old store does not know it. The witness does.
       const last = receipts.at(-1);
       // What is left has to be a part of what there was. That is known only for the very receipts, so a shorter chain is old, not wrong.
+      olderBackup = true;
       add("backup_stale", last === undefined ? old.job : last.job);
     } else if (receipts[old.seq - 1]!.digest !== old.head) add("journal_diverged", old.job);
   }
 
+  if (missingOwner && (!olderBackup || noted?.holder !== holder)) add("owner_changed", noted?.holder ?? holder);
+
   // The approvals. Moving the epoch is what makes every approval from before useless, so without it nothing is safe.
-  const spent = head === null ? [] : jobs.flatMap(({ job, state }) => journal.read(job).flatMap((item): { id: string; epoch: number; open: boolean }[] => {
+  const spent = head === null ? [] : jobs.flatMap(({ job, state }) => chains.get(job)!.flatMap((item): { id: string; epoch: number; open: boolean }[] => {
     const { approvalId: id, epoch: at } = item.facts;
     return item.reason === "approval_held" && typeof id === "string" && typeof at === "number" ? [{ id, epoch: at, open: !["verified", "failed", "halted"].includes(state) }] : [];
   }));
   if (now.approvals === null) add("approval_checkpoint_missing");
-  const newest = Math.max(noted?.epoch ?? 0, ...spent.map((item) => item.epoch));
+  const newest = spent.reduce((latest, item) => Math.max(latest, item.epoch), noted?.epoch ?? 0);
   if (epoch < newest) add("approval_ledger_behind");
   else if (epoch === newest) add("epoch_not_advanced");
   for (const { id, open } of spent) if (open && authority.revoked(id)) add("grant_changed", id);
   for (const { job, sure: known } of jobs) if (!known) add("unknown_send", job);
 
   // The world.
-  const confirmed = head === null ? new Map<string, { at: string; state: Json }>() : lastConfirmed(journal);
   const sent = new Map<string, string>();
   const uploads = new Map<string, string>();
-  if (head !== null) for (const { job } of jobs) for (const { change, at, facts } of journal.read(job)) {
+  if (head !== null) for (const receipts of chains.values()) for (const { change, at, facts } of receipts) {
     if (change === null) continue;
     if (!early(at, sent.get(change) ?? at)) sent.set(change, at);
     if (typeof facts["version"] === "string") uploads.set(facts["version"], change);
   }
   const before = new Map((noted?.resources ?? []).map((item) => [item.ref, item]));
   const seen = new Map(now.sights.map((item) => [item.ref, item]));
+  if (seen.size !== now.sights.length || seen.size === 0) add("inventory_incomplete");
   for (const ref of new Set([...before.keys(), ...confirmed.keys(), ...sent.keys()])) if (!seen.has(ref)) add("inventory_incomplete", ref);
   for (const sight of now.sights) {
     const { ref, usable, observedAt, state, versions, migration } = sight;
     const old = before.get(ref);
-    const mine = confirmed.get(ref);
-    if (!usable || versions === null) {
+    const mine = head === null ? undefined : confirmed.get(ref);
+    if (!usable || versions === null || sight.snapshot === null) {
       add("inventory_incomplete", ref);
       continue;
     }
+    if (sight.kind === "worker" && state !== null && (sight.active.length === 0 || new Set(sight.active).size !== sight.active.length)) add("inventory_incomplete", ref);
+    for (const active of sight.active) if (!versions.includes(active)) add("version_missing", active);
+    if (observedAt === null && old?.observedAt == null && !sent.has(ref)) add("inventory_incomplete", ref);
     if (old !== undefined && old.observedAt !== null && early(observedAt, old.observedAt)) add("inventory_older_than_checkpoint", ref);
     if (sent.has(ref) && early(observedAt, sent.get(ref)!)) add("inventory_older_than_journal", ref);
     // The newer of the two says what should be there. In the same second either may.
@@ -255,30 +276,41 @@ export function reconcile(now: Situation, noted: HostRecord | null, generation: 
     ];
     if (wanted.length > 0 && !wanted.includes(state)) add("state_unexplained", ref);
     for (const [version, change] of uploads) if (change === ref && !versions.includes(version)) add("version_missing", version);
-    if (migration === undefined) continue;
-    if (migration === null) add("migration_history_unread", ref);
+    if (migration === undefined && sight.kind !== "d1_database") continue;
+    if (migration == null) add("migration_history_unread", ref);
     else {
       const past = old?.migration;
       if (past !== undefined && past !== null && migration.position < past.position) add("migration_behind", ref);
       const files = now.journals[ref];
-      if (past !== undefined && past !== null && migration.position >= past.position && (files?.prefixes[past.position] ?? null) !== past.digest) add("migration_incompatible", ref);
+      if (files === undefined || !Number.isSafeInteger(migration.position) || migration.position < 0 ||
+        files.prefixes[migration.position] !== migration.digest ||
+        (past != null && migration.position >= past.position && files.prefixes[past.position] !== past.digest)) add("migration_incompatible", ref);
     }
   }
   const known = new Set(noted?.unexplained ?? []);
-  for (const version of unexplained(now)) if (!known.has(version)) add("origin_missing", version);
-  // Does the code that serves fit the databases as they are now?
-  for (const version of now.sights.flatMap((sight) => sight.active)) for (const need of now.evidence(version)?.databases ?? []) {
+  const sights = [...now.sights].sort((a, b) => a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0);
+  const versions = [...new Set(sights.flatMap((sight) => [...(sight.versions ?? []), ...sight.active]))].sort();
+  const origins = new Map(versions.map((version) => [version, now.evidence(version)]));
+  for (const [version, origin] of origins) if (origin === null && !now.trusted.has(version) && !known.has(version)) add("origin_missing", version);
+  // Does the code that serves fit the exact reviewed migration prefix on its database?
+  for (const version of new Set(sights.flatMap((sight) => sight.active))) for (const need of origins.get(version)?.databases ?? []) {
     const files = now.journals[need.ref];
     const at = seen.get(need.ref)?.migration;
-    if (at === undefined || at === null || files === undefined) add("migration_history_unread", need.ref);
-    else if (schemaFit(files, need.position, at.position) !== "fits") add("migration_incompatible", need.ref);
+    if (at == null || files === undefined) add("migration_history_unread", need.ref);
+    else if (files.prefixes[need.position] !== (need.position === 0 ? null : need.journalDigest) ||
+      schemaFit(files, need.position, at.position) !== "fits") add("migration_incompatible", need.ref);
   }
+  const evidence = digest({
+    sights: sights.map(({ migration, ...sight }) => ({ ...sight, active: [...sight.active].sort(), migration: migration ?? null })),
+    origins: versions.map((version) => [version, origins.get(version), now.trusted.has(version)]),
+    migrations: Object.entries(now.journals).map(([ref, files]) => [ref, files.digest, files.prefixes]).sort(([a], [b]) => String(a) < String(b) ? -1 : 1),
+  } as unknown as Json);
 
   const findings = [...found.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, item]) => item);
   const outcome = findings.some(({ code }) => (DENIED as readonly string[]).includes(code)) ? "denied" as const : findings.length > 0 ? "held" as const : "accepted" as const;
   const body = {
     contract: "gefi.cloudflare.restore-reconciliation.d1", integration: "simulated", qualifies: false, ...placeOf(now), generation, outcome, findings,
-    checkpoint: noted?.digest ?? null, journal: head, epoch, resources: now.sights.map(({ ref, state }) => ({ ref, state })).sort((a, b) => (a.ref < b.ref ? -1 : 1)),
+    checkpoint: noted?.digest ?? null, journal: head, epoch, approvals: now.approvals, evidence, resources: sights.map(({ ref, state }) => ({ ref, state })),
     verified: jobs.filter((item) => item.state === "verified").map((item) => item.job),
   } as const;
   return sealed({ ...body, digest: digest(body) });
@@ -309,12 +341,14 @@ interface Opened {
   readonly at: string;
   readonly by: string | null;
   readonly reconciliation: Reconciliation;
+  readonly digest?: string;
 }
 
 export class RestoreGate implements Fence {
   readonly #witness: Store;
   readonly #place: Place;
   readonly #folder: string;
+  #lastOpening: { raw: string; record: Opened } | null = null;
   /** `witness` must be kept apart from the store that a backup holds. */
   constructor(witness: Store, place: Place) {
     this.#witness = witness;
@@ -326,37 +360,54 @@ export class RestoreGate implements Fence {
     return this.#witness.list(`${kind}/${this.#folder}`).map((name, index) => {
       const line = this.#witness.get(`${kind}/${this.#folder}/${name}`);
       if (line === null || name !== key(index + 1)) throw new Refusal("witness_damaged", "a line of the witness is missing");
-      return JSON.parse(line) as T;
+      try {
+        return JSON.parse(line) as T;
+      } catch {
+        throw new Refusal("witness_damaged", "a line of the witness cannot be read");
+      }
     });
   }
 
   /** The last record, after the whole chain was checked. Null when there is none. */
   noted(): HostRecord | null {
+    return this.#notes().last;
+  }
+
+  #notes(): { count: number; last: HostRecord | null } {
     let last: HostRecord | null = null;
-    for (const line of this.#lines<HostRecord>("notes")) {
+    const records = this.#lines<HostRecord>("notes");
+    for (const line of records) {
+      if (line == null || typeof line !== "object") throw new Refusal("witness_damaged", "a record is not what was written");
       const { digest: own, ...body } = line;
       if (body.contract !== HOST_RECORD || body.previous !== (last?.digest ?? null) || digest(body) !== own) throw new Refusal("witness_damaged", "a record is not what was written");
       last = line;
     }
-    return last;
+    return { count: records.length, last };
   }
   /** Written by the host after every call. It is refused while the environment is closed, so a store that is in doubt can never become the measure. */
   note(now: Situation, at: string): HostRecord {
     if (this.closed() !== null) throw new Refusal("restore_not_reconciled", "a store in doubt is not recorded as the truth");
-    const last = this.noted();
-    const jobs = headsOf(now.journal);
+    if (scopeKey(now) !== scopeKey(this.#place)) throw new Refusal("restore_other_environment", "the checkpoint belongs to another environment");
+    const generation = this.generation();
+    const { last, count } = this.#notes();
+    const jobs = headsOf(readJobs(now.journal));
     const holder = now.journal.holder(scopeKey(now));
     const body = {
-      contract: HOST_RECORD, integration: "simulated", at, ...this.#place, generation: this.generation(), epoch: now.authority.epoch(), approvals: now.approvals,
+      contract: HOST_RECORD, integration: "simulated", at, ...this.#place, generation, epoch: now.authority.epoch(), approvals: now.approvals,
       journal: journalDigest(jobs, holder), jobs, holder, owner: now.journal.ownerLine(scopeKey(now)), resources: now.sights, unexplained: unexplained(now), previous: last?.digest ?? null,
     } as const;
     const record = sealed({ ...body, digest: digest(body) }) as HostRecord;
-    if (!this.#witness.putOnce(`notes/${this.#folder}/${key(this.#witness.list(`notes/${this.#folder}`).length + 1)}`, canonical(record))) throw new Refusal("journal_conflict", "another process wrote this record first");
+    if (this.generation() !== generation || this.closed() !== null) throw new Refusal("restore_not_reconciled", "the environment changed while recording");
+    if (!this.#witness.putOnce(`notes/${this.#folder}/${key(count + 1)}`, canonical(record))) throw new Refusal("journal_conflict", "another process wrote this record first");
     return record;
   }
 
   generation(): number {
-    return this.#lines<Begun>("restores").length;
+    const restores = this.#lines<Begun>("restores");
+    if (restores.some((item, index) => item?.generation !== index + 1 || typeof item.by !== "string" || typeof item.at !== "string")) {
+      throw new Refusal("witness_damaged", "a restore generation cannot be read");
+    }
+    return restores.length;
   }
   /** Closes the environment. The one who begins last is the only one who can open it. */
   begin(by: string, at: string): number {
@@ -369,7 +420,8 @@ export class RestoreGate implements Fence {
   watch(journal: Journal, at: string): boolean {
     const noted = this.noted();
     if (noted === null || this.closed() !== null || noted.generation < this.generation()) return this.closed() !== null;
-    const whole = (): boolean => noted.jobs.every((old) => journal.read(old.job)[old.seq - 1]?.digest === old.head);
+    const whole = (): boolean => journal.hasOwnerLine(scopeKey(this.#place), noted.owner) &&
+      noted.jobs.every((old) => journal.read(old.job)[old.seq - 1]?.digest === old.head);
     try {
       if (whole()) return false;
     } catch (error) {
@@ -381,7 +433,25 @@ export class RestoreGate implements Fence {
 
   #opened(generation: number): Opened | null {
     const line = this.#witness.get(`opened/${this.#folder}/${key(generation)}`);
-    return line === null ? null : (JSON.parse(line) as Opened);
+    if (line === null) return null;
+    if (this.#lastOpening?.raw === line && this.#lastOpening.record.reconciliation.generation === generation) return this.#lastOpening.record;
+    const damaged = new Refusal("witness_damaged", "an opening record is not what was written");
+    let opening: Opened;
+    try {
+      opening = JSON.parse(line) as Opened;
+    } catch {
+      throw damaged;
+    }
+    const result = opening?.reconciliation;
+    if (result == null || typeof opening.at !== "string" || result.contract !== "gefi.cloudflare.restore-reconciliation.d1" ||
+      result.generation !== generation || scopeKey(result) !== scopeKey(this.#place) ||
+      (result.outcome !== "accepted" && (result.outcome !== "held" || typeof opening.by !== "string"))) throw damaged;
+    const { digest: expected, ...body } = result;
+    if (digest(body) !== expected) throw damaged;
+    const { digest: openingDigest, ...record } = opening;
+    if (result.evidence !== undefined && digest(record) !== openingDigest) throw damaged;
+    this.#lastOpening = { raw: line, record: sealed(opening) };
+    return this.#lastOpening.record;
   }
   closed(): string | null {
     const generation = this.generation();
@@ -409,17 +479,29 @@ export class RestoreGate implements Fence {
     const now = look();
     if (scopeKey(now) !== scopeKey(this.#place)) return closed("restore_other_environment");
     const result = reconcile(now, this.noted(), generation);
+    const at = clock();
+    if (generation !== this.generation()) return closed("restore_superseded", result);
+    const halt = authority.halted();
+    if (halt !== null) return closed(halt, result);
+    if (result.epoch !== authority.epoch()) return closed("approval_epoch_stale", result);
     let by: string | null = null;
     if (result.outcome === "denied") return closed("evidence_insufficient", result);
     if (result.outcome === "held") {
       if (decision === null) return closed("person_needed", result);
-      const verdict = this.#decided(decision, result, authority, clock());
+      const verdict = this.#decided(decision, result, authority, at);
       if (typeof verdict === "string") return closed(verdict, result);
       by = verdict.principal;
     }
-    this.#witness.putOnce(`opened/${this.#folder}/${key(generation)}`, canonical({ at: clock(), by, reconciliation: result }));
-    // Somebody else may have begun in between. Then this line opens nothing.
-    return this.closed() === null ? { state: "open", reason: null, reconciliation: this.#opened(generation)!.reconciliation } : closed("restore_superseded", result);
+    const stoppedBeforeWrite = authority.halted();
+    if (stoppedBeforeWrite !== null) return closed(stoppedBeforeWrite, result);
+    if (result.epoch !== authority.epoch()) return closed("approval_epoch_stale", result);
+    if (generation !== this.generation()) return closed("restore_superseded", result);
+    const opening = { at, by, reconciliation: result };
+    this.#witness.putOnce(`opened/${this.#folder}/${key(generation)}`, canonical({ ...opening, digest: digest(opening) }));
+    const published = this.#opened(generation);
+    // An opening belongs to one generation, even if a newer generation has already opened.
+    return published !== null && generation === this.generation()
+      ? { state: "open", reason: null, reconciliation: published.reconciliation } : closed("restore_superseded", result);
   }
 
   #decided(envelope: unknown, about: Reconciliation, authority: Authority, now: string): { principal: string } | string {

@@ -195,7 +195,7 @@ export function migrationTarget(journal: MigrationJournal, from: number, to = jo
 
 /** Can code built for position `code` run on a database at position `actual`? */
 export function schemaFit(journal: MigrationJournal, code: number, actual: number): "fits" | "schema_behind" | "schema_incompatible" {
-  if (code > journal.migrations.length || actual > journal.migrations.length) return "schema_incompatible";
+  if (![code, actual].every((position) => Number.isSafeInteger(position) && position >= 0 && position <= journal.migrations.length)) return "schema_incompatible";
   if (actual < code) return "schema_behind";
   return journal.migrations.slice(code, actual).every((item) => item.effect === "additive") ? "fits" : "schema_incompatible";
 }

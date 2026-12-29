@@ -11,6 +11,7 @@ import type { File } from "../../release/manifest.ts";
 import { ACCOUNT, fakeUuid } from "../../simulator/world.ts";
 import { refuses } from "./helpers.ts";
 import { stack, why } from "./stack.ts";
+import { Disk } from "./restore-cases.ts";
 
 const RELEASED = ["release.post.versions", "release.post.deployments"];
 
@@ -53,6 +54,28 @@ test("a wrong answer on the health check ends the release, and the second Worker
   assert.equal(why(await s.deploy(b, second)), "denied/policy_denied"); // The release was ended in the ledger too.
   assert.deepEqual(s.effects(), RELEASED);
   assert.equal(s.book.knownGood().size, 0);
+});
+
+test("the approved release binds its source commit through restart", () => {
+  const store = new Disk();
+  const s = stack({ store });
+  const plan = s.compile(s.releaseOf());
+  const changed = { ...s.world.release, source_sha: "e".repeat(40) };
+  assert.notEqual(changed.source_sha, s.world.release.source_sha);
+  refuses("artifact_differs", () => s.book.publish(plan, { ...s.extras, identity: changed }));
+
+  const [part] = s.book.publish(plan, s.extras);
+  s.restart();
+  assert.ok(s.book.document(part!.planDigest));
+  const copy = new Map(store.copy());
+  const key = `book/${part!.planDigest}`;
+  const entry = JSON.parse(copy.get(key)!);
+  entry.identity.source_sha = changed.source_sha;
+  copy.set(key, JSON.stringify(entry));
+  store.putBack(copy);
+  s.restart();
+  refuses("journal_damaged", () => s.book.document(part!.planDigest));
+  assert.deepEqual(s.effects(), []);
 });
 
 test("a repeated call returns the stored answer and sends nothing", async () => {

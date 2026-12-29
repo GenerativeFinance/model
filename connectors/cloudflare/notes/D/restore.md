@@ -25,8 +25,7 @@ counts as `journal_damaged`.
 
 - **Accepted**: nothing was found. The environment opens. Jobs that were verified stay verified.
 - **Held**: a person with class H signs a decision about exactly this result. It names the digest, the restore, the epoch
-  and the findings, and lives for an hour at most. The person who put the store back cannot sign it. If anything
-  changes before the opening, the decision no longer fits.
+  and the findings, and lives for an hour at most. The person who put the store back cannot sign it. A change to the inventory revision, version origins, migration evidence or approval checkpoint voids the decision even when the list of findings stays the same.
 - **Denied**: no decision helps. Get the missing evidence and compare again.
 
 After the opening, a plan from before it sends nothing more, also with a new approval. What it had already sent is still
@@ -40,7 +39,7 @@ settled by reading. Opening does not put anything back and does not free an envi
 4. Restore Session B's ledger with its own procedure, or move its epoch with a halt and its release. Without a new epoch
    the environment does not open.
 5. Put the store back, then call `gate.begin(name, now)`. If somebody forgets this, `ReleaseBook` notices at its start
-   that the store lacks receipts that the witness knows, and closes the environment itself. It cannot notice when the
+   that the store lacks receipts or an owner line that the witness knows, and closes the environment itself. It cannot notice when the
    witness has no record.
 6. Take a new scan with Session C. Give `sightOf` its `resourceEvidence` for each resource. A reading that is not
    `usable` counts as missing.

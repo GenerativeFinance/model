@@ -274,6 +274,53 @@ test("only a person with the right, for exactly this situation, opens what is he
   assert.equal(attempt(null).reconciliation!.digest, about.digest);
 });
 
+test("a held decision binds the current approval checkpoint and inventory revision", () => {
+  const lone = new Lone();
+  const { world, gate } = lone;
+  const generation = lone.putBack(lone.disk.copy());
+  const open = (decision: unknown, revision: string) => gate.open(generation, () => lone.now((sights) =>
+    sights.map((sight) => ({ ...sight, snapshot: digest(revision) }))), world.authority, () => world.now, decision);
+  const old = open(null, "old").reconciliation!;
+  const decision = signAs("reviewer", {
+    contract: RESOLUTION, reconciliation: old.digest, ...PLACE, generation, epoch: old.epoch,
+    findings: ["checkpoint_missing"], issuedAt: world.now, expiresAt: later(world.now, 600),
+  });
+  assert.equal(open(decision, "new").reason, "decision_about_something_else");
+  lone.approvals = digest("new ledger checkpoint");
+  assert.equal(open(decision, "old").reason, "decision_about_something_else");
+  assert.deepEqual([gate.closed(), world.cloud.commands], ["restore_not_reconciled", 0]);
+});
+
+test("an authority change during reconciliation keeps the generation closed", () => {
+  for (const change of ["halt", "epoch"]) {
+    const lone = new Lone();
+    const { world, gate } = lone;
+    lone.note();
+    const generation = lone.putBack(lone.disk.copy());
+    const result = gate.open(generation, () => lone.now(), world.authority, () => {
+      if (change === "halt") world.authority.stop = "emergency_halt";
+      else world.authority.currentEpoch++;
+      return world.now;
+    });
+    assert.deepEqual([result.state, gate.closed(), world.cloud.commands], ["closed", "restore_not_reconciled", 0]);
+  }
+});
+
+test("watch detects a missing owner line even when the journal still has every receipt", () => {
+  const lone = new Lone();
+  const { world, gate } = lone;
+  const plan = world.plan(KV);
+  assert.equal(lone.run(plan, world.approve(plan)).state, "verified");
+  lone.note();
+  const copy = new Map(lone.disk.copy());
+  const claims = [...copy.keys()].filter((name) => name.startsWith("claims/")).sort();
+  assert.equal(claims.length, 2);
+  copy.delete(claims[1]!);
+  lone.disk.putBack(copy);
+  assert.equal(gate.watch(world.journal, world.now), true);
+  assert.equal(gate.closed(), "restore_not_reconciled");
+});
+
 test("the person who put the store back does not decide about it, and the last one to begin wins", () => {
   const lone = new Lone();
   const { world, gate } = lone;
@@ -420,6 +467,8 @@ test("Session C's evidence decides whether a reading may be used", async () => {
   assert.deepEqual(problems(queue, 1), ["state_not_observed"], "the second scan could not read it");
   assert.deepEqual(usablePreflight(() => ({ ...evidence(queue, 1), state: "absent" }))(change(queue), null as never, null as never, START, null as never), ["target_missing"]);
   assert.deepEqual(usablePreflight(() => evidence(queue, 1))({ expected: null } as never, null as never, null as never, START, null as never), [], "a new resource has no reading");
+
+  assert.deepEqual(usablePreflight(() => ({ ...evidence(queue, 0), usable: false }))(change(queue), null as never, null as never, START, null as never), ["state_not_observed"]);
 
   const seen = { ...new World().cloud.observe("ref-a")!, ref: worker, state: { active: [{ version: "v-1", percent: 100 }] } };
   const joined = (gaps: readonly string[]): Joined => ({ observe: () => seen, gaps: () => gaps, names: () => ["v-1"], versions: () => [], named: () => null }) as unknown as Joined;

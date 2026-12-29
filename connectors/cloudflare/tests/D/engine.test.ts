@@ -162,6 +162,19 @@ test("a recovery that sent nothing keeps the environment, because the release is
   assert.equal(world.run(other, world.approve(other)).state, "verified");
 });
 
+test("a recovery never reduces prior split traffic to its first version", () => {
+  const world = new World();
+  world.cloud.unhealthy.set("ref-a", { ok: false });
+  const { plan, report } = world.approved(world.releaseOf([10, 100]));
+  const [worker, ...other] = plan.changes;
+  const before = worker!.expected!;
+  const active = [{ version: "ref-version-a1", percent: 60 }, { version: "ref-version-older", percent: 40 }];
+  const altered = { ...plan, changes: [{ ...worker!, expected: { ...before, state: { active } } }, ...other] };
+  const proposal = proposeRecovery(altered, report, world.cloud);
+  assert.deepEqual(proposal.changes, []);
+  assert.deepEqual(proposal.manual, [{ change: "ref-a", reason: "previous_traffic_not_representable" }]);
+});
+
 test("a job that lost the environment to its recovery sends nothing more", () => {
   const world = new World();
   world.cloud.after.set(2, () => {

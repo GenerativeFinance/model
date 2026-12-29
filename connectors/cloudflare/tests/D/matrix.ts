@@ -520,5 +520,9 @@ export async function runGroup(name: string, part = 0, parts = 1) {
 
 if (import.meta.main ?? process.argv[1] === import.meta.filename) {
   const only = process.argv.slice(2);
-  for (const name of only.length > 0 ? only : Object.keys(GROUPS)) process.stdout.write(`${JSON.stringify(await runGroup(name), null, 1)}\n`);
+  for (const name of only.length > 0 ? only : Object.keys(GROUPS)) {
+    const result = await runGroup(name);
+    process.stdout.write(`${JSON.stringify(result, null, 1)}\n`);
+    if (result.failed.length > 0 || result.distinct < result.required || result.distinct !== result.run) process.exitCode = 1;
+  }
 }

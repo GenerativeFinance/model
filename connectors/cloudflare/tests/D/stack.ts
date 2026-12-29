@@ -306,18 +306,22 @@ export function stack({ faults = [], store: disk = new MemoryStore(), diesAt = 0
     await server.receive({ jsonrpc: "2.0", method: "notifications/initialized" });
     return ask;
   };
-  /** What the host can show after a restore. `edit` stands for a scan that is older or saw less. */
+  let observation: { readonly key: string; readonly at: string } | null = null;
+  /** A saved scan is immutable. Elapsed wall time alone does not publish a new snapshot. */
   const situation = (edit: (sight: Sight) => Sight = (sight) => sight): Situation => {
-    const at = iso(seconds());
-    const sights = [...ALIASES.map((alias) => refs[alias]), "ref-db"].map((ref): Sight => {
+    const records = [...ALIASES.map((alias) => refs[alias]), "ref-db"].map((ref) => {
       const seen = inventory.observe(ref)!;
       const active = ((seen.state as JsonObject)["active"] ?? []) as unknown as readonly { version: string }[];
-      return edit({
-        ref, kind: seen.kind, usable: true, observedAt: at, snapshot: digest(["scan", at]), state: stateDigest(seen), active: active.map((item) => item.version),
+      return {
+        ref, kind: seen.kind, usable: true, state: stateDigest(seen), active: active.map((item) => item.version),
         versions: seen.kind === "worker" ? inventory.versions(ref).map((item) => item.version) : [],
         ...(seen.kind === "d1_database" ? { migration: positionOf(seen.state, world.journals[ref]) } : {}),
-      });
+      };
     });
+    const key = digest([ahead, records]);
+    if (observation?.key !== key) observation = { key, at: iso(seconds()) };
+    const { at } = observation;
+    const sights = records.map((sight) => edit({ ...sight, observedAt: at, snapshot: key }));
     return {
       project: world.policy.project, environment: world.policy.environment, account: world.policy.account, journal: new Journal(store), sights, evidence: (version) => book.versionEvidence(version),
       trusted: new Set(book.knownGood().keys()), journals: world.journals, authority: { epoch: host.approvals.epoch, revoked: host.approvals.revoked }, approvals: ledger.journal.verify("demo-gefi"),

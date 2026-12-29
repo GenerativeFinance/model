@@ -89,6 +89,14 @@ test("Pulumi previews that hide or exceed something are refused", () => {
   assert.equal(pu((step) => Object.assign(step, { op: "create", oldState: null }))().changes[0]!.toolBefore, null);
 });
 
+test("a tool cannot hide a scope change or omit the required before-state", () => {
+  refuses("import_value_unknown", tf((_plan, first) => (first.change.after_unknown = { zone_id: true })));
+  refuses("import_value_unknown", tf((_plan, first) => (first.change.after_unknown = { future_setting: true })));
+  refuses("import_invalid", tf((_plan, first) => (first.change.before = null)));
+  refuses("import_invalid", pu((step) => (step.newState.type = "cloudflare:index/workersRoute:WorkersRoute")));
+  refuses("import_invalid", pu((step) => (step.oldState = null)));
+});
+
 const CONFIG = `{
   // The comment marker in "https://x" is part of the text.
   "name": "core", "main": "index.js", "vars": {"LINK": "https://x.example",},

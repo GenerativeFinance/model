@@ -1,3 +1,10 @@
+# Session D release and recovery follow-up
+
+Refs #71, #72, #73, #74 and #124. See the [development rehearsal](development-rehearsal.md) for the mock procedure,
+evidence boundaries, compatibility and independent review. An opening now binds current inventory and approval evidence.
+Worker release documents bind the exact source SHA and manifest, and recovery preserves the engine job and policy release
+identities separately.
+
 # Session D handoff
 
 Refs #71, #72, #73, #74 (parents #51, #57). Read [interface.md](interface.md) first.
