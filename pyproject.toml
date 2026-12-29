@@ -25,6 +25,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/gefi_model"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"pilots/rehearsal" = "gefi_model/pilots/assets/rehearsal"
+"pilots/team" = "gefi_model/pilots/assets/team"
+
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
 pythonpath = ["tests"]

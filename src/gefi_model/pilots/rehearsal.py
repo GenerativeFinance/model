@@ -10,7 +10,9 @@ import os
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -133,8 +135,19 @@ def rehearse(
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> dict[str, Any]:
     """Run one case. The report says what happened and what is left for a person."""
+    samples: dict[str, int] = {}
+
+    @contextmanager
+    def measured(stage: str) -> Iterator[None]:
+        start = time.monotonic_ns()
+        try:
+            yield
+        finally:
+            samples[stage] = samples.get(stage, 0) + time.monotonic_ns() - start
+
     bench = RehearsalBench(product, base_sha, case.checks, sandbox)
-    before, asserted, _ = bench.trial()
+    with measured("baseline_tests"):
+        before, asserted, _ = bench.trial()
     if failing(before) != expected_failures(*case.checks) or not asserted:
         raise GefiModelError("defect_not_reproduced", "the invented product does not fail as recorded")
     manifest = TestManifest(
@@ -164,19 +177,26 @@ def rehearse(
         feedback = None
         lease = controller.acquire(task.task_id, WRITER)
         for candidate in case.candidates:
-            patch = b"".join(
-                make_patch(path, read_file(product, base_sha, path), text.encode())
-                for path, text in sorted(candidate.items())
-            )
+            with measured("source_reads_and_patch"):
+                patch = b"".join(
+                    make_patch(path, read_file(product, base_sha, path), text.encode())
+                    for path, text in sorted(candidate.items())
+                )
             controller.propose(lease, patch, Provenance(Integration.MOCK, exposed_to_fix=True))
-            controller.run_tests(lease, PilotExecutor(bench, clock))
-            if controller.review(task.task_id, PilotReplay(bench, clock)).state is not State.REVIEWED:
+            with measured("candidate_tests"):
+                controller.run_tests(lease, PilotExecutor(bench, clock))
+            with measured("review_replay"):
+                review = controller.review(task.task_id, PilotReplay(bench, clock))
+            if review.state is not State.REVIEWED:
                 break
             packet = controller.hand_off(task.task_id).packet_digest
             log.append("draft permitted by the simulated operator")
-            published = desk.publish(desk.permit(task.task_id, OPERATOR, packet_digest=str(packet)))
-            _run_ci(forge, repo, published.head_sha, case, sandbox)
-            identity, feedback = desk.intake(task.task_id)
+            with measured("draft_publication"):
+                published = desk.publish(desk.permit(task.task_id, OPERATOR, packet_digest=str(packet)))
+            with measured("exact_commit_ci"):
+                _run_ci(forge, repo, published.head_sha, case, sandbox)
+            with measured("feedback_intake"):
+                identity, feedback = desk.intake(task.task_id)
             log.append(f"feedback: {feedback.outcome}")
             if feedback.outcome != "revise":
                 break
@@ -185,6 +205,8 @@ def rehearse(
         view = controller.view(task.task_id)
         pulls = forge.pulls(repo)
         events = [event["event"] for event in journal.events(task.task_id)]
+        with measured("journal_verification"):
+            verified = journal.verify()
         return {
             "case": case.case_id,
             "state": str(view.state),
@@ -195,6 +217,11 @@ def rehearse(
             "forge_effects": {name: forge.calls.count(name) for name in dict.fromkeys(forge.calls)},
             "failed_checks_seen": events.count("revise"),
             "independent_approvals": feedback.independent_approvals if feedback else 0,
+            "base_sha": base_sha,
+            "feedback_head_sha": feedback.head_sha if feedback else None,
+            "journal_events": verified["events"],
+            "stage_ms": {stage: round(ns / 1_000_000) for stage, ns in samples.items()},
+            "human_review_ms": None,
             "main_unchanged": forge.head(repo, "main") == base_sha,
             "attention": [item.kind for item in attention(controller, pulls)],
             "left_for_a_person": ["read the draft", "approve it", "accept or reject the packet", "merge"],

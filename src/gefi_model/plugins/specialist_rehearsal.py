@@ -652,10 +652,9 @@ def _perform(args: argparse.Namespace, store: RunStore, task: SpecialistTask, pa
 
 
 def _show(store: RunStore, run_key: str) -> Json:
-    events = store.events(run_key)
-    (raw,) = store.db.execute("SELECT record FROM runs WHERE run=?", (run_key,)).fetchone()
-    if raw is not None:
-        return {"ended": True, "run": strict_loads(raw)}
+    events, record = store.status(run_key)
+    if record is not None:
+        return {"ended": True, "run": record}
     return {"ended": False, "steps": [{"step": event.step, "state": event.state} for event in events]}
 
 
