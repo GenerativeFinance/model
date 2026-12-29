@@ -94,12 +94,13 @@ export function classify(text: string, { code, signal, ended, folders = [] }: En
 
 /** Memory in use by a process and everything below it, in KiB. Shared pages count once for each process. Linux only. */
 function memory(pid: number): number {
+  let own = 0;
   try {
-    const own = Number(/^VmRSS:\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0);
-    const below = readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").split(" ").filter(Boolean);
+    own = Number(/^VmRSS:\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0);
+    const below = readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(/\s+/).filter(Boolean);
     return below.reduce((sum, child) => sum + memory(Number(child)), own);
   } catch {
-    return 0; // It has just ended, or this system has no /proc.
+    return own; // Some hosts expose process status but do not expose the children list.
   }
 }
 const live = new Map<number, number>();
