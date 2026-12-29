@@ -101,6 +101,10 @@ NOTES = (
     "https://github.com/GenerativeFinance/gefi/blob/1d9fd970e57a291af0a9ec3661604a47cbe2c99d/platform/ci/import_closure_ratchet.py#L57)",
     "allows the third to be missing. An exception completes nothing. The product owner decides (gefi#1240, gefi#113).",
     "A new lock would not change this result.",
+    "",
+    "The [current financial evidence report](../src/gefi_model/adapters/repo/financial-evidence-report.md) compares "
+    "the",
+    "lock, library and product main, with affected test identities and a reproducible lock preview.",
 )
 
 
