@@ -100,6 +100,9 @@ names two files, and its [CI exception](https://github.com/GenerativeFinance/gef
 allows the third to be missing. An exception completes nothing. The product owner decides (gefi#1240, gefi#113).
 A new lock would not change this result.
 
+The [current financial evidence report](../src/gefi_model/adapters/repo/financial-evidence-report.md) compares the
+lock, library and product main, with affected test identities and a reproducible lock preview.
+
 ## Pull requests
 
 | PR | Head | On base? | Changed files | Of those, same on base | Contained in |
