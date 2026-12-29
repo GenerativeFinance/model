@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import tempfile
@@ -33,7 +34,7 @@ from gefi_model.adapters.repo.build import PYTHON_ROOTS, VERSION, Builder, rules
 from gefi_model.adapters.repo.files import is_sealed, pretty, seal, sync_folder, write_atomic
 from gefi_model.adapters.repo.git import SHA, Git
 from gefi_model.adapters.repo.upstream.bridge import Bridge
-from gefi_model.errors import GefiModelError
+from gefi_model.errors import ContractError, GefiModelError
 
 FORMAT = "gefi-model-index-catalogue/1"
 CATALOGUE = "CATALOGUE.json"
@@ -141,7 +142,7 @@ class Store:
             return self._old_pointers()
         except OSError as error:
             raise IndexStoreError("index_unreadable", CATALOGUE) from error
-        except ValueError as error:
+        except (ValueError, RecursionError) as error:
             raise IndexStoreError("index_corrupt", CATALOGUE) from error
         try:
             found = Catalogue(
@@ -152,12 +153,13 @@ class Store:
                 is_sealed(data)
                 and data["format"] == FORMAT
                 and type(found.sequence) is int
+                and found.sequence >= 0
                 and all(NAME.fullmatch(name) for name in names)
                 and all(receipt is None or DIGEST.fullmatch(receipt) for _, receipt in found.kept)
                 and len(set(names)) == len(names)
                 and found.current in names
             )
-        except (KeyError, TypeError) as error:
+        except (KeyError, TypeError, ContractError) as error:
             raise IndexStoreError("index_corrupt", CATALOGUE) from error
         if not sound:
             raise IndexStoreError("index_corrupt", CATALOGUE)
@@ -209,26 +211,40 @@ class Store:
         return lease
 
     @staticmethod
-    def _checked(lease: Lease, name: str, expected: str | None = None) -> dict[str, Any]:
-        """The receipt, after a comparison of every file with it and, if given, of itself with the catalogue."""
+    def _read_receipt(lease: Lease, name: str) -> dict[str, Any]:
+        """Check that the receipt identifies this directory and describes the expected files."""
         try:
             with os.fdopen(
                 os.open("receipt.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=lease.descriptor), "rb"
             ) as handle:
                 receipt: dict[str, Any] = json.loads(handle.read())
-        except (OSError, ValueError) as error:
+        except OSError as error:
             raise IndexStoreError("index_generation_missing", f"{name}: receipt") from error
+        except (ValueError, RecursionError) as error:
+            raise IndexStoreError("index_corrupt", f"{name}: receipt") from error
         try:
+            logical = receipt["logical_digest"]
+            identifier = receipt["digest"] if "publication" in receipt else logical
             sound = (
                 is_sealed(receipt)
                 and SHA.fullmatch(receipt["commit"])
-                and f"{receipt['commit']}-{receipt['logical_digest'][:16]}" == name
+                and DIGEST.fullmatch(logical)
+                and f"{receipt['commit']}-{identifier[:16]}" == name
+                and isinstance(receipt["version"], str)
+                and isinstance(receipt["files"], dict)
                 and set(receipt["files"]) == set(FILES)
+                and all(DIGEST.fullmatch(value) for value in receipt["files"].values())
             )
-        except (KeyError, TypeError):
+        except (KeyError, TypeError, ContractError):
             sound = False
         if not sound:
             raise IndexStoreError("index_corrupt", f"{name}: receipt")
+        return receipt
+
+    @staticmethod
+    def _checked(lease: Lease, name: str, expected: str | None = None) -> dict[str, Any]:
+        """The receipt, after a comparison of every file with it and, if given, of itself with the catalogue."""
+        receipt = Store._read_receipt(lease, name)
         if expected is not None and receipt["digest"] != expected:
             raise IndexStoreError("index_corrupt", f"{name}: not the receipt that was published")
         for file, digest in receipt["files"].items():
@@ -286,11 +302,14 @@ class Store:
             raise
 
     def _connect(self, lease: Lease, name: str, receipt: dict[str, Any]) -> Snapshot:
-        uri = f"file:{self.generations / name / 'index.sqlite'}?mode=ro&immutable=1"
+        uri = (self.generations / name / "index.sqlite").as_uri() + "?mode=ro&immutable=1"
+        db = None
         try:
             db = sqlite3.connect(uri, uri=True, factory=Snapshot)
             meta = dict(db.execute("SELECT key, value FROM meta WHERE key IN ('commit', 'digest', 'version')"))
         except sqlite3.Error as error:
+            if db is not None:
+                db.close()
             raise IndexStoreError("index_corrupt", f"{name}: index.sqlite") from error
         if meta != {"commit": receipt["commit"], "digest": receipt["logical_digest"], "version": receipt["version"]}:
             db.close()
@@ -388,7 +407,7 @@ class Store:
                 )
                 write_atomic(work / "receipt.json", pretty(receipt))
                 self._at("receipt")
-                receipt = self._place(work, name, receipt)
+                name, receipt = self._place(work, name, receipt, state)
                 self._at("placed")
                 publishing = time.monotonic()
                 self._publish(state.with_current(name, receipt["digest"], self.keep))
@@ -433,20 +452,27 @@ class Store:
             return None
         return state.current
 
-    def _place(self, work: Path, name: str, receipt: dict[str, Any]) -> dict[str, Any]:
-        """Give the finished folder its name. A sound generation with that name stays, and its receipt counts."""
+    def _place(self, work: Path, name: str, receipt: dict[str, Any], state: Catalogue) -> tuple[str, dict[str, Any]]:
+        """Reuse an identical generation or place the replacement under a fresh name before publication."""
         target = self.generations / name
         if os.path.lexists(target):
             try:
-                found = self.receipt(name)
+                found = self.receipt(name, dict(state.kept).get(name))
             except IndexStoreError:
                 found = {}
-            if found.get("made_by") == receipt["made_by"]:
-                return found
-            self._discard(name)  # Also while somebody reads it: an open file outlives its name.
+            keys = ("logical_digest", "made_by", "version", "upstream")
+            if all(found.get(key) == receipt[key] for key in keys):
+                return name, found
+            # The catalogue or a leased reader may still name the occupied directory.
+            receipt = seal({**receipt, "publication": secrets.token_hex(16)})
+            name = f"{receipt['commit']}-{receipt['digest'][:16]}"
+            target = self.generations / name
+            if os.path.lexists(target):
+                raise IndexStoreError("index_generation_conflict", name)
+            write_atomic(work / "receipt.json", pretty(receipt))
         os.rename(work, target)
         sync_folder(self.generations)
-        return receipt
+        return name, receipt
 
     @staticmethod
     def _reused(before: Path | None, index: dict[str, Any]) -> dict[str, int]:
@@ -500,11 +526,15 @@ class Store:
                 return name
             raise IndexStoreError("index_no_earlier_generation", state.current or "nothing published")
 
-    def _usable(self, name: str, expected: str | None) -> dict[str, Any]:
-        receipt = self.receipt(name, expected)
-        if receipt["version"] != VERSION:
-            raise IndexStoreError("index_version", f"{receipt['version']}, this code reads {VERSION}")
-        return receipt
+    def _usable(self, name: str, expected: str | None) -> None:
+        lease = self._lease(name)
+        if lease is None:
+            raise IndexStoreError("index_generation_missing", name)
+        with lease:
+            receipt = self._checked(lease, name, expected)
+            if receipt["version"] != VERSION:
+                raise IndexStoreError("index_version", f"{receipt['version']}, this code reads {VERSION}")
+            self._connect(lease, name, receipt).close()
 
     def _folders(self) -> list[str]:
         """The folders that this store made. Whatever else somebody put here is left alone."""
@@ -520,6 +550,10 @@ class Store:
         if lease is None:
             return False
         with lease:
+            try:
+                self._read_receipt(lease, name)
+            except IndexStoreError:
+                return True  # Leave a directory whose ownership the store cannot establish.
             self._discard(name)
         return True
 
