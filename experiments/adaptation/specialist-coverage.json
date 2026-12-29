@@ -1,24 +1,26 @@
 {
- "definitions": 92,
- "packages": 0,
- "product": {
-  "commit": "1d9fd970e57a291af0a9ec3661604a47cbe2c99d",
-  "repository": "GenerativeFinance/gefi",
-  "revision": "767137f76c5f9f42"
- },
- "qualified": 0,
- "ready_for_review": 0,
- "reasons": {
-  "engine_has_problems": 6,
-  "inputs_not_stated": 21,
-  "limitations_not_stated": 21,
-  "no_admitted_evidence": 31,
-  "no_engine_declared": 21,
-  "no_package": 1,
-  "scope_not_stated": 21,
-  "slots_not_listed": 91
- },
- "refused_definitions": 0,
- "report": "gefi.model.knowledge-coverage.v1",
- "slots_listed": 1
+  "declared_engine_records": 192,
+  "definitions": 92,
+  "packages": 0,
+  "product": {
+    "commit": "860957cc4dfe6597f7fe4d20c45cb365e927f9ab",
+    "repository": "GenerativeFinance/gefi",
+    "revision": "c8488760f503882f"
+  },
+  "qualified": 0,
+  "ready_for_review": 0,
+  "reasons": {
+    "engine_has_problems": 6,
+    "inputs_not_stated": 21,
+    "limitations_not_stated": 21,
+    "no_admitted_evidence": 31,
+    "no_engine_declared": 21,
+    "no_package": 3,
+    "scope_not_stated": 21,
+    "slots_not_listed": 89
+  },
+  "refused_definitions": 0,
+  "report": "gefi.model.knowledge-coverage.v1",
+  "slot_versions_listed": 3,
+  "slots_listed": 3
 }

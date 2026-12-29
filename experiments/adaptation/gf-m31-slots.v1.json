@@ -1,0 +1,18 @@
+{
+  "contract": "gefi.model.knowledge-slots.v1",
+  "model_id": "GF-M31",
+  "engine_version": "startup-1.0.0",
+  "author": "session-e",
+  "slots": [
+    {"name": "scope", "asks": "Which startup planning questions does this exact engine version support?", "engine": ["scope"]},
+    {"name": "calculation_rules", "asks": "Which formulas and cash-flow identities produce the results? Cite each calculation and its inputs."},
+    {"name": "inputs", "asks": "Which operating, funding and opening-balance inputs are required?", "engine": ["inputs"]},
+    {"name": "units", "asks": "What currency, monetary scale, rounding and rate conventions apply?", "engine": ["units", "rounding"]},
+    {"name": "timing", "asks": "How are start dates, the forecast horizon and the timing of receipts and obligations defined?", "engine": ["horizon"]},
+    {"name": "applicable_scenarios", "asks": "Which business and funding scenarios have evidence, and which assumptions must the caller supply?"},
+    {"name": "limitations", "asks": "What is out of scope, and which missing values require refusal?", "engine": ["limitations", "missingValues"]},
+    {"name": "tool_contract", "asks": "Which deterministic producer owns the numbers, and what are its input and result contracts?", "engine": ["inputs", "outputs"]},
+    {"name": "dependencies", "asks": "Which exact code revisions implement working capital, debt, cash and runway for the selected producer?"},
+    {"name": "evidence_requirements", "asks": "Which input vintage, source rights, validation protocol and counterexamples are required for an answer?"}
+  ]
+}

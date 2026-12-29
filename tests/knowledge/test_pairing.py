@@ -32,10 +32,11 @@ from knowledge.pairing_cases import (
     render,
     rows,
 )
-from knowledge_support import refuses
+from knowledge_support import refuses, right
 from pydantic import ValidationError
 
 from gefi_model.canonical import digest
+from gefi_model.errors import GefiModelError
 from gefi_model.knowledge.datasets import DatasetStore
 from gefi_model.knowledge.lineage import DatasetMeaning, SourceFamily
 from gefi_model.knowledge.pairing import PairDecision, Pairing, _solve
@@ -97,6 +98,22 @@ def test_a_decision_ends_with_each_change_behind_it() -> None:
         change(world)
         refuses("pair_changed", world.pairs.confirm, A, found)
         world.pairs.confirm(A, world.pairs.decide(A, given, target))
+
+
+def test_a_decision_crossing_an_expiry_is_not_returned(monkeypatch: pytest.MonkeyPatch) -> None:
+    world, given, target = aliased(*NEXT)
+    expires = "2026-02-02T00:00:00Z"
+    world.research.decide_right(right("commercial", "file-1", decided_at=TODAY, expires_at=expires))
+    inner = world.pairs._decide
+
+    def cross(*args: Any, **kwargs: Any) -> PairDecision:
+        decision = inner(*args, **kwargs)
+        world.clock.now = expires
+        return decision
+
+    monkeypatch.setattr(world.pairs, "_decide", cross)
+    with pytest.raises(GefiModelError, match="permission_changed"):
+        world.pairs.decide(A, given, target)
 
 
 def test_a_withdrawn_statement_or_source_ends_the_pair() -> None:

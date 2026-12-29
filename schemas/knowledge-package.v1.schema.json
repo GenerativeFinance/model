@@ -403,6 +403,21 @@
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
       "title": "Tenant",
       "type": "string"
+    },
+    "vintage_sha256": {
+      "anyOf": [
+        {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A verified input/target pairing, when supplied.",
+      "title": "Vintage Sha256"
     }
   },
   "required": [
@@ -418,6 +433,7 @@
     "dependencies",
     "slots_sha256",
     "assembly_sha256",
+    "vintage_sha256",
     "slots",
     "permissions",
     "problems",

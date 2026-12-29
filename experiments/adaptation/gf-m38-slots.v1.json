@@ -19,7 +19,7 @@
     },
     {
       "name": "runway_definition",
-      "asks": "What does each runway figure mean, and how do the static and the projected one differ?",
+      "asks": "What formulas define static and projected runway, and which derivation does each cited result use?",
       "engine": [],
       "models": []
     },
@@ -42,7 +42,7 @@
     },
     {
       "name": "burn_assumptions",
-      "asks": "Which receipts, payments, hires and funding are in the burn, and which are not?",
+      "asks": "Which receipts, payments, hires and funding assumptions apply in each supported scenario?",
       "engine": [],
       "models": []
     },
@@ -64,7 +64,7 @@
     },
     {
       "name": "temporal_validity",
-      "asks": "For how long may an observation, a scenario and a result be used?",
+      "asks": "Which input vintage, source rights and validation evidence are required before reusing a result?",
       "engine": [],
       "models": []
     },

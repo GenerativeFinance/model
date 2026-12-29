@@ -1,0 +1,18 @@
+{
+  "contract": "gefi.model.knowledge-slots.v1",
+  "model_id": "GF-M32",
+  "engine_version": "vc-valuation-1.0.0",
+  "author": "session-e",
+  "slots": [
+    {"name": "scope", "asks": "Which venture valuation questions does this routed producer version support?", "engine": ["scope"]},
+    {"name": "valuation_basis", "asks": "How does the engine relate exit estimates, investment timing and the required return? Cite each supported formula."},
+    {"name": "inputs", "asks": "Which inputs are required, and which supplied assumptions need review?", "engine": ["inputs"]},
+    {"name": "units", "asks": "Which currency, minor unit, rounding and return scale are used?", "engine": ["units", "rounding"]},
+    {"name": "timing", "asks": "What valuation date, horizon and timing assumptions are part of the calculation?", "engine": ["horizon"]},
+    {"name": "applicable_scenarios", "asks": "For which scenarios are the inputs and expected interpretations supported by evidence?"},
+    {"name": "limitations", "asks": "When does the method give insufficient evidence, including missing inputs and inadmissible assumptions?", "engine": ["limitations", "missingValues"]},
+    {"name": "tool_contract", "asks": "Which explicit routed producer owns the numbers, and which alternative version does the product declare separately?", "engine": ["inputs", "outputs"]},
+    {"name": "dependencies", "asks": "Which exact cash, debt and discounting dependencies affect the result?"},
+    {"name": "evidence_requirements", "asks": "Which dated observations, rights, validation protocol and contrary cases are needed to support a result?"}
+  ]
+}

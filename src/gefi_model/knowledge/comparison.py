@@ -48,7 +48,9 @@ class _Component(_Read):
     state: Literal["complete", "incomplete"]
     reasons: tuple[str, ...]
     experiment_id: Identifier
+    definition_id: Identifier
     version: Identifier
+    entry: str | None
     declaration: _Declaration
     kernel: _Kernel | None
     imports: tuple[_Import, ...]
@@ -128,7 +130,19 @@ def dependencies(
     except ValidationError:
         raise Refused("comparison_malformed") from None
     require(component.experiment_id == name, "comparison_malformed")
-    if component.version != engine_version:
+    engine = card.engine(engine_version)
+    if engine is None or component.version != engine_version or component.definition_id != model_id:
         return UNKNOWN  # It compared another version of this model.
     evidence = digest([card.commit, entry])
-    return Dependencies(closure="complete" if component.sound else "incomplete", evidence_sha256=evidence)
+    wanted = {part.path: part.sha256 for part in engine.parts}
+    actual = {part.path: part.sha256 for part in component.imports}
+    pinned = (
+        component.kernel is not None
+        and (component.kernel.path, component.kernel.sha256) == (engine.module.path, engine.module.sha256)
+        and (component.declaration.path, component.declaration.sha256)
+        == (engine.declaration.path, engine.declaration.sha256)
+        and component.entry == engine.entry
+        and len(actual) == len(component.imports)
+        and actual == wanted
+    )
+    return Dependencies(closure="complete" if component.sound and pinned else "incomplete", evidence_sha256=evidence)
