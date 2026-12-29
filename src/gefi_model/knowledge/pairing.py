@@ -107,9 +107,12 @@ class Pairing:
     def decide(self, access: Access, input_id: str, target_id: str) -> PairDecision:
         """Refuse a pair that leaks. Otherwise say whether the lineage proves that it does not."""
         for _ in range(3):
+            now = self.data.now
             before = self._revision()
+            next_change = next((stamp for stamp in self.data.changes() if stamp > now), None)
             found = self._decide(access, input_id, target_id)
-            if self._revision() == before:
+            later = self.data.now
+            if self._revision() == before and now <= later and (next_change is None or later < next_change):
                 return found
         raise Refused("pair_changed_meanwhile")
 
@@ -137,7 +140,7 @@ class Pairing:
         return found
 
     def _revision(self) -> tuple[str, str]:
-        return self.data.audit_head(), self.data.research.audit_head()
+        return self.data.audit_head(), self.data.research.revision()
 
     def _decide(self, access: Access, input_id: str, target_id: str) -> PairDecision:
         given, given_use = self.data.view(access, input_id)

@@ -11,9 +11,10 @@ from typing import Any
 
 import pytest
 from knowledge.package_cases import FILE, PURPOSE, SLOTS, SOUND, TEMPLATE, Bench, grant, render
+from knowledge.pairing_cases import DAY2, NEXT, TODAY, aliased, rows
 from knowledge.test_datasets import A, B, Desk, cell
 from knowledge.test_library import commit
-from knowledge_support import FAR, H, refuses, right
+from knowledge_support import FAR, H, evidence, refuses, right, source
 
 from gefi_model.config import Settings
 from gefi_model.contracts.common import Integration
@@ -21,6 +22,7 @@ from gefi_model.knowledge.cli import COMMANDS
 from gefi_model.knowledge.datasets import Access, DatasetStore
 from gefi_model.knowledge.package import (
     PERMISSIONS,
+    Compiler,
     Dependencies,
     Held,
     KnowledgePackage,
@@ -29,6 +31,7 @@ from gefi_model.knowledge.package import (
     coverage,
     public,
 )
+from gefi_model.knowledge.rights import Rights, Subject
 
 SOON = "2026-02-01T00:00:00Z"
 
@@ -189,6 +192,24 @@ def test_the_owner_of_a_table_needs_its_purpose_and_clearance(bench: Bench, monk
     assert slot(bench.package(made), "cash_basis").blocked == ("no_claim_available",)
 
 
+def test_another_revision_cannot_borrow_the_loaded_delivery(bench: Bench) -> None:
+    research = bench.desk.research
+    research.register_source(source("ledger", revision="r2"))
+    for use in ("storage", "index", "rag"):
+        research.decide_right(right(use, "ledger", revision="r2"))
+    bench.grants.append(grant("ledger", revision="r2"))
+    bench.claim("new-ledger", "ledger", evidence=(evidence("ledger", "r2"),))
+    bench.knowledge = [(name, "new-ledger" if name == "cash_basis" else claim_id) for name, claim_id in bench.knowledge]
+    denied = slot(bench.package(), "cash_basis")
+    assert denied.blocked == ("no_claim_available",)
+    assert denied.claims == ()
+    node = research.register_derivative(
+        "unimported-revision", kind="answer", use="rag", parents=["source:ledger@r2"], actor="importer"
+    )
+    subject = Subject(kind="derivative", identity=node)
+    assert Rights(bench.desk.data).state(A, subject, "retrieval", PURPOSE).reasons == ("subject_unknown",)
+
+
 @pytest.mark.parametrize(
     ("kind", "lost"),
     [("redistribution", "display"), ("commercial", "calculation"), ("training", "adaptation")],
@@ -263,6 +284,59 @@ def test_a_kept_package_ends_for_good(bench: Bench, change: Callable[[Bench], No
     assert held.problems("retrieval") == [reason]
 
 
+def test_a_live_dependent_engine_change_invalidates_a_warm_package(bench: Bench) -> None:
+    revised = {"model-startup": SOUND}
+
+    def dependencies(model: str, version: str, integration: Integration) -> Dependencies:
+        return revised.get(model, SOUND)
+
+    bench.compiler = Compiler(
+        bench.product.library(), bench.desk.data, lambda: bench.grants, dependency_reader=dependencies
+    )
+    held = bench.held()
+    assert held.problems("retrieval") == []
+    revised["model-startup"] = Dependencies(closure="complete", evidence_sha256=H("another dependency snapshot"))
+    assert held.problems("retrieval") == ["package_changed"]
+    revised["model-startup"] = SOUND
+    assert held.problems("display") == ["package_changed"]
+
+
+def test_unsettled_grants_cannot_be_used_to_compile(bench: Bench) -> None:
+    steps = iter(value for _ in range(3) for value in ((grant(),), ()))
+    bench.compiler.grants = lambda: next(steps)
+    refuses("changed_meanwhile", bench.package)
+
+
+def test_a_target_only_correction_ends_the_bound_package(bench: Bench) -> None:
+    world, given, target = aliased(*NEXT, desk=bench.desk)
+    vintage = world.pairs.decide(A, given, target)
+    assembly = bench.assembly()
+    package = bench.package(assembly, vintage=vintage)
+    assert package.vintage_sha256 == vintage.digest()
+    assert package.complete
+    held = Held(bench.compiler, package, assembly, bench.slots, A, vintage=vintage)
+    assert held.problems("evaluation") == []
+    unbound = Held(bench.compiler, package, assembly, bench.slots, A)
+    assert unbound.problems("retrieval") == ["package_of_another_request"]
+    world.file("out", "file-correction", rows(("c1", "bank-a", "cash", DAY2, "11")), at=TODAY)
+    corrected = world.pairs.decide(A, given, target)
+    assert corrected.input_sha256 == vintage.input_sha256
+    assert corrected.target_sha256 == vintage.target_sha256
+    assert corrected.corrections_digest != vintage.corrections_digest
+    assert held.problems("evaluation") == ["pair_changed"]
+    assert held.problems("retrieval") == ["pair_changed"]
+
+
+def test_a_package_cannot_apply_knowledge_from_after_the_bound_input(bench: Bench) -> None:
+    world, given, target = aliased(*NEXT, desk=bench.desk)
+    vintage = world.pairs.decide(A, given, target)
+    bench.claim("later-units", "guide", known_at=TODAY)
+    bench.knowledge = [(name, "later-units" if name == "units" else claim_id) for name, claim_id in bench.knowledge]
+    denied = slot(bench.package(vintage=vintage), "units")
+    assert denied.blocked == ("knowledge_after_input_cutoff",)
+    assert denied.claims == ()
+
+
 def test_a_short_grant_ends_a_package_at_that_moment(bench: Bench) -> None:
     bench.grants = [grant(expires_at=SOON)]
     held = bench.held()
@@ -279,6 +353,14 @@ def test_a_write_about_something_else_changes_nothing(bench: Bench) -> None:
     bench.desk.research.confirm_fresh("guide", "r1", actor="importer", fresh_until="2027-06-01T00:00:00Z")
     bench.desk.deliver("more", cell("r2", period="2026-01-05", known="2026-01-06T00:00:00Z"))
     assert held.problems("retrieval") == []
+
+
+def test_a_shorter_source_freshness_window_limits_a_warm_package(bench: Bench) -> None:
+    held = bench.held()
+    bench.desk.research.confirm_fresh("guide", "r1", actor="importer", fresh_until=SOON)
+    assert held.problems("retrieval") == []
+    bench.desk.clock.now = SOON
+    assert held.problems("retrieval") == ["package_expired"]
 
 
 def test_an_older_copy_of_a_store_does_not_revive_a_package(bench: Bench) -> None:
@@ -333,6 +415,14 @@ def test_the_coverage_names_every_definition_and_invents_none(bench: Bench) -> N
     assert (table["ready_for_review"], table["qualified"], table["packages"]) == (0, 0, 1)
     assert "no_package" in coverage(library, [bench.slots], [])["rows"]["model-runway"]
     refuses("slots_of_unknown_model", coverage, library, [bench.slots.model_copy(update={"model_id": "GF-T9"})], [])
+
+
+def test_another_product_revision_cannot_fill_current_coverage(bench: Bench) -> None:
+    stale = bench.package().model_copy(update={"product_commit": "b" * 40})
+    report = coverage(bench.compiler.library, [bench.slots], [stale])
+    assert "package_revision_mismatch" in report["rows"]["model-runway"]
+    alias = bench.slots.model_copy(update={"model_id": "model-runway"})
+    refuses("slots_repeated", coverage, bench.compiler.library, [bench.slots, alias], [stale])
 
 
 def test_the_slots_of_the_pilot_are_whole() -> None:

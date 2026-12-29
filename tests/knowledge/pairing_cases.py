@@ -11,7 +11,7 @@ import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).parents[1]))
@@ -25,6 +25,9 @@ from gefi_model.knowledge.lineage import DatasetMeaning, SourceFamily
 from gefi_model.knowledge.pairing import Pairing
 from gefi_model.knowledge.products import ProductTerms
 from gefi_model.knowledge.tabular import COLUMNS, FieldRule, TableRule, TotalRule, ViewRequest
+
+if TYPE_CHECKING:
+    from knowledge.test_datasets import Desk
 
 FILE = Path(__file__).parents[2] / "experiments/adaptation/pairing-cases.v1.json"
 PURPOSE = "credit_review"
@@ -55,10 +58,10 @@ CASH: tuple[Row, ...] = (("r1", "bank-a", "cash", DAY1, "10"), ("r2", "bank-b", 
 class World:
     """One input dataset `in` and one target dataset `out`, with as much lineage as a case gives them."""
 
-    def __init__(self, path: Any = ":memory:") -> None:
-        self.clock = FakeClock(EARLY)
-        self.research = store(clock=self.clock)
-        self.data = DatasetStore(path, self.research)
+    def __init__(self, path: Any = ":memory:", *, desk: Desk | None = None) -> None:
+        self.clock = desk.clock if desk else FakeClock(EARLY)
+        self.research = desk.research if desk else store(clock=self.clock)
+        self.data = desk.data if desk else DatasetStore(path, self.research)
         self.pairs = Pairing(self.data)
 
     def dataset(self, name: str, *fields: str, derived: bool = False, total: bool = False, access: Access = A) -> None:
@@ -144,9 +147,10 @@ def aliased(
     stated: bool = True,
     scheme: str = "syn-banks",
     known: str = "2026-01-02T00:00:00Z",
+    desk: Desk | None = None,
 ) -> Pair:
     """The input holds two cash values. The target comes later, from another source and another dataset."""
-    world = World()
+    world = World(desk=desk)
     world.dataset("in", "cash")
     world.dataset("out", name)
     world.file("in", "file-1", rows(*CASH), at=EARLY)

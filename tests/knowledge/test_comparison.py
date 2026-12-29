@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from copy import deepcopy
+from functools import cache
 from typing import Any
 
 import pytest
@@ -14,6 +15,7 @@ from knowledge_support import H, refuses
 from gefi_model.canonical import digest
 from gefi_model.contracts.common import Integration
 from gefi_model.knowledge.comparison import dependencies, read_comparison
+from gefi_model.knowledge.library import EngineCard
 from gefi_model.knowledge.package import UNKNOWN, Dependencies
 
 Raw = dict[str, Any]
@@ -29,16 +31,25 @@ def commit(bench: Bench) -> str:
     return next(iter(bench.compiler.library.cards.values())).commit
 
 
+@cache
+def anchor() -> EngineCard:
+    engine = Bench().compiler.library.cards["model-runway"].engine(VERSION)
+    assert engine is not None
+    return engine
+
+
 def component(**over: Any) -> Raw:
-    whole = {"sha256": H("kernel"), "stated": H("kernel"), "state": "verified", "path": "engine/runway.py"}
+    engine = anchor()
     return {
         "state": "complete",
         "reasons": [],
         "experiment_id": "GF-T1",
+        "definition_id": "model-runway",
         "version": VERSION,
-        "declaration": {"path": "declared/runway.json", "sha256": H("declaration"), "state": "verified"},
-        "kernel": whole,
-        "imports": [{"path": "engine/shared.py", "sha256": H("shared"), "pinned": H("shared")}],
+        "entry": engine.entry,
+        "declaration": {**engine.declaration.to_wire(), "state": "verified"},
+        "kernel": {**engine.module.to_wire(), "stated": engine.module.sha256, "state": "verified"},
+        "imports": [{**part.to_wire(), "pinned": part.sha256} for part in engine.parts],
         "not_pinned": [],
         "record_sha256": H("row"),
         "qualified": "no_record",
@@ -76,8 +87,11 @@ def test_the_evidence_follows_the_files_and_not_only_the_register(bench: Bench) 
     moved = component(imports=[{"path": "engine/shared.py", "sha256": H("new"), "pinned": H("new")}])
     assert moved["record_sha256"] == component()["record_sha256"]
     after = known(bench, moved)
-    assert after.closure == "complete"
+    assert after.closure == "incomplete"
     assert after.evidence_sha256 != before.evidence_sha256
+    corrected = known(bench, component(protocol={"sha256": H("new-protocol")}))
+    assert corrected.closure == "complete"
+    assert corrected.evidence_sha256 != before.evidence_sha256
 
 
 @pytest.mark.parametrize(
@@ -96,6 +110,10 @@ def test_the_evidence_follows_the_files_and_not_only_the_register(bench: Bench) 
         {"kernel": {**component()["kernel"], "state": "differs"}},
         {"declaration": {**component()["declaration"], "state": "missing"}},
         {"declaration": {**component()["declaration"], "sha256": None}},
+        {"declaration": {**component()["declaration"], "sha256": H("another-declaration")}},
+        {"imports": []},
+        {"imports": component()["imports"] * 2},
+        {"entry": "another.entry"},
     ],
 )
 def test_complete_is_not_taken_on_trust(bench: Bench, over: Raw) -> None:
@@ -110,6 +128,7 @@ def test_what_was_not_compared_is_unavailable(bench: Bench) -> None:
     assert known(bench, component(), at="9" * 40) == UNKNOWN
     assert known(bench, component(experiment_id="GF-T2")) == UNKNOWN
     assert known(bench, component(version="runway-2.0.0")) == UNKNOWN
+    assert known(bench, component(definition_id="model-valuation")) == UNKNOWN
     gone = {"experiment_id": "GF-T1", "state": "unavailable", "reasons": ["version_ambiguous"]}
     assert known(bench, gone) == UNKNOWN
     refuses("model_unknown", known, bench, component(), model="GF-T9")

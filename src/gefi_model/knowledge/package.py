@@ -10,8 +10,11 @@ does not say yes again.
 
 from __future__ import annotations
 
+import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from functools import cache
 from typing import Annotated, Any, ClassVar, Literal, Self, get_args
 
 from pydantic import Field, model_validator
@@ -35,6 +38,7 @@ from gefi_model.knowledge.assembly import problems as assembly_problems
 from gefi_model.knowledge.contracts import Claim, ClaimKind
 from gefi_model.knowledge.datasets import Access, DatasetStore
 from gefi_model.knowledge.library import EngineCard, Library, Section, SpecialistCard
+from gefi_model.knowledge.pairing import PairDecision, Pairing
 from gefi_model.knowledge.policy import Refused, require, same
 from gefi_model.knowledge.products import DataUse
 
@@ -177,6 +181,7 @@ class KnowledgePackage(Contract):
     dependencies: Dependencies
     slots_sha256: Digest
     assembly_sha256: Digest
+    vintage_sha256: Digest | None = Field(default=None, description="A verified input/target pairing, when supplied.")
     slots: tuple[SlotState, ...]
     permissions: tuple[PermissionState, ...]
     problems: tuple[Code, ...] = Field(description="Everything that is open, over all slots and the engine.")
@@ -200,22 +205,36 @@ class KnowledgePackage(Contract):
 
     def substance(self) -> str:
         """What the package rests on. Heads and times are left out: unrelated writes do not change it."""
-        body = self.model_dump(
-            mode="json", exclude={"research_head", "data_head", "compiled_at", "expires_at", "product_commit"}
-        )
+        body = self.model_dump(mode="json", exclude={"research_head", "data_head", "compiled_at", "expires_at"})
         for slot in body["slots"]:
             for item in slot["claims"]:
                 del item["expires_at"]
         return digest(body)
 
 
+@dataclass(frozen=True)
+class _Snapshot:
+    heads: tuple[str, str]
+    revision: str
+    library: Library
+    grants: tuple[ProjectGrant, ...]
+    dependencies: Dependencies
+    related: tuple[tuple[str, Dependencies], ...]
+
+
 class Compiler:
     """Joins the owners. `grants` is asked at every use, so a withdrawn grant counts at once."""
 
     def __init__(
-        self, library: Library, data: DatasetStore, grants: Callable[[], Iterable[ProjectGrant]] = tuple
+        self,
+        library: Library,
+        data: DatasetStore,
+        grants: Callable[[], Iterable[ProjectGrant]] = tuple,
+        *,
+        dependency_reader: Callable[[str, str, Integration], Dependencies] | None = None,
     ) -> None:
         self.library, self.data, self.grants = library, data, grants
+        self.dependency_reader = dependency_reader
 
     def package(
         self,
@@ -224,18 +243,57 @@ class Compiler:
         access: Access,
         purpose: str,
         dependencies: Dependencies = UNKNOWN,
+        *,
+        vintage: PairDecision | None = None,
     ) -> KnowledgePackage:
         """Ask everything. A state that changes meanwhile never comes out."""
         require(purpose in access.purposes, "purpose_not_permitted")
         for _ in range(TRIES):
-            heads = self.heads()
-            made = self._package(assembly, wanted, access, purpose, dependencies, heads)
-            if self.heads() == heads and (made.expires_at is None or self.data.now < made.expires_at):
+            now = self.data.now
+            observed = self._snapshot(assembly, wanted, access, purpose, dependencies)
+            if vintage is not None:
+                require(vintage.tenant == access.tenant, "view_unknown")
+                require(vintage.purposes == (purpose, purpose), "vintage_purpose_mismatch")
+                require(
+                    vintage.integration == self.data.integration == assembly.integration, "vintage_integration_mismatch"
+                )
+                Pairing(self.data).confirm(access, vintage)
+            made = self._package(assembly, wanted, access, purpose, observed, vintage, now)
+            settled = self._snapshot(assembly, wanted, access, purpose, dependencies)
+            later = self.data.now
+            if observed == settled and now <= later and (made.expires_at is None or later < made.expires_at):
                 return made
         raise Refused("changed_meanwhile")
 
     def heads(self) -> tuple[str, str]:
         return self.data.research.audit_head(), self.data.audit_head()
+
+    def _snapshot(
+        self, assembly: SpecialistAssembly, wanted: SlotList, access: Access, purpose: str, fallback: Dependencies
+    ) -> _Snapshot:
+        officers = self.data.research.policy.rights_officers
+        library, read = self.library, self.dependency_reader
+        grants = (
+            g
+            for g in self.grants()
+            if g.decided_by in officers and access.tenant in g.tenants and purpose in g.purposes
+        )
+        roots = fallback
+        related = []
+        if read is not None:
+            roots = read(assembly.model_id, assembly.engine_version, assembly.integration)
+            for name in sorted({model for slot in wanted.slots for model in slot.models}):
+                model_id = library.resolve(name)
+                if model_id is not None and (routed := _routed(library.cards[model_id])) is not None:
+                    related.append((name, read(model_id, routed.version, assembly.integration)))
+        return _Snapshot(
+            self.heads(),
+            self.data.research.revision(),
+            library,
+            tuple(sorted(grants, key=lambda grant: grant.digest())),
+            roots,
+            tuple(related),
+        )
 
     def _package(
         self,
@@ -243,24 +301,31 @@ class Compiler:
         wanted: SlotList,
         access: Access,
         purpose: str,
-        dependencies: Dependencies,
-        heads: tuple[str, str],
+        observed: _Snapshot,
+        vintage: PairDecision | None,
+        now: str,
     ) -> KnowledgePackage:
-        research, now = self.data.research, self.data.now
-        require(self.library.resolve(wanted.model_id) == assembly.model_id, "slots_of_another_model")
+        research, library = self.data.research, observed.library
+        require(library.resolve(wanted.model_id) == assembly.model_id, "slots_of_another_model")
         require(wanted.engine_version == assembly.engine_version, "slots_of_another_engine")
-        card = self.library.cards.get(assembly.model_id)
+        card = library.cards.get(assembly.model_id)
         engine = card.engine(assembly.engine_version) if card else None
         if card is None or engine is None:
             raise Refused("engine_version_unknown")
-        grants = [g for g in self.grants() if g.decided_by in research.policy.rights_officers]
         by_slot: dict[str, dict[str, str]] = {}
         for item in assembly.knowledge:
             by_slot.setdefault(item.concept, {})[item.claim_id] = item.claim_sha256
+
+        @cache
+        def may(source: str, revision: str, permission: Permission) -> bool:
+            return self._may(source, revision, permission, observed.grants, access, purpose)
+
+        related = dict(observed.related)
         states = [
-            self._slot(slot, by_slot.get(slot.name, {}), engine, grants, access, purpose)
+            self._slot(slot, by_slot.get(slot.name, {}), library, engine, observed.grants, access, may, now,
+                       vintage.input_cutoff if vintage else None, related)
             for slot in sorted(wanted.slots, key=lambda s: s.name)
-        ]
+        ]  # fmt: skip
         open_ = [code for state in states for code in state.blocked]
         # What the assembly says about its knowledge can concern somebody else's, so this tells only what the tenant may
         # know. Each of the three cases blocks every permission.
@@ -269,13 +334,16 @@ class Compiler:
             whole = ["concepts_differ_from_slots"]
         else:
             whole = [] if HIDDEN in open_ else self._withdrawn(assembly)
-        own = [p for p in assembly_problems(assembly, self.library, research) if not p.startswith(_ABOUT_KNOWLEDGE)]
+        own = [p for p in assembly_problems(assembly, library, research) if not p.startswith(_ABOUT_KNOWLEDGE)]
+        dependencies = observed.dependencies
         engine_open = [*own, *([] if dependencies.closure == "complete" else [f"dependencies_{dependencies.closure}"])]
         if not assembly.evaluations:
             engine_open.append("evaluations_not_stated")
         problems = tuple(sorted(set(open_ + whole + engine_open)))
         claims = [c for state in states for c in state.claims]
         ends = [c.expires_at for c in claims]
+        if vintage is not None:
+            ends.extend(t for t in self.data.changes() if t > now)
         return KnowledgePackage(
             tenant=access.tenant,
             purpose=purpose,
@@ -288,6 +356,7 @@ class Compiler:
             dependencies=dependencies,
             slots_sha256=wanted.digest(),
             assembly_sha256=assembly.digest(),
+            vintage_sha256=vintage.digest() if vintage is not None else None,
             slots=tuple(states),
             permissions=tuple(
                 PermissionState(permission=p, blocked=_objections(p, states, whole, engine_open)) for p in PERMISSIONS
@@ -295,8 +364,8 @@ class Compiler:
             problems=problems,
             complete=not problems,
             knowledge_as_of=max((c.known_at for c in claims), default=None),
-            research_head=heads[0],
-            data_head=heads[1],
+            research_head=observed.heads[0],
+            data_head=observed.heads[1],
             compiled_at=now,
             expires_at=min(ends, default=None),
             integration=assembly.integration,
@@ -315,17 +384,23 @@ class Compiler:
         self,
         slot: Slot,
         claim_ids: Mapping[str, str],
+        library: Library,
         engine: EngineCard,
         grants: Sequence[ProjectGrant],
         access: Access,
-        purpose: str,
+        may: Callable[[str, str, Permission], bool],
+        now: str,
+        cutoff: str | None,
+        related: Mapping[str, Dependencies],
     ) -> SlotState:
         blocked: list[str] = []
         claims = []
         for claim_id, sha256 in sorted(claim_ids.items()):
-            found = self._claim(claim_id, grants, access, purpose)
+            found = self._claim(claim_id, grants, access, may, now)
             if isinstance(found, UsedClaim) and found.claim_sha256 != sha256:
                 blocked.append("claim_changed")
+            elif isinstance(found, UsedClaim) and cutoff is not None and found.known_at > cutoff:
+                blocked.append("knowledge_after_input_cutoff")
             elif isinstance(found, UsedClaim):
                 claims.append(found)
             else:
@@ -336,7 +411,7 @@ class Compiler:
             blocked.append("rests_on_a_proposal")
         facts = {fact: _stated(engine, fact) for fact in slot.engine}
         blocked += [f"engine_{fact.lower()}_not_stated" for fact, value in facts.items() if not value]
-        parts = {model: self._model(model) for model in sorted(slot.models)}
+        parts = {model: self._model(library, model, related.get(model)) for model in sorted(slot.models)}
         blocked += [code for _, code in parts.values() if code]
         stated = {"facts": facts, "models": {m: sha256 for m, (sha256, _) in parts.items()}}
         return SlotState(
@@ -346,18 +421,28 @@ class Compiler:
             blocked=tuple(sorted(set(blocked))),
         )
 
-    def _model(self, name: str) -> tuple[str | None, str | None]:
+    def _model(self, library: Library, name: str, evidence: Dependencies | None) -> tuple[str | None, str | None]:
         """The engines of a definition that this one leans on, and what is wrong with them."""
-        found = self.library.resolve(name)
-        card: SpecialistCard | None = self.library.cards[found] if found else None
+        found = library.resolve(name)
+        card: SpecialistCard | None = library.cards[found] if found else None
         if card is None:
             return None, "dependency_model_unknown"
-        routed = [e for e in card.engines if e.routed]
-        if len(routed) != 1:  # Which version is meant is the product's choice, and never the newest by name.
+        routed = _routed(card)
+        if routed is None:
             return None, "dependency_engine_not_routed"
-        return routed[0].basis(), "dependency_engine_has_problems" if routed[0].problems else None
+        basis = routed.basis() if evidence is None else digest([routed.basis(), evidence.evidence_sha256])
+        if routed.problems:
+            return basis, "dependency_engine_has_problems"
+        return basis, f"dependency_evidence_{evidence.closure}" if evidence and evidence.closure != "complete" else None
 
-    def _claim(self, claim_id: str, grants: Sequence[ProjectGrant], access: Access, purpose: str) -> UsedClaim | str:
+    def _claim(
+        self,
+        claim_id: str,
+        grants: Sequence[ProjectGrant],
+        access: Access,
+        may: Callable[[str, str, Permission], bool],
+        now: str,
+    ) -> UsedClaim | str:
         research = self.data.research
         row = research.row("SELECT digest, body, state FROM claims WHERE claim_id = ?", claim_id)
         if row is None or row["body"] is None:
@@ -365,7 +450,7 @@ class Compiler:
         claim = Claim.model_validate_json(row["body"])
         whole = self._with_ancestors(claim)
         sources = sorted({(e.source_id, e.revision) for c in whole for e in c.evidence})
-        shared = {p for p in PERMISSIONS if all(self._may(s, r, p, grants, access, purpose) for s, r in sources)}
+        shared = {p for p in PERMISSIONS if all(may(s, r, p) for s, r in sources)}
         if "retrieval" not in shared:
             return HIDDEN  # Nothing else about it is said, not even that it exists.
         problems = research.problems(claim_id, "rag")
@@ -389,7 +474,7 @@ class Compiler:
             rights_sha256=self._rights(sources, grants, access.tenant),
             permissions=tuple(allowed),
             known_at=max(c.known_at for c in whole),
-            expires_at=self._end(whole, sources, grants, access, purpose),
+            expires_at=self._end(whole, sources, grants, access, now),
         )
 
     def _with_ancestors(self, claim: Claim) -> list[Claim]:
@@ -414,10 +499,10 @@ class Compiler:
         purpose: str,
     ) -> bool:
         """Positive evidence only: data of this tenant, or a grant of a source that nobody loaded as data."""
-        loaded = self.data.delivery_of(source_id)
+        loaded = self.data.source_delivery(source_id)
         if loaded:
-            delivery, tenant = loaded
-            return tenant == access.tenant and not (
+            delivery, tenant, imported = loaded
+            return (tenant, imported) == (access.tenant, revision) and not (
                 self.data.delivery_problems(delivery, NEEDS[permission][1], purpose)
                 or not self.data.needed_for_delivery(delivery) <= access.clearances
             )
@@ -453,10 +538,10 @@ class Compiler:
         sources: Iterable[tuple[str, str]],
         grants: Sequence[ProjectGrant],
         access: Access,
-        purpose: str,
+        now: str,
     ) -> str:
         """The first end of any claim, right, grant, delivery or fresh reading behind it, whichever use it serves."""
-        now, research = self.data.now, self.data.research
+        research = self.data.research
         ends = {c.expires_at for c in claims}
         for source_id, revision in sources:
             ends.add(self._revision(source_id, revision)["fresh_until"])
@@ -472,10 +557,16 @@ class Compiler:
                     ends |= {grant.expires_at, *([grant.withdrawn_at] if grant.withdrawn_at else [])}
             if self.data.delivery_of(source_id):
                 ends |= set(self.data.changes())  # It can name more than needed, and never less.
-        return min(end for end in ends if end > now)
+        return min((end for end in ends if end > now), default=now)
 
 
 _ABOUT_KNOWLEDGE = ("knowledge_", "assembly_", "concept_", "concepts_")
+
+
+def _routed(card: SpecialistCard) -> EngineCard | None:
+    """Choose only the version explicitly routed in the product."""
+    engines = [engine for engine in card.engines if engine.routed]
+    return engines[0] if len(engines) == 1 else None
 
 
 def _stated(engine: EngineCard, fact: EngineFact) -> object:
@@ -521,51 +612,68 @@ class Held:
         assembly: SpecialistAssembly,
         wanted: SlotList,
         access: Access,
+        *,
+        vintage: PairDecision | None = None,
     ) -> None:
         self.package = package
         self._compiler, self._assembly, self._wanted, self._access = compiler, assembly, wanted, access
+        self._slots_sha256 = wanted.digest()
+        self._vintage = vintage
         self._ended: str | None = None
-        self._asked: tuple[object, ...] | None = None
+        self._asked: _Snapshot | None = None
         self._seen = (package.research_head, package.data_head)
         self._last = package.compiled_at
+        self._expires_at = package.expires_at
 
     def problems(self, permission: Permission) -> list[str]:
         """Why the package may not serve this now. It says no more than the package itself did."""
         if self._ended is None:
-            self._ended = self._check()
+            try:
+                self._ended = self._check()
+            except Refused as problem:
+                self._ended = str(problem.code)
+            except (sqlite3.Error, OSError):
+                self._ended = "package_evidence_unavailable"
         if self._ended:
             return [self._ended]
         return next(list(p.blocked) for p in self.package.permissions if p.permission == permission)
 
     def _check(self) -> str | None:
         package, data = self.package, self._compiler.data
-        if (package.tenant, package.assembly_sha256) != (self._access.tenant, self._assembly.digest()):
+        if (
+            package.tenant != self._access.tenant
+            or package.assembly_sha256 != self._assembly.digest()
+            or package.slots_sha256 != self._slots_sha256
+            or package.purpose not in self._access.purposes
+            or package.vintage_sha256 != (self._vintage.digest() if self._vintage is not None else None)
+        ):
             return "package_of_another_request"
         now = data.now
         if now < self._last:
             return "clock_went_back"
         self._last = now
-        if package.expires_at is not None and now >= package.expires_at:
+        if self._expires_at is not None and now >= self._expires_at:
             return "package_expired"
         if not (data.research.has_event(self._seen[0]) and data.has_event(self._seen[1])):
             return "store_older_than_package"
-        heads = self._compiler.heads()
-        asked = (
-            *heads,
-            data.research.revision(),
-            self._compiler.library,
-            *sorted(g.digest() for g in self._compiler.grants()),
+        asked = self._compiler._snapshot(
+            self._assembly, self._wanted, self._access, package.purpose, package.dependencies
         )
         if asked != self._asked:
-            try:
-                current = self._compiler.package(
-                    self._assembly, self._wanted, self._access, package.purpose, package.dependencies
-                )
-            except Refused as problem:
-                return str(problem.code)
+            current = self._compiler.package(
+                self._assembly, self._wanted, self._access, package.purpose, package.dependencies, vintage=self._vintage
+            )
             if current.substance() != package.substance():
                 return "package_changed"
-            self._seen, self._asked = heads, asked
+            self._seen, self._asked = (current.research_head, current.data_head), asked
+            if current.expires_at is not None and (self._expires_at is None or current.expires_at < self._expires_at):
+                self._expires_at = current.expires_at
+        later = data.now
+        if later < now:
+            return "clock_went_back"
+        self._last = later
+        if self._expires_at is not None and later >= self._expires_at:
+            return "package_expired"
         return None
 
 
@@ -603,9 +711,20 @@ def binding(package: KnowledgePackage, template: Mapping[str, Any], *, name: str
 
 def coverage(library: Library, wanted: Iterable[SlotList], packages: Iterable[KnowledgePackage]) -> dict[str, Any]:
     """For every definition, why no package can be reviewed yet. It makes no card and suggests no specialist."""
-    slots = {library.resolve(w.model_id): w for w in wanted}
-    require(None not in slots, "slots_of_unknown_model")
-    made = {p.model_id: p for p in packages}
+    slots: dict[str, dict[str, SlotList]] = {}
+    for wanted_slot in wanted:
+        model_id = library.resolve(wanted_slot.model_id)
+        if model_id is None:
+            raise Refused("slots_of_unknown_model")
+        versions = slots.setdefault(model_id, {})
+        require(wanted_slot.engine_version not in versions, "slots_repeated")
+        versions[wanted_slot.engine_version] = wanted_slot
+    made: dict[tuple[str, str], KnowledgePackage] = {}
+    for package in packages:
+        key = (package.model_id, package.engine_version)
+        require(key not in made, "package_repeated")
+        require(package.model_id in library.cards, "package_of_unknown_model")
+        made[key] = package
     rows = {}
     for model_id, card in sorted(library.cards.items()):
         reasons = [] if card.engines else ["no_engine_declared"]
@@ -616,10 +735,27 @@ def coverage(library: Library, wanted: Iterable[SlotList], packages: Iterable[Kn
             reasons.append("no_admitted_evidence")
         if model_id not in slots:
             reasons.append("slots_not_listed")
-        elif model_id not in made:
-            reasons.append("no_package")
         else:
-            reasons += made[model_id].problems
+            gaps: list[tuple[str, ...]] = []
+            for version, listed in slots[model_id].items():
+                engine = card.engine(version)
+                package_at = made.get((model_id, version))
+                if engine is None:
+                    gaps.append(("slot_engine_unknown",))
+                elif package_at is None:
+                    gaps.append(("no_package",))
+                elif (
+                    package_at.product_commit != card.commit
+                    or package_at.definition != card.version
+                    or package_at.engine_sha256 != engine.digest()
+                    or package_at.basis_sha256 != engine.basis()
+                    or package_at.slots_sha256 != listed.digest()
+                ):
+                    gaps.append(("package_revision_mismatch",))
+                else:
+                    gaps.append(package_at.problems)
+            if all(gaps):
+                reasons += [reason for gap in gaps for reason in gap]
         rows[model_id] = sorted(set(reasons))
     return {
         "report": "gefi.model.knowledge-coverage.v1",
@@ -627,6 +763,8 @@ def coverage(library: Library, wanted: Iterable[SlotList], packages: Iterable[Kn
         "definitions": len(rows),
         "refused_definitions": len(library.refused),
         "slots_listed": len(slots),
+        "slot_versions_listed": sum(len(versions) for versions in slots.values()),
+        "declared_engine_records": sum(len(card.engines) for card in library.cards.values()),
         "packages": len(made),
         "ready_for_review": sum(not r for r in rows.values()),
         "qualified": 0,

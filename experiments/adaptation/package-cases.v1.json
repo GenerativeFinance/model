@@ -533,8 +533,9 @@
           "slot": "units"
         }
       ],
-      "slots_sha256": "d1b5efc005b262656c71aae9976909e8d63ec8218872823e470feb0ae101353b",
-      "tenant": "tenant-a"
+      "slots_sha256": "66ad0f4380edfa8d288f11b3f5fae7051ee1b4ac2b920b5a1984a13910deb8cf",
+      "tenant": "tenant-a",
+      "vintage_sha256": null
     },
     "summary": {
       "complete": true,
