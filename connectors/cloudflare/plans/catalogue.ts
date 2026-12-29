@@ -38,7 +38,7 @@ const binding = closed({
   target: text(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$/),
 });
 
-const deploy = closed({
+const deployFields = {
   worker: name,
   bundleDigest: sha,
   configDigest: sha,
@@ -47,7 +47,13 @@ const deploy = closed({
   lifecycleDigest: orNull(sha),
   databases: list(closed({ ref, position: integer(0, 9999), journalDigest: sha }), 8),
   traffic: list(percent, 6, 1),
-});
+};
+const legacyDeploy = closed(deployFields);
+const sourcedDeploy = closed({ ...deployFields, sourceSha: text(/^[0-9a-f]{40}$/) });
+const deploy: Check = (value, path) => {
+  const shape = value !== null && typeof value === "object" && Object.hasOwn(value, "sourceSha") ? sourcedDeploy : legacyDeploy;
+  shape(value, path);
+};
 
 const queue = closed({ name, retentionSeconds: integer(60, 1_209_600), deliveryDelaySeconds: seconds });
 const dns = closed({

@@ -75,7 +75,7 @@ function project(type: string, state: unknown, unknown: unknown, scope: ImportSc
     }
   }
   for (const [key, value] of Object.entries(isEmpty(unknown) ? {} : object(unknown, "unknown values"))) {
-    if (value !== false && Object.hasOwn(mapping.fields, key)) throw new Refusal("import_value_unknown", "a planned value is known only after the change");
+    if (value !== false && !COMPUTED.has(key)) throw new Refusal("import_value_unknown", "a planned value is known only after the change");
   }
   return found;
 }
@@ -92,6 +92,9 @@ function change(address: unknown, type: string, action: string, before: JsonObje
   if (ref === null) throw new Refusal("import_target_unknown", "an address has no reference in the inventory");
   const kind = TYPES[type]!.kind;
   lookup(kind, action);
+  if ((action === "create") !== (before === null) || (action === "retire") !== (after === null)) {
+    throw new Refusal("import_invalid", "the exported before and after states do not match the action");
+  }
   const updateFields = kind === "d1_database" ? ["readReplication"] : kind === "r2_bucket" ? ["storageClass"] : null;
   const desired = action === "retire" ? null : action === "update" && updateFields !== null && after !== null
     ? Object.fromEntries(updateFields.map((key) => [key, after[key] ?? null]))
@@ -173,6 +176,7 @@ export function importPulumi(input: unknown, scope: ImportScope): Imported {
     if (action === undefined) throw new Refusal("unsupported_action", "the tool plans an action with no counterpart here");
     const mapped = PULUMI_TYPES[type];
     if (mapped === undefined) throw new Refusal("import_type_unsupported", "a resource type has no mapping");
+    if (old != null && next != null && old["type"] !== next["type"]) throw new Refusal("import_invalid", "the resource type changed between states");
     const inputs = (state: Record<string, unknown> | null | undefined): JsonObject | null => {
       if (state === null || state === undefined) return null;
       const values = Object.entries(object(state["inputs"], "inputs")).filter(([key]) => key !== "__defaults");

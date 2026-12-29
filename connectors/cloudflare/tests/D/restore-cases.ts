@@ -2,8 +2,9 @@
 //
 // Four things can then be from different days: the store, the last record of the witness, the ledger of the approvals and
 // the scan. A case says which of them is old and what has to come out: accepted, held for a person, or denied.
+import { OPERATIONS } from "../../index.ts";
 import type { Result } from "../../index.ts";
-import { later } from "../../plans/core.ts";
+import { digest, later } from "../../plans/core.ts";
 import type { JsonObject } from "../../plans/core.ts";
 import type { Part } from "../../release/connector.ts";
 import { signAs } from "../../release/certification/world.ts";
@@ -128,8 +129,10 @@ const count = (make: (s: Stack) => Work): number => make(stack()).steps.length;
 const outcome = (s: Stack, end: string, earlier: { calls: number; effects: number }): Outcome => {
   s.ledger.journal.verify("demo-gefi");
   const effects = s.effects().length - earlier.effects;
+  const calls = s.calls.slice(earlier.calls);
+  const commands = calls.filter((operation) => OPERATIONS.get(operation)!.mutates).length;
   const ms = spent.splice(0).reduce((sum, item) => sum + item, 0);
-  return { end, reads: s.calls.length - earlier.calls - effects, commands: effects, effects, ms };
+  return { end, reads: calls.length - commands, commands, effects, ms };
 };
 
 /** Works until `upTo`, with a backup after `saved` steps. The witness hears of every step, or only of those before the backup. */
@@ -290,6 +293,29 @@ export function restores(): Case[] {
     return outcome(h.s, "denied", before);
   });
 
+  add("a prior decision does not cover a different snapshot with the same findings", async () => {
+    const h = await some();
+    const before = counted(h);
+    const decision = decide(h.s, h.first.reconciliation!);
+    const revised = (sight: Sight): Sight => ({ ...sight, snapshot: digest([sight.snapshot, "new scan"]) });
+    const check = open(h, h.generation, decision, revised);
+    equal(codes(check), codes(h.first), "the findings have not changed");
+    equal(check.reason, "decision_about_something_else", "the reviewed evidence has changed");
+    await nothingMoves(h, h.work.parts);
+    equal(h.s.effects().length, before.effects, "effects");
+    return outcome(h.s, "held", before);
+  });
+  add("a prior decision does not cover a new approval checkpoint", async () => {
+    const h = await some();
+    const before = counted(h);
+    const decision = decide(h.s, h.first.reconciliation!);
+    const result = h.gate.open(h.generation, () => ({ ...h.s.situation(), approvals: digest("updated checkpoint") }),
+      authorityOf(h.s), h.s.host.clock, decision);
+    equal(result.reason, "decision_about_something_else", "the checkpoint has changed");
+    await nothingMoves(h, h.work.parts);
+    equal(h.s.effects().length, before.effects, "effects");
+    return outcome(h.s, "held", before);
+  });
   add("the world moves between the decision and the opening", async () => {
     const h = await some();
     const before = counted(h);
@@ -368,10 +394,12 @@ export function restores(): Case[] {
   add("a stop by a person while it is closed", async () => {
     const h = await some();
     const before = counted(h);
-    h.s.book.stop(h.work.parts[0]!.planDigest);
     const receipts = h.s.book.report(h.work.parts[0]!.planDigest)!.receipts;
-    equal(open(h, h.generation).reconciliation!.digest, h.first.reconciliation!.digest, "nothing was written to the journal");
+    h.s.book.stop(h.work.parts[0]!.planDigest);
+    const after = open(h, h.generation).reconciliation!;
+    equal(after.journal, h.first.reconciliation!.journal, "nothing was written to the release journal");
     equal(h.s.book.report(h.work.parts[0]!.planDigest)!.receipts, receipts, "receipts");
+    equal(h.gate.closed(), "restore_not_reconciled", "the environment stays closed");
     return outcome(h.s, "held", before);
   });
   // The process ends around each write to the witness.

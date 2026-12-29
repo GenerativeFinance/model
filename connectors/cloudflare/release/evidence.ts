@@ -209,7 +209,8 @@ export function usablePreflight(evidence: (ref: string) => ResourceEvidence): Pr
     if (usable) return [];
     if (state === "absent") return ["target_missing"];
     if (state !== "present") return ["state_not_observed"];
-    return [...(expired ? ["inventory_stale"] : []), ...(serving === null ? [] : ["serving_unknown"])];
+    const blockers = [...(expired ? ["inventory_stale"] : []), ...(serving === null ? [] : ["serving_unknown"])];
+    return blockers.length === 0 ? ["state_not_observed"] : blockers;
   };
 }
 

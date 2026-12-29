@@ -203,6 +203,8 @@ test("from cf_plan to a verified release of two Workers in steps, across a new p
     const document = s.book.document(parts[0]!.planDigest)! as any;
     assert.equal(digest(document), parts[0]!.planDigest);
     assert.equal(file.release, document.release.digest);
+    assert.equal(file.journalJob, s.book.report(parts[0]!.planDigest)!.job);
+    assert.equal(file.sourceSha, s.world.release.source_sha);
     assert.equal(file.artifactDigest, document.artifact_digest);
     assert.equal(file.approval.approvalId, approvals[0]);
     assert.deepEqual(file.steps.map((item: any) => item.observed), document.steps.map((item: any) => item.state_digest));

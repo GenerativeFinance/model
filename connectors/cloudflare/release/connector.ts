@@ -20,7 +20,7 @@ import { Journal } from "./journal.ts";
 import type { Receipt, Store } from "./journal.ts";
 import { bodyDigest, deploymentBody, GatewayProvider, handle, servingDigest, settingDigest, UPLOADED, versionRef } from "./live.ts";
 import type { Origins, Serving } from "./live.ts";
-import { treeDigest } from "./manifest.ts";
+import { identityOf, treeDigest } from "./manifest.ts";
 import type { Built, Identity } from "./manifest.ts";
 import type { RestoreGate } from "./restore.ts";
 import { VERSION_EVIDENCE } from "./evidence.ts";
@@ -100,6 +100,10 @@ const MOVED = new Set([
 ]);
 const reasonOf = (code: string, otherwise: Reason): Reason => (SAFE.has(code) ? (code as Reason) : otherwise);
 
+const deploysWorker = (change: PlannedChange): boolean => change.kind === "worker" && change.action === "deploy";
+const releaseDigest = (plan: ChangePlan, identity: Identity | null): string =>
+  plan.changes.some(deploysWorker) ? digest({ plan: plan.planDigest, identity }) : plan.planDigest;
+
 export class ReleaseBook {
   readonly #host: Host;
   readonly #journal: Journal;
@@ -118,21 +122,30 @@ export class ReleaseBook {
   publish(plan: ChangePlan, extras: Extras = {}): readonly Part[] {
     intact(plan);
     const { site } = this.#host;
-    const identity = extras.identity ?? null;
+    const deploys = plan.changes.some(deploysWorker);
+    const identity = deploys ? identityOf({ ok: true, release: extras.identity }) : null;
+    if (deploys && identity === null) throw new Refusal("artifact_differs", "this release has no exact build identity");
     const recovers = extras.recovers ?? null;
-    const release = { digest: plan.planDigest, resource_keys: plan.changes.map((change) => site.resourceKey(change.ref)) };
+    const repairs = recovers === null ? null : this.#policyRelease(recovers);
+    const release = { digest: releaseDigest(plan, identity), resource_keys: plan.changes.map((change) => site.resourceKey(change.ref)) };
     const made = plan.changes.map((change, position): Omit<Entry, "release"> => {
       const { operation, kind, artifact, version, steps, desired, body } = this.#shape(plan, change, extras);
       const document: JsonObject = {
         contract: "gefi.cloudflare.plan.v2", project: plan.project, environment: plan.environment, profile_digest: site.profileDigest,
         operation, kind, ref: change.ref, resource_key: site.resourceKey(change.ref), base_state_digest: steps[0]!["state_digest"]!,
         artifact_digest: artifact, max_cost_microusd: change.estimate?.microusd ?? 0, created_at: plan.createdAt, expires_at: plan.expiresAt,
-        desired_state_digest: desired, version_ref: version, recovers, steps,
+        desired_state_digest: desired, version_ref: version, recovers: repairs, steps,
         release: { ...release, position, depends_on: plan.changes.slice(0, position).map((_, index) => index) },
       };
       const planDigest = digest(document);
       return { planDigest, ref: change.ref, bundleDigest: artifact, jobRef: handle("job", planDigest), document, body, plan, position, identity, recovers };
     });
+    if (deploys) {
+      const key = `releaseidentities/${plan.planDigest}`;
+      if (!this.#host.store.putOnce(key, release.digest) && this.#host.store.get(key) !== release.digest) {
+        throw new Refusal("artifact_differs", "this plan already names another build identity");
+      }
+    }
     const parts = made.map((item) => item.planDigest);
     for (const item of made) {
       const entry: Entry = { ...item, release: parts };
@@ -143,6 +156,11 @@ export class ReleaseBook {
       this.#entries.set(entry.planDigest, entry);
     }
     return made.map(({ planDigest, ref, bundleDigest, jobRef }) => ({ planDigest, ref, bundleDigest, jobRef }));
+  }
+
+  /** Policy names the build-bound release. The engine names the job that owns the environment. */
+  #policyRelease(job: string): string {
+    return this.#host.store.get(`releaseidentities/${job}`) ?? job;
   }
 
   /** The exact requests of one change, in Session B's terms. */
@@ -161,10 +179,11 @@ export class ReleaseBook {
       };
     }
     if (change.kind === "worker" && change.action === "deploy") {
-      const desired = change.desired as unknown as { worker: string; bundleDigest: string; configDigest: string; traffic: readonly number[]; bindings: Json };
+      const desired = change.desired as unknown as { worker: string; sourceSha?: string; bundleDigest: string; configDigest: string; traffic: readonly number[]; bindings: Json };
       const files = built.find((item) => item.worker === desired.worker);
       if (files === undefined || treeDigest(files.bundle) !== desired.bundleDigest || sha256(files.config) !== desired.configDigest) throw new Refusal("artifact_differs", "these are not the bytes of the plan");
-      if (identity === null || identity.manifest_digest !== plan.artifactDigest) throw new Refusal("artifact_differs", "this is not the release of the plan");
+      if (identity === null || identity.manifest_digest !== plan.artifactDigest ||
+        (desired.sourceSha !== undefined && desired.sourceSha !== identity.source_sha)) throw new Refusal("artifact_differs", "this is not the release of the plan");
       const { active } = before!.state as unknown as { active: readonly Serving[] };
       const current = this.#host.inventory.versions(change.ref).find((item) => item.version === active[0]!.version);
       if (current === undefined || !same(current.bindings as unknown as Json, desired.bindings)) throw new Refusal("binding_change_unsupported", "this path takes the bindings over from the version in use");
@@ -221,8 +240,9 @@ export class ReleaseBook {
     const part = document["release"] as JsonObject;
     const change = plan.changes[position];
     const deploys = change?.action === "deploy" && change.kind === "worker";
-    return part["digest"] === plan.planDigest && part["position"] === position && change?.ref === ref && document["ref"] === ref
-      && document["recovers"] === recovers && document["artifact_digest"] === bundleDigest && jobRef === handle("job", planDigest)
+    return part["digest"] === releaseDigest(plan, identity) && part["position"] === position && change?.ref === ref && document["ref"] === ref
+      && this.#policyRelease(plan.planDigest) === part["digest"]
+      && document["recovers"] === (recovers === null ? null : this.#policyRelease(recovers)) && document["artifact_digest"] === bundleDigest && jobRef === handle("job", planDigest)
       && (deploys ? body !== null && first!["body_digest"] === bodyDigest(body) && identity?.manifest_digest === plan.artifactDigest : body === null)
       && release.length === plan.changes.length && release[position] === planDigest && release.every((item, index) => {
         const other = item === planDigest ? null : this.#host.store.get(`book/${item}`);
@@ -521,8 +541,9 @@ export class ReleaseBook {
       }];
     });
     const body: JsonObject = {
-      contract: "gefi.cloudflare.change-evidence.d1", integration: "simulated", qualifies: false, planDigest, release: entry.plan.planDigest, ref: entry.ref,
-      operation: operationOf(entry.plan.changes[entry.position]!), artifactDigest: entry.bundleDigest, manifestDigest: entry.identity?.manifest_digest ?? null,
+      contract: "gefi.cloudflare.change-evidence.d1", integration: "simulated", qualifies: false, planDigest, release: this.#policyRelease(entry.plan.planDigest),
+      journalJob: entry.plan.planDigest, ref: entry.ref, operation: operationOf(entry.plan.changes[entry.position]!),
+      artifactDigest: entry.bundleDigest, manifestDigest: entry.identity?.manifest_digest ?? null, sourceSha: entry.identity?.source_sha ?? null,
       approval: approvals.find((item) => item["target"] === entry.ref) ?? null, steps, state: report.state, reason: report.reason, complete: this.#confirmed(entry, planDigest),
       unresolved: report.unresolved, claims: { ...report.claims }, receipts: report.receipts, head: report.head,
     };
