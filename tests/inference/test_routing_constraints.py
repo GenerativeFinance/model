@@ -219,8 +219,8 @@ OTHER_QUANTITY = [
 ]
 
 
-def _asked(text: str, name: str, amount: str) -> list[str]:
-    inputs = {name: {"amount": amount, "unit": "percent"}}
+def _asked(text: str, name: str, amount: str, unit: str = "percent") -> list[str]:
+    inputs = {name: {"amount": amount, "unit": unit}}
     return consistency.conflicts(text, period=None, currency=None, inputs=inputs, signed=(name,), calculates=True)
 
 
@@ -243,3 +243,127 @@ def test_a_forecast_with_a_growth_rate_reaches_a_proposal(words: str) -> None:
     )
     assert (found["state"], found["conflicts"]) == ("proposed", [])
     assert found["executed"] is found["authoritative"] is False
+
+
+# The same with words that the list of quantities does not have, a direction behind the amount, money and basis points
+KNOWN_BY_ITS_WORDS = [
+    ("forecast 12% growth rate for revenue", "growth", "12", "percent"),
+    ("forecast 12% growth for the next quarters", "growth", "12", "percent"),
+    ("forecast 12% growth in 2027", "growth", "12", "percent"),
+    ("forecast with strong growth of 12%", "growth", "12", "percent"),
+    ("forecast with our annual growth of 12%", "growth", "12", "percent"),
+    ("forecast at 12% top-line growth", "growth", "12", "percent"),
+    ("forecast if the company grows by 12%", "growth", "12", "percent"),
+    ("forecast if it grows by 12%", "growth", "12", "percent"),
+    ("forecast a 12% increase in revenue", "growth", "12", "percent"),
+    ("forecast a 12% drop in sales", "growth", "-12", "percent"),
+    ("forecast a rise of 12%", "growth", "12", "percent"),
+    ("runway with a 20% cut in costs", "cost_change", "-20", "percent"),
+    ("runway with a 20% increase in expenses", "cost_change", "20", "percent"),
+    ("runway after a 20% reduction of our costs", "cost_change", "-20", "percent"),
+    ("runway if we cut costs by 20%", "cost_change", "-20", "percent"),
+    ("runway if our costs would then fall by 20%", "cost_change", "-20", "percent"),
+    ("runway if costs suddenly fall by 20%", "cost_change", "-20", "percent"),
+    ("what if rates were to rise by 5%", "shift", "5", "percent"),
+    ("runway if monthly costs increase by 20%", "cost_change", "20", "percent"),
+    ("runway if we reduce spending on costs by 20%", "cost_change", "-20", "percent"),
+    ("Our runway if we raise 500000 EUR from investors", "funding", "500000", "EUR"),
+    ("How long is our runway with 500000 EUR of new funding?", "funding", "500000", "EUR"),
+    ("Runway after a 500000 EUR round", "funding", "500000", "EUR"),
+    ("Runway with a loan of 500000 EUR", "funding", "500000", "EUR"),
+    ("Runway if we close a 500000 EUR seed round", "funding", "500000", "EUR"),
+    ("Runway if we always keep 50000 EUR in cash", "minimum_balance", "50000", "EUR"),
+    ("Runway with a minimum balance of 50000 EUR", "minimum_balance", "50000", "EUR"),
+    ("Runway if we get 500000 EUR in January", "funding", "500000", "EUR"),
+    ("Runway if costs come down 20%", "cost_change", "-20", "percent"),
+    ("Runway with 20% lower costs", "cost_change", "-20", "percent"),
+    ("Runway with 20% higher expenses", "cost_change", "20", "percent"),
+    ("Runway if we cut 20% of our costs", "cost_change", "-20", "percent"),
+    ("Runway with costs 20% lower", "cost_change", "-20", "percent"),
+    ("Runway if costs are 20% higher", "cost_change", "20", "percent"),
+    ("Runway if costs went up 20%", "cost_change", "20", "percent"),
+    ("Forecast with revenue up 12%", "growth", "12", "percent"),
+    ("Forecast assuming sales increase 12%", "growth", "12", "percent"),
+    ("Cash flow forecast, 12% growth", "growth", "12", "percent"),
+    ("Cash flow forecast at 12%", "growth", "12", "percent"),
+    ("Value the round at 30%", "target_return", "30", "percent"),
+    ("Value the round if investors want 30%", "target_return", "30", "percent"),
+    ("Value the round with investors getting a 30% return", "target_return", "30", "percent"),
+    ("Value the round with 30% dilution for founders", "dilution", "30", "percent"),
+    ("What if rates go up 100 basis points?", "shift", "100", "bps"),
+    ("Impact of a 100 bps hike", "shift", "100", "bps"),
+    ("Impact of a 100 bps parallel shift", "shift", "100", "bps"),
+    ("Impact of a 100 bps rise in the yield curve", "shift", "100", "bps"),
+    ("Runway if the company cuts costs by 20%", "cost_change", "-20", "percent"),
+    ("Runway if Acme grows costs by 20%", "cost_change", "20", "percent"),
+    ("NPV at 8%", "discount_rate", "8", "percent"),
+    ("NPV using 8% as the discount rate", "discount_rate", "8", "percent"),
+    ("NPV with a WACC of 8%", "discount_rate", "8", "percent"),
+]
+ANOTHER_BY_ITS_WORDS = [
+    ("forecast 12% growth rate for costs", "growth", "12", "percent"),
+    ("forecast at 12% wage growth", "growth", "12", "percent"),
+    ("forecast with wage growth of 12%", "growth", "12", "percent"),
+    ("forecast with headcount growth of 12%", "growth", "12", "percent"),
+    ("forecast with 12% growth in headcount", "growth", "12", "percent"),
+    ("forecast with 12% growth of wages", "growth", "12", "percent"),
+    ("forecast with growth in wages of 12%", "growth", "12", "percent"),
+    ("forecast if wages grow by 12%", "growth", "12", "percent"),
+    ("forecast if headcount grows by 12%", "growth", "12", "percent"),
+    ("forecast if our margin rises by 12%", "growth", "12", "percent"),
+    ("runway if wages fall by 20%", "cost_change", "-20", "percent"),
+    ("runway if churn rises by 20%", "cost_change", "20", "percent"),
+    ("runway if wages would fall by 20%", "cost_change", "-20", "percent"),
+    ("forecast a 12% increase in wages", "growth", "12", "percent"),
+    ("forecast a 12% rise in costs", "growth", "12", "percent"),
+    ("runway with a 20% drop in revenue", "cost_change", "-20", "percent"),
+    ("runway with a 20% increase in costs", "cost_change", "-20", "percent"),
+    ("runway with a 20% cut in costs", "cost_change", "20", "percent"),
+    ("forecast a 12% drop in revenue", "growth", "12", "percent"),
+    ("runway if we cut wages by 20%", "cost_change", "-20", "percent"),
+    ("runway if we reduce headcount by 20%", "cost_change", "-20", "percent"),
+    ("what if inflation rises by 5%", "shift", "5", "percent"),
+    ("forecast at 12% inflation", "growth", "12", "percent"),
+    ("NPV with 8% inflation", "discount_rate", "8", "percent"),
+    ("Runway with 20% higher costs", "cost_change", "-20", "percent"),
+    ("Runway with 20% lower costs", "cost_change", "20", "percent"),
+    ("Runway with costs 20% lower", "cost_change", "20", "percent"),
+    ("Runway with 20% lower wages", "cost_change", "-20", "percent"),
+    ("Runway if we lose 20% of our customers", "cost_change", "-20", "percent"),
+    ("Runway if we fire 20% of our staff", "cost_change", "-20", "percent"),
+    ("Runway with 20% fewer employees", "cost_change", "-20", "percent"),
+    ("Forecast with 12% more customers", "growth", "12", "percent"),
+    ("Forecast with 12% churn", "growth", "12", "percent"),
+    ("Forecast with churn of 12%", "growth", "12", "percent"),
+    ("Forecast with inflation at 12%", "growth", "12", "percent"),
+    ("Forecast with 12% higher prices", "growth", "12", "percent"),
+    ("Forecast if customers pay 12% later", "growth", "12", "percent"),
+    ("Forecast with a 12% margin", "growth", "12", "percent"),
+    ("Runway if costs go up 20%", "cost_change", "-20", "percent"),
+    ("Runway if the salaries of the team drop 20%", "cost_change", "-20", "percent"),
+    ("Runway if we pay 500000 EUR of tax", "funding", "500000", "EUR"),
+    ("Runway if we lose 500000 EUR", "funding", "500000", "EUR"),
+    ("Forecast with 12% wage inflation", "growth", "12", "percent"),
+    ("Value it with an exit multiple growing 30%", "target_return", "30", "percent"),
+    ("Impact of a 100 bps wider spread", "shift", "100", "bps"),
+]
+
+
+@pytest.mark.parametrize(("text", "name", "amount", "unit"), KNOWN_BY_ITS_WORDS)
+def test_the_words_around_an_amount_agree(text: str, name: str, amount: str, unit: str) -> None:
+    assert _asked(text, name, amount, unit) == []
+
+
+@pytest.mark.parametrize(("text", "name", "amount", "unit"), ANOTHER_BY_ITS_WORDS)
+def test_an_unknown_quantity_or_the_other_direction_is_asked_back(text: str, name: str, amount: str, unit: str) -> None:
+    assert _asked(text, name, amount, unit) != []
+
+
+def test_a_rise_behind_the_amount_never_passes_as_a_cut() -> None:
+    template = next(c for c in CASES["cases"] if c["text"] == "What is our runway if costs fall by 20%?")
+    assert template["inputs"]["cost_change"]["amount"] == "-20"
+    found = finance_scenarios.answer(
+        {**template, "text": "What is our runway with a 20% increase in costs?"}, RuleRouter(), CATALOGUE
+    )
+    assert (found["state"], found["conflicts"]) == ("clarify", ["direction:cost_change"])
+    assert all(part["proposal"] is None for part in found["parts"])
