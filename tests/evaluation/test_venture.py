@@ -175,3 +175,47 @@ def test_paper_notices_one_minor_unit_and_its_own_mistakes() -> None:
     assert arithmetic.paper(wrong) == ["sum:projection.periods.0.closingMinor"]
     tie = {**sheet, "sums": [], "digits": 0, "rounded": [["151", "101", "3", "2"]]}
     assert arithmetic.paper(tie) == ["rounding:151"]
+
+
+def test_replay_is_bound_to_disclosures_and_derived_comparisons() -> None:
+    kept = composed()
+    with pytest.raises(EvalError, match="result_manifest_mismatch"):
+        composed(("disclosures.exit_metric_basis", ""), kept=kept)
+    kept["comparisons"][0]["state"] = "undefined"
+    with pytest.raises(EvalError, match="result_altered"):
+        composed(kept=kept)
+
+
+def test_replay_checks_a_refused_dependency_receipt() -> None:
+    class RefusedStartup:
+        authority, digest = ENGINE.authority, ENGINE.digest
+
+        def __call__(self, model: str, value: dict[str, Any]) -> dict[str, Any]:
+            return {"error": "STARTUP_REFUSED"} if model == "GF-M31" else ENGINE(model, value)
+
+    base = manifest()
+    result = venture.compose(base, RefusedStartup(), workspace=SPACE)
+    assert result["answers"]["runway"] == {"error": "UPSTREAM_REFUSED"}
+    assert composed(kept=result)["result_digest"] == result["result_digest"]
+    result["receipts"]["runway"]["depends_on"] = []
+    with pytest.raises(EvalError, match="receipt_altered"):
+        composed(kept=result)
+
+
+def test_replay_checks_complete_receipt_identity() -> None:
+    kept = composed()
+    receipt = kept["receipts"]["valuation"]
+    receipt["authority"] = "product_kernel"
+    receipt["digest"] = digest({k: v for k, v in receipt.items() if k != "digest"})
+    with pytest.raises(EvalError, match="receipt_stale"):
+        composed(kept=kept)
+
+
+def test_a_cash_flow_cannot_be_owned_by_a_model_that_does_not_post_it() -> None:
+    result = composed(("flows.0.owner", "valuation"))
+    assert result["state"] == "not_reconciled"
+    assert {(finding["node"], finding["code"]) for finding in result["findings"]} == {
+        ("startup", "flow_owner_mismatch"),
+        ("runway", "flow_owner_mismatch"),
+    }
+    assert next(row for row in result["comparisons"] if row["left"] == "startup.closing_cash")["state"] == "stopped"

@@ -63,7 +63,7 @@ def guarded(candidate: Candidate) -> Candidate:
 
     def call(operation: str, value: dict[str, Any]) -> dict[str, Any]:
         try:
-            answer = candidate(operation, value)
+            answer = candidate(operation, deepcopy(value))
         except Exception as error:  # noqa: BLE001
             return {"error": f"CRASH:{type(error).__name__}"}
         if not isinstance(answer, dict) or not (set(answer) == {"value"} or set(answer) == {"error"}):
@@ -74,7 +74,8 @@ def guarded(candidate: Candidate) -> Candidate:
             return {"error": "ANSWER_NOT_CANONICAL"}
         if _costly(answer):
             return {"error": "ANSWER_NUMBER_TOO_LARGE"}
-        return answer
+        # A later call may reuse the candidate's output buffer. Keep the answer this call actually returned.
+        return deepcopy(answer)
 
     return call
 
@@ -321,7 +322,7 @@ def _readable(kind: str, check: Callable[..., list[str]], *given: Any) -> list[s
 
 def evaluate(candidate: Candidate, *, tolerance_digest: str, seed: int = 20261224) -> dict[str, Any]:
     """Run every case. `tolerance_digest` is the value declared before the run, and it must still match the file."""
-    candidate, policy = guarded(candidate), tolerances()
+    call, policy = guarded(candidate), tolerances()
     if digest(policy) != tolerance_digest:
         raise EvalError("tolerance_changed", "the tolerance file is not the one that was declared")
     rows = []
@@ -329,11 +330,11 @@ def evaluate(candidate: Candidate, *, tolerance_digest: str, seed: int = 2026122
         operation, value = case["operation"], case["input"]
         if operation == "simulate":
             value = {**value, "seed": seed}
-        answer = candidate(operation, value)
+        answer = call(operation, value)
         findings = [f"hand:{p}" for p in _hand(case, answer, policy)]
-        if digest(candidate(operation, deepcopy(value))) != digest(answer):
+        if digest(call(operation, value)) != digest(answer):
             findings.append("replay:same_input_differs")
-        if operation == "simulate" and identical(candidate(operation, {**value, "seed": seed + 1}), answer):
+        if operation == "simulate" and identical(call(operation, {**value, "seed": seed + 1}), answer):
             findings.append("replay:seed_ignored")
         if operation in reference.OPERATIONS:
             expected = reference.answer(operation, value)

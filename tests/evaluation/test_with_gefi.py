@@ -29,6 +29,7 @@ from gefi_model.evaluation import (
 from gefi_model.evaluation import explanation_examples as explanations
 from gefi_model.evaluation.canonical import EvalError, digest, load
 from gefi_model.evaluation.corporate import arithmetic, product_suite, runner, sweep
+from gefi_model.evaluation.derivation import venture as derivation
 from gefi_model.evaluation.forecast import harness, methods, scenarios
 from gefi_model.evaluation.forecast.data import generate
 from gefi_model.evaluation.historical import git, replay_all
@@ -225,6 +226,34 @@ def test_venture_kernels_meet_every_hand_value(product: Path) -> None:
         assert (timing["state"], timing["calls"]) == ("passed", {"cold": 3, "replay": 0})
     finally:
         engine.close()
+
+
+@pytest.mark.parametrize(("exit_equity", "post_money", "pre_money"), [("5", "2", "1"), ("7", "4", "3")])
+def test_valuation_half_minor_unit_ties(product: Path, exit_equity: str, post_money: str, pre_money: str) -> None:
+    config = venture.changed(
+        venture.load_cases()["manifest"],
+        [
+            ["nodes.1.input.investmentMinor", "1"],
+            ["nodes.1.input.exitMetricMinor", exit_equity],
+            ["nodes.1.input.exitMultiplePpm", 1_000_000],
+            ["nodes.1.input.target.valuePpm", 2_000_000],
+            ["nodes.1.input.dilutionRounds", []],
+        ],
+    )["nodes"][1]["input"]
+    engine = engines.ProductEngine(product)
+    try:
+        observed = engine("GF-M32", config)["value"]
+    finally:
+        engine.close()
+    derived = derivation.valuation(config)
+    reference = venture.reference_engine()("GF-M32", config)["value"]
+    # With no dilution or debt, the 2x target gives half the exit equity as post-money.
+    # Round 2.5 down and 3.5 up to the even integer, then subtract the one-unit investment.
+    for answer in (observed, derived):
+        assert answer["impliedPostMoneyExactMinor"] == {"numerator": exit_equity, "denominator": "2"}
+    for answer in (observed, derived, reference):
+        assert (answer["impliedPostMoneyMinor"], answer["impliedPreMoneyMinor"]) == (post_money, pre_money)
+        assert answer["requiredCurrentOwnership"] == {"numerator": "2", "denominator": exit_equity}
 
 
 OBSERVED = "61d787a315a1883012273075efe56de12951be94"
