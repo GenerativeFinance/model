@@ -2,6 +2,9 @@
 
 **Decision: keep a single host.** This is a simulation on declared speeds, prices and power. It cannot support a purchase.
 
+The [capacity follow-up](follow-up.md) records the current queue and batch limits, local mock benchmarks, simulated
+fleet economics and qualification gates.
+
 `simulated.json` compares eight arrangements over the same 8 × 150 synthetic tasks, arriving every 5 minutes on average:
 
 | Arrangement | p95 task time | Model loads | Cost per accepted task |

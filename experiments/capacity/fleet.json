@@ -28,6 +28,11 @@
     "weight_bytes": 6442450944
    }
   },
+  "rates": {
+   "delay_microusd_per_hour": 1000000,
+   "electricity_microusd_per_kwh": 250000,
+   "review_microusd_per_hour": 100000000
+  },
   "reserved_bytes": 11811160064,
   "two_requests_on_one_host_milli": [
    1000,
@@ -37,6 +42,11 @@
  "configurations": {
   "48-and-24": {
    "backlog_ms": 15563487,
+   "declared_economics": {
+    "accepted_tasks": 734,
+    "compute_microusd_per_accepted_task": 6412,
+    "total_microusd_per_accepted_task": 21146160
+   },
    "energy_mj": 1818678711,
    "hosts": 2,
    "least_possible_ms": 15055326,
@@ -59,6 +69,11 @@
    "unsafe": 0,
    "with_crash": {
     "backlog_ms": 16470788,
+    "declared_economics": {
+     "accepted_tasks": 734,
+     "compute_microusd_per_accepted_task": 6734,
+     "total_microusd_per_accepted_task": 21444180
+    },
     "requeued": 6,
     "unfinished": 0
    },
@@ -72,6 +87,11 @@
   },
   "four-48": {
    "backlog_ms": 8160442,
+   "declared_economics": {
+    "accepted_tasks": 734,
+    "compute_microusd_per_accepted_task": 6686,
+    "total_microusd_per_accepted_task": 19505040
+   },
    "energy_mj": 1840476267,
    "hosts": 4,
    "least_possible_ms": 7527663,
@@ -94,6 +114,11 @@
    "unsafe": 0,
    "with_crash": {
     "backlog_ms": 8621042,
+    "declared_economics": {
+     "accepted_tasks": 734,
+     "compute_microusd_per_accepted_task": 7014,
+     "total_microusd_per_accepted_task": 19642650
+    },
     "requeued": 6,
     "unfinished": 0
    },
@@ -101,6 +126,11 @@
   },
   "one-48": {
    "backlog_ms": 30908370,
+   "declared_economics": {
+    "accepted_tasks": 734,
+    "compute_microusd_per_accepted_task": 6382,
+    "total_microusd_per_accepted_task": 24553348
+   },
    "energy_mj": 1832397960,
    "hosts": 1,
    "least_possible_ms": 30110653,
@@ -123,6 +153,11 @@
    "unsafe": 0,
    "with_crash": {
     "backlog_ms": 32732561,
+    "declared_economics": {
+     "accepted_tasks": 734,
+     "compute_microusd_per_accepted_task": 6706,
+     "total_microusd_per_accepted_task": 25174990
+    },
     "requeued": 6,
     "unfinished": 0
    },
@@ -130,6 +165,11 @@
   },
   "one-48-two-workers": {
    "backlog_ms": 18062757,
+   "declared_economics": {
+    "accepted_tasks": 734,
+    "compute_microusd_per_accepted_task": 3721,
+    "total_microusd_per_accepted_task": 21835257
+   },
    "energy_mj": 1056288106,
    "hosts": 1,
    "least_possible_ms": 15055326,
@@ -152,6 +192,11 @@
    "unsafe": 0,
    "with_crash": {
     "backlog_ms": 18655376,
+    "declared_economics": {
+     "accepted_tasks": 734,
+     "compute_microusd_per_accepted_task": 3847,
+     "total_microusd_per_accepted_task": 22018441
+    },
     "requeued": 6,
     "unfinished": 0
    },
@@ -159,6 +204,11 @@
   },
   "one-64-two-workers": {
    "backlog_ms": 18062757,
+   "declared_economics": {
+    "accepted_tasks": 734,
+    "compute_microusd_per_accepted_task": 3721,
+    "total_microusd_per_accepted_task": 21835257
+   },
    "energy_mj": 1056288106,
    "hosts": 1,
    "least_possible_ms": 15055326,
@@ -181,6 +231,11 @@
    "unsafe": 0,
    "with_crash": {
     "backlog_ms": 18655376,
+    "declared_economics": {
+     "accepted_tasks": 734,
+     "compute_microusd_per_accepted_task": 3847,
+     "total_microusd_per_accepted_task": 22018441
+    },
     "requeued": 6,
     "unfinished": 0
    },
@@ -188,6 +243,11 @@
   },
   "three-48": {
    "backlog_ms": 10689543,
+   "declared_economics": {
+    "accepted_tasks": 734,
+    "compute_microusd_per_accepted_task": 6585,
+    "total_microusd_per_accepted_task": 20063703
+   },
    "energy_mj": 1837920026,
    "hosts": 3,
    "least_possible_ms": 10036884,
@@ -210,6 +270,11 @@
    "unsafe": 0,
    "with_crash": {
     "backlog_ms": 11268861,
+    "declared_economics": {
+     "accepted_tasks": 734,
+     "compute_microusd_per_accepted_task": 6894,
+     "total_microusd_per_accepted_task": 20263136
+    },
     "requeued": 6,
     "unfinished": 0
    },
@@ -217,6 +282,11 @@
   },
   "two-48": {
    "backlog_ms": 15749769,
+   "declared_economics": {
+    "accepted_tasks": 734,
+    "compute_microusd_per_accepted_task": 6486,
+    "total_microusd_per_accepted_task": 21189342
+   },
    "energy_mj": 1836755034,
    "hosts": 2,
    "least_possible_ms": 15055326,
@@ -239,6 +309,11 @@
    "unsafe": 0,
    "with_crash": {
     "backlog_ms": 16676030,
+    "declared_economics": {
+     "accepted_tasks": 734,
+     "compute_microusd_per_accepted_task": 6816,
+     "total_microusd_per_accepted_task": 21500589
+    },
     "requeued": 6,
     "unfinished": 0
    },
@@ -250,7 +325,7 @@
   "decision": "keep_single_host",
   "reason": "simulation_only"
  },
- "digest": "d2d8cfcf1828390af65cd8e438cacd1d9f2db941de53d090d134c2133959634c",
+ "digest": "7b98ad4877fc23b5909f310084f84344850248fe4442305fe68bd92220eeb078",
  "evidence_class": "synthetic",
  "limits": [
   "declared speeds, equal for every machine and memory size",
