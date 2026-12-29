@@ -51,6 +51,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(503, {"error": {}}) if FAULT == "loading" else self.reply(200, {"status": "ok"})
         if self.headers.get("Authorization") != f"Bearer {KEY}":
             return self.reply(401, {"error": {}})
+        if FAULT == "slow_props":
+            time.sleep(2)
         self.reply(
             200,
             {
@@ -109,7 +111,11 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(0.05)
         delta(role="assistant", content=None)
         delta(reasoning_content="thinking")
-        if fault == "tool":
+        if fault == "benchmark":
+            for _ in range(200):
+                delta(content=" synthetic")
+            delta("stop")
+        elif fault == "tool":
             for part in ('{"pa', 'th":"src/a.py"}'):
                 delta(
                     tool_calls=[
@@ -138,8 +144,13 @@ class Handler(BaseHTTPRequestHandler):
             delta(content=" there")
             delta("stop")
         if fault != "nousage":
-            self.event({"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 2}})
+            count = 201 if fault == "benchmark" else 2  # includes the reasoning event
+            self.event({"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": count}})
         self.event(b"data: [DONE]\n\n")
+        if fault == "duplicate_done":
+            self.event(b"data: [DONE]\n\n")
+        if fault == "after_done":
+            delta(content="late")
 
 
 class Server(socketserver.ThreadingUnixStreamServer):

@@ -23,7 +23,8 @@ ACTIONS: dict[Kind, str] = {
 # The longest matching prefix wins.
 _PREFIXES: dict[Kind, tuple[str, ...]] = {
     "request": (
-        "request_", "message_", "tool_name", "tool_parameters", "tool_malformed", "schema_", "response_schema",
+        "max_total_tokens", "request_", "message_", "tool_name", "tool_parameters", "tool_malformed", "schema_",
+        "response_schema",
         "context_", "output_limit", "max_output_tokens", "seed", "batch_", "prompt_not_utf8", "model_is_not_for",
         "data_class_unknown", "segment_id", "tool_missing", "tool_unknown_field", "output_tokens", "runtime_cannot",
         "non_canonical_value", "model_has_no_tool_calling",
