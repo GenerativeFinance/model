@@ -361,9 +361,11 @@ def test_an_unknown_quantity_or_the_other_direction_is_asked_back(text: str, nam
 
 def test_a_rise_behind_the_amount_never_passes_as_a_cut() -> None:
     template = next(c for c in CASES["cases"] if c["text"] == "What is our runway if costs fall by 20%?")
-    assert template["inputs"]["cost_change"]["amount"] == "-20"
+    inputs = {"cost_change": {"amount": "-20", "unit": "percent"}}
     found = finance_scenarios.answer(
-        {**template, "text": "What is our runway with a 20% increase in costs?"}, RuleRouter(), CATALOGUE
+        {**template, "text": "What is our runway with a 20% increase in costs?", "inputs": inputs},
+        RuleRouter(),
+        CATALOGUE,
     )
     assert (found["state"], found["conflicts"]) == ("clarify", ["direction:cost_change"])
     assert all(part["proposal"] is None for part in found["parts"])
