@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createConnector, createHostContext, OPERATIONS, RateAccountant } from "../../index.ts";
 import type { Answer, FailureResult, HandlerScope, Ports, ProviderResponse, Result } from "../../index.ts";
+import { MAX_BODY_CHUNKS } from "../../transport/body.ts";
 import {
   ACCOUNT_ID, common, contextInput, demoContext, demoPorts, DemoPolicy, ManualClock, MemoryBudget, MemoryJournal, MockTransport, ok,
   respond, RESOURCES, WORKER_SETTINGS,
@@ -52,6 +53,14 @@ test("429 that outlasts the deadline is returned at once", async () => {
   assert.equal(transport.requests.length, 1);
 });
 
+test("a service Retry-After also holds other calls on the same credential", async () => {
+  const { run, transport } = setup([respond(503, "", { "retry-after": "60" }), good()]);
+  const first = (await run(summary())) as FailureResult;
+  assert.deepEqual([first.error.reason, first.error.retryAfterMs], ["provider_unavailable", 60_000]);
+  assert.equal(reason(await run(summary())), "rate_limited");
+  assert.equal(transport.requests.length, 1);
+});
+
 test("a rate limit is remembered across calls and is separate per credential", async () => {
   const { run, transport } = setup((_, index) => (index === 0 ? respond(200, JSON.stringify({ success: true, result: WORKER_SETTINGS }), { ratelimit: '"default";r=0;t=30' }) : good()));
   assert.equal((await run(summary())).status, "ok");
@@ -89,6 +98,7 @@ test("interrupted and malformed answers never count as data", async (t) => {
     ["HTML", () => respond(200, "<html>", { "content-type": "text/html" }), "provider_schema_changed"],
     ["no envelope", () => respond(200, "[]"), "provider_schema_changed"],
     ["prototype key", () => respond(200, '{"success":true,"result":{"__proto__":{"a":1}}}'), "provider_schema_changed"],
+    ["nonfinite value", () => respond(200, '{"success":true,"result":{"number":1e999}}'), "provider_schema_changed"],
     ["not UTF-8", () => respond(200, Buffer.from([0x22, 0xff, 0x22])), "provider_schema_changed"],
   ];
   for (const [name, reply, expected] of cases) {
@@ -104,6 +114,31 @@ test("an oversized answer is dropped while it is read", async () => {
   assert.equal(chunks, 9);
   const declared = setup([respond(200, "{}", { "content-length": "999999999" })]);
   assert.equal(reason(await declared.run(summary())), "response_too_large");
+});
+
+test("an error while dropping an oversized body preserves the original response error", async () => {
+  let dropped = false;
+  const body: AsyncIterable<Uint8Array> = { [Symbol.asyncIterator]: () => ({
+    next: async () => ({ done: false, value: Buffer.alloc(1) }),
+    return: () => { dropped = true; throw new Error("fixture cleanup failed"); },
+  }) };
+  const { run } = setup([{ status: 200, headers: { "content-length": "999999999" }, body }]);
+  assert.equal(reason(await run(summary())), "response_too_large");
+  assert.equal(dropped, true);
+});
+
+test("the byte limit also bounds work on a stream of empty chunks", async () => {
+  let fragments = 0;
+  const body = (async function* () {
+    for (let i = 0; i <= MAX_BODY_CHUNKS; i += 1) {
+      fragments += 1;
+      yield Buffer.alloc(0);
+    }
+  })();
+  const { run, transport } = setup([{ status: 200, headers: {}, body }]);
+  assert.equal(reason(await run(summary())), "response_too_large");
+  assert.equal(transport.requests.length, 1);
+  assert.equal(fragments, MAX_BODY_CHUNKS + 1);
 });
 
 test("a provider that hangs ends at the caller's deadline", async () => {
@@ -254,6 +289,41 @@ test("a list that changes while it is read is marked", async () => {
   const second = (await run(databases({ limit: 10, cursor: first.coverage.nextCursor }), manyContext())) as Answer;
   assert.equal(second.status, "partial");
   assert.deepEqual(second.coverage.gaps, ["source_changed"]);
+});
+
+test("a changed page cannot resume from an old intra-page offset", async () => {
+  let ordered = names;
+  const { run, transport } = setup((request) => pages(ordered)(request));
+  const context = manyContext();
+  const first = (await run(databases({ limit: 1 }), context)) as Answer<"cf_list">;
+  const cursor = first.coverage.nextCursor;
+  assert.ok(cursor);
+  ordered = [names[1]!, names[0]!, ...names.slice(2)];
+  assert.equal(reason(await run(databases({ limit: 1, cursor }), context)), "source_changed");
+  assert.equal(transport.requests.length, 2);
+  assert.equal(reason(await run(databases({ limit: 100, cursor }), context)), "cursor_invalid");
+  assert.equal(transport.requests.length, 2);
+});
+
+test("an oversize provider page stops projecting after 1,000 records and can resume", async () => {
+  const foreign = { uuid: "00000000-0000-4000-8000-00000000ffff" };
+  const rows = [...Array.from({ length: 1_000 }, () => foreign), { uuid: names[0]! }];
+  const { run, transport } = setup(() => ok(rows, { total_count: rows.length }));
+  const context = manyContext();
+  const first = (await run(databases({ limit: 100 }), context)) as Answer<"cf_list">;
+  assert.deepEqual([first.status, first.coverage.gaps, first.data!.resources.length], ["partial", ["record_limit"], 0]);
+  assert.ok(first.coverage.nextCursor);
+  const second = (await run(databases({ limit: 100, cursor: first.coverage.nextCursor }), context)) as Answer<"cf_list">;
+  assert.deepEqual([second.status, second.data!.resources.map((item) => item.ref)], ["ok", ["db-x0"]]);
+  assert.equal(transport.requests.length, 2);
+});
+
+test("an unpaged provider list returns each assigned resource only once", async () => {
+  const listed = { id: "worker-a" };
+  const { run, transport } = setup(() => ok([listed, listed]));
+  const answer = (await run(workers())) as Answer<"cf_list">;
+  assert.deepEqual([answer.status, answer.coverage.gaps, answer.data!.resources.map((item) => item.ref)], ["partial", ["source_changed"], ["ref-a"]]);
+  assert.equal(transport.requests.length, 1);
 });
 
 test("a fault on a later page keeps the first pages and says so", async () => {

@@ -1,6 +1,6 @@
 /** Limits of a canary over several clients, processes and restarts. No request leaves the machine. */
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, fork } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -128,10 +128,12 @@ test("the ledger checks the time itself, and a clock that goes back is refused",
   const ledger = opened(t, file(t));
   ledger.open(config(), "mock", yes);
   const reserve = (at: string) => ledger.reserve(keyOf(config()), 3, "workers.settings.get", at);
-  for (const at of ["2025-12-31T23:59:59Z", "2026-01-01T01:00:00Z", "never"]) assert.throws(() => reserve(at), { reason: "remote_disabled" });
+  for (const at of ["2025-12-31T23:59:59Z", "never"]) assert.throws(() => reserve(at), { reason: "remote_disabled" });
   assert.equal(reserve("2026-01-01T00:30:00Z"), 1);
   assert.throws(() => reserve("2026-01-01T00:10:00Z"), { reason: "dependency_failed" });
   assert.equal(reserve("2026-01-01T00:29:58Z"), 2, "two processes may differ by seconds");
+  assert.throws(() => reserve("2026-01-01T01:00:00Z"), { reason: "remote_disabled" });
+  assert.throws(() => reserve("2026-01-01T00:30:01Z"), { reason: "remote_disabled" });
 });
 
 test("a store that is full, damaged, changed or gone allows nothing", async (t) => {
@@ -258,6 +260,32 @@ test("a ledger that another process holds for too long refuses and counts nothin
   other.close();
   assert.equal(ledger.usage(keyOf(config())).requests.length, 0);
   assert.equal(ledger.reserve(keyOf(config()), 3, "workers.settings.get", "2026-01-01T00:00:01Z"), 1);
+});
+
+test("the worker retries opening after it encounters an exclusive SQLite lock", { timeout: 20_000 }, async (t) => {
+  const path = file(t);
+  const ledger = opened(t, path);
+  const raw = config();
+  ledger.open(raw, "mock", yes);
+  const lock = new DatabaseSync(path);
+  lock.exec("BEGIN EXCLUSIVE");
+  t.after(() => lock.close());
+  const child = fork(WORKER, [path, JSON.stringify(keyOf(raw)), "3", "1", ""], { silent: true });
+  t.after(() => { if (child.exitCode === null) child.kill(); });
+  let retries = 0;
+  let stdout = "";
+  child.stdout!.setEncoding("utf8").on("data", (text: string) => { stdout += text; });
+  child.on("message", (value: unknown) => {
+    if (value !== "open_retried") return;
+    if (retries++ === 0) lock.exec("ROLLBACK");
+  });
+  await new Promise<void>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (code, signal) => code === 0 ? resolve() : reject(new Error(`canary worker failed: ${signal ?? code}`)));
+  });
+  assert.ok(retries >= 1);
+  assert.deepEqual(JSON.parse(stdout), { sent: 1, reason: "" });
+  assert.deepEqual(ledger.usage(keyOf(raw)).requests.map((each) => each.outcome), ["answered"]);
 });
 
 test("the last request of a process that was killed counts, and its record reads the same each time", async (t) => {

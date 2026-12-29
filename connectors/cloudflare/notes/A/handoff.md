@@ -2,6 +2,15 @@
 
 Only mocks were used. No live call, credential, deployment or qualification.
 
+## Cloudflare core follow-up
+
+Refs #58, #59, #60, #61, #118 and #161. The current connector branch is `codex/cloudflare-core`.
+The [capability audit](../../architecture/capability-audit.md) records the reviewed source revisions, public Containers
+permission change, disabled routes, concurrency and pagination behavior, and benchmark commands. The exact shared
+500-request test remains in place. The new startup control waits for the worker to report a retry after a held exclusive
+lock, then requires a settled request. A canary still needs the host's own approved ledger binding and an independent
+operator decision before use.
+
 ## Wave 7, state on 2026-12-27
 
 Branch `cf/w7-a-qualification`.
