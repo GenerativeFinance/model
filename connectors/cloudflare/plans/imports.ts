@@ -57,6 +57,11 @@ function marked(sensitive: unknown): boolean {
   return sensitive === true || (sensitive !== null && typeof sensitive === "object" && Object.values(sensitive).some(marked));
 }
 
+/** Terraform marks what it does not know yet with `true`, and writes a known list or object as an empty one. Any other mark counts as unknown. */
+function isKnown(mark: unknown): boolean {
+  return mark === false || (mark !== null && typeof mark === "object" && Object.values(mark).every(isKnown));
+}
+
 function project(type: string, state: unknown, unknown: unknown, scope: ImportScope): JsonObject | null {
   if (state === null || state === undefined) return null;
   const mapping = TYPES[type];
@@ -75,7 +80,7 @@ function project(type: string, state: unknown, unknown: unknown, scope: ImportSc
     }
   }
   for (const [key, value] of Object.entries(isEmpty(unknown) ? {} : object(unknown, "unknown values"))) {
-    if (value !== false && !COMPUTED.has(key)) throw new Refusal("import_value_unknown", "a planned value is known only after the change");
+    if (!isKnown(value) && !COMPUTED.has(key)) throw new Refusal("import_value_unknown", "a planned value is known only after the change");
   }
   return found;
 }
