@@ -10,7 +10,7 @@ import { OperatorActions, Register } from "../../audit/register.ts";
 import { Credentials, GRANT_CHECK_SECONDS, type TokenStatus } from "../../identity/credentials.ts";
 import { compareGrant, type Discovery, Lifecycle, ROTATION_OVERLAP_SECONDS } from "../../identity/rotation.ts";
 import { LocalVault, MAX_OVERLAP_SECONDS } from "../../identity/store.ts";
-import type { CredentialRecord } from "../../identity/vault.ts";
+import { SyntheticVault, type CredentialRecord, type Secret } from "../../identity/vault.ts";
 import { ceiling, RULES } from "../../policy/operations.ts";
 import { codeOf } from "../../policy/reasons.ts";
 import { NOW, sign, World } from "./world.ts";
@@ -57,6 +57,101 @@ test("verification accounts for elapsed time before returning a lease", async (t
   await assert.rejects(check(x.w.now + 1, 1), { code: "credential_inactive" });
   await assert.rejects(check(Number.NaN, 0), { code: "credential_inactive" });
   await assert.rejects(check(x.w.now + 60, 2, x.w.now - 86_399), { code: "permission_missing" });
+});
+
+test("parallel leases share a provider verification and keep separate secrets", async (t) => {
+  const x = start(t);
+  const rule = RULES.get("inspect:worker")!;
+  await x.life.admit(x.record, secret());
+  const release = Promise.withResolvers<TokenStatus>();
+  const allOpened = Promise.withResolvers<void>();
+  let opened = 0;
+  let verified = 0;
+  const count = 24;
+  const credentials = new Credentials({
+    describe: (handle) => x.vault.describe(handle),
+    open: async (handle, generation) => {
+      const value = await x.vault.open(handle, generation);
+      if (++opened === count) allOpened.resolve();
+      return value;
+    },
+  }, { verify: () => { verified++; return release.promise; } }, x.w.ledger, x.w.clock, x.vault);
+  const waiting = Array.from({ length: count }, () => credentials.lease(x.profile, rule, null));
+  await allOpened.promise;
+  release.resolve({ status: "active", expires_at: x.w.now + 10 });
+  const leases = await Promise.all(waiting);
+  assert.equal(verified, 1);
+  assert.equal(new Set(leases.map((lease) => lease.secret)).size, count);
+  leases.forEach((lease) => lease.secret.destroy());
+  x.w.now += 10;
+  await assert.rejects(credentials.lease(x.profile, rule, null), { code: "credential_inactive" });
+  assert.equal(verified, 2, "expiry still invalidates the shared result");
+});
+
+test("clearing a generation's verification prevents a delayed answer from issuing a lease", async (t) => {
+  const x = start(t);
+  const rule = RULES.get("inspect:worker")!;
+  await x.life.admit(x.record, secret());
+  const started = Promise.withResolvers<Secret>();
+  const release = Promise.withResolvers<TokenStatus>();
+  let verified = 0;
+  const credentials = new Credentials(x.vault, {
+    verify: async (_, value) => {
+      if (++verified !== 1) return { status: "disabled", expires_at: null };
+      started.resolve(value);
+      return release.promise;
+    },
+  }, x.w.ledger, x.w.clock, x.vault);
+  const pending = credentials.lease(x.profile, rule, null);
+  const held = await started.promise;
+  credentials.forget();
+  const rejected = assert.rejects(pending, { code: "credential_changed" });
+  release.resolve({ status: "active", expires_at: null });
+  await rejected;
+  assert.throws(() => held.use(() => true), { code: "credential_unavailable" });
+  await assert.rejects(credentials.lease(x.profile, rule, null), { code: "credential_inactive" });
+  assert.equal(verified, 2);
+});
+
+test("an overdue verifier cannot keep a later lease waiting or refresh its answer", async (t) => {
+  const x = start(t);
+  await x.life.admit(x.record, secret());
+  const asked = Promise.withResolvers<void>();
+  const delayed = Promise.withResolvers<TokenStatus>();
+  let checks = 0;
+  const credentials = new Credentials(x.vault, {
+    verify: async () => {
+      if (++checks !== 1) return { status: "disabled", expires_at: null };
+      asked.resolve();
+      return delayed.promise;
+    },
+  }, x.w.ledger, x.w.clock, x.vault);
+  const lease = () => credentials.lease(x.profile, RULES.get("inspect:worker")!, null);
+  const old = lease();
+  await asked.promise;
+  x.w.now += 60;
+  await assert.rejects(lease(), { code: "credential_inactive" });
+  const denied = assert.rejects(old, { code: "credential_unavailable" });
+  delayed.resolve({ status: "active", expires_at: null });
+  await denied;
+  assert.equal(checks, 2);
+});
+
+test("a replacement after withdrawal gets a new identity and no cached verdict", async (t) => {
+  const x = start(t);
+  const vault = new SyntheticVault();
+  const first = vault.put(x.record);
+  let checks = 0;
+  const credentials = new Credentials(vault, {
+    verify: async () => ({ status: ++checks === 1 ? "active" : "disabled", expires_at: null }),
+  }, x.w.ledger, x.w.clock);
+  const lease = () => credentials.lease(x.profile, RULES.get("inspect:worker")!, null);
+  (await lease()).secret.destroy();
+  vault.withdraw(first.handle);
+  assert.equal(vault.put(x.record).generation, first.generation + 1);
+  assert.equal(await vault.open(first.handle, first.generation), null);
+  await assert.rejects(lease(), { code: "credential_inactive" });
+  assert.equal(checks, 2);
 });
 
 test("a token that expires during discovery never becomes current", async (t) => {

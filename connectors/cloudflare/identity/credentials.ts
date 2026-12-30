@@ -38,8 +38,8 @@ export interface Lease {
 const VERIFIED_FOR_SECONDS = 60;
 export const GRANT_CHECK_SECONDS = 86_400;
 
-export function activeToken(answer: TokenStatus, now: number): boolean {
-  return answer.status === "active" && (answer.expires_at === null || (Number.isSafeInteger(answer.expires_at) && answer.expires_at > now));
+export function activeToken(answer: TokenStatus | null | undefined, now: number): boolean {
+  return answer?.status === "active" && (answer.expires_at === null || (Number.isSafeInteger(answer.expires_at) && answer.expires_at > now));
 }
 
 export function effectivePermissions(record: CredentialRecord, profile: Profile): ReadonlySet<string> {
@@ -54,6 +54,8 @@ export class Credentials {
   readonly #clock: () => number;
   readonly #grants: GrantChecks | null;
   readonly #verified = new Map<string, number>();
+  readonly #checking = new Map<string, { started: number; pending: Promise<{ answer: TokenStatus; started: number }> }>();
+  #epoch = 0;
 
   #checkRecord(record: CredentialRecord, now: number): void {
     if (!Number.isSafeInteger(record.generation) || record.generation < 1) throw new Denied("credential_mismatch");
@@ -111,10 +113,34 @@ export class Credentials {
     return { record: r, grantUntil: Infinity };
   }
 
+  #verification(key: string, record: CredentialRecord, secret: Secret, started: number, epoch: number): Promise<{ answer: TokenStatus; started: number }> {
+    const current = this.#checking.get(key);
+    if (current && started >= current.started && started - current.started < VERIFIED_FOR_SECONDS) return current.pending;
+    const pending = Promise.resolve().then(async () => {
+      if (epoch !== this.#epoch) throw new Denied("credential_changed");
+      try {
+        return { answer: await this.#verifier.verify(record.type, secret), started };
+      } catch {
+        throw new Denied("credential_unavailable");
+      }
+    }).finally(() => {
+      if (this.#checking.get(key)?.pending === pending) this.#checking.delete(key);
+    });
+    this.#checking.set(key, { started, pending });
+    return pending;
+  }
+
+  #checkLease(record: CredentialRecord, now: number, grantUntil: number, epoch: number): void {
+    this.#checkRecord(record, now);
+    if (epoch !== this.#epoch) throw new Denied("credential_changed");
+    if (now >= grantUntil) throw new Denied("permission_missing");
+  }
+
   /** Open the secret and make sure that the provider still accepts it. A change never moves to another generation half way. The caller must destroy the lease's secret. */
   async lease(profile: Profile, rule: Rule, zone: string | null, expected?: number): Promise<Lease> {
+    const epoch = this.#epoch;
     const { record, grantUntil } = await this.#select(profile, rule, zone, expected);
-    if (expected !== undefined && record.generation !== expected) throw new Denied("credential_changed");
+    if (epoch !== this.#epoch || (expected !== undefined && record.generation !== expected)) throw new Denied("credential_changed");
     let secret: Secret | null;
     try {
       secret = await this.#vault.open(record.handle, record.generation);
@@ -125,20 +151,14 @@ export class Credentials {
     try {
       const key = `${record.handle}#${record.generation}`;
       const now = this.#clock();
-      this.#checkRecord(record, now);
-      if (now >= grantUntil) throw new Denied("permission_missing");
+      this.#checkLease(record, now, grantUntil, epoch);
       if (now >= (this.#verified.get(key) ?? 0)) {
-        let answer: TokenStatus;
-        try {
-          answer = await this.#verifier.verify(record.type, secret);
-        } catch {
-          throw new Denied("credential_unavailable");
-        }
+        const { answer, started } = await this.#verification(key, record, secret, now, epoch);
         const received = this.#clock();
-        this.#checkRecord(record, received);
-        if (received >= grantUntil) throw new Denied("permission_missing");
+        this.#checkLease(record, received, grantUntil, epoch);
+        if (received < started || received - started >= VERIFIED_FOR_SECONDS) throw new Denied("credential_unavailable");
         if (!activeToken(answer, received)) throw new Denied("credential_inactive");
-        this.#verified.set(key, Math.min(now + VERIFIED_FOR_SECONDS, record.expires_at, answer.expires_at ?? Infinity));
+        this.#verified.set(key, Math.min(started + VERIFIED_FOR_SECONDS, record.expires_at, answer.expires_at ?? Infinity));
       }
       return { handle: record.handle, generation: record.generation, permission: rule.permission, secret };
     } catch (error) {
@@ -149,6 +169,8 @@ export class Credentials {
 
   /** Forget every verification, for example after a halt or a withdrawal. */
   forget(): void {
+    this.#epoch += 1;
     this.#verified.clear();
+    this.#checking.clear();
   }
 }

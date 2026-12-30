@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import type { ConnectorConfig, HostContext, HostContextInput, Ports, ProviderRequest, Result } from "../../index.ts";
+import { Credentials, type TokenStatus, type TokenVerifier } from "../../identity/credentials.ts";
 import { digest, type Json } from "../../policy/canonical.ts";
 import { ConnectorAuthority, inside, KIND_OF } from "../../policy/connector.ts";
 import { Ledger } from "../../policy/ledger.ts";
@@ -22,11 +23,12 @@ const never = undefined as unknown as AbortSignal;
 let n = 0;
 const common = (project: string) => ({ requestId: `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, profile: project, env: "dev", version: 1, deadlineMs: 5_000 });
 
-async function bench(t: TestContext, profiles = [profileOf("demo-gefi"), profileOf("demo-two")], config: ConnectorConfig = {}) {
+async function bench(t: TestContext, profiles = [profileOf("demo-gefi"), profileOf("demo-two")], config: ConnectorConfig = {}, verifier?: TokenVerifier) {
   const a = await load();
   const w = new World(profiles);
   t.after(() => w.close());
-  const authority = new ConnectorAuthority({ ledger: w.ledger, references: w.references, credentials: w.credentials, clock: w.clock, operations: a.OPERATIONS, approvalSubjectDigest: a.approvalSubjectDigest });
+  const credentials = verifier ? new Credentials(w.vault, verifier, w.ledger, w.clock) : w.credentials;
+  const authority = new ConnectorAuthority({ ledger: w.ledger, references: w.references, credentials, clock: w.clock, operations: a.OPERATIONS, approvalSubjectDigest: a.approvalSubjectDigest });
   const clock = { now: () => w.now * 1000, random: () => 0.5, after: (ms: number, f: () => void) => { const timer = setTimeout(f, ms); return () => clearTimeout(timer); } };
   const requests: ProviderRequest[] = [];
   let reply = (r: ProviderRequest): Json => (r.url.includes("/settings") ? { compatibility_date: "2025-12-01", usage_model: "standard", bindings: [] } : []);
@@ -75,6 +77,26 @@ test("a list shows only what the project owns, and every foreign reference looks
   assert.deepEqual([reasonOf(foreign), reasonOf(invented)], ["resource_not_assigned", "resource_not_assigned"]);
   assert.equal(reasonOf(await call("cf_list", { kind: "worker", page: { limit: 1 } }, context(), undefined, "demo-two")), "profile_mismatch");
   assert.equal(requests.length, before);
+});
+
+test("a profile withdrawn during credential verification exposes no provider data", { skip }, async (t) => {
+  const started = Promise.withResolvers<void>();
+  const result = Promise.withResolvers<TokenStatus>();
+  const { w, call, requests } = await bench(t, undefined, {}, {
+    verify: () => { started.resolve(); return result.promise; },
+  });
+  const pending = call("cf_inspect", { ref: w.ref("worker-a"), view: "summary" });
+  await started.promise;
+  w.withdraw("profile", digest(w.profile()));
+  result.resolve({ status: "active", expires_at: null });
+  const denied = await pending;
+  assert.equal(denied.status, "error");
+  assert.equal(requests.length, 0);
+  const local = w.profile().resources.find((r) => r.alias === "worker-a")!;
+  const response = JSON.stringify(denied);
+  for (const hidden of [local.id, w.profile().account.id, w.ref("worker-a", "demo-two"), ...w.vault.canaries()]) {
+    assert.ok(!response.includes(hidden));
+  }
 });
 
 test("a context that this module did not make, or that was changed, is refused", { skip }, async (t) => {

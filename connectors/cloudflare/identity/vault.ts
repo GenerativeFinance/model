@@ -60,12 +60,14 @@ export interface Vault {
 /** Fake credentials that are made at run time and never written to a file. */
 export class SyntheticVault implements Vault {
   readonly #items = new Map<string, { record: CredentialRecord; raw: string }>();
+  readonly #generations = new Map<string, number>();
   down = false;
 
   put(record: Omit<CredentialRecord, "generation">): CredentialRecord {
-    const generation = (this.#items.get(record.handle)?.record.generation ?? 0) + 1;
+    const generation = (this.#generations.get(record.handle) ?? 0) + 1;
     const full = Object.freeze({ ...record, generation });
     this.#items.set(record.handle, { record: full, raw: `synthetic-${randomBytes(24).toString("hex")}` });
+    this.#generations.set(record.handle, generation);
     return full;
   }
   rotate(handle: string): CredentialRecord {

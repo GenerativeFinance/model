@@ -1,6 +1,6 @@
 /** Time and memory of the three converters on 100 and 1,000 DNS records. `node tests/B/parity/timing.ts`. integration: mock */
 import { spawnSync } from "node:child_process";
-import { convert, inventoryOf, type Who, worldOf } from "./run.ts";
+import { convert, inventoryOf, STATE, type Who, worldOf } from "./run.ts";
 
 const [who, size] = process.argv.slice(2) as [Who | undefined, string | undefined];
 if (who && size) {
@@ -21,7 +21,12 @@ if (who && size) {
   times.sort((a, b) => a - b);
   process.stdout.write(`${who.padEnd(10)} records=${size.padStart(4)} runs=50 p50_ms=${times[25]!.toFixed(1)} p95_ms=${times[47]!.toFixed(1)} peak_rss_mb=${Math.round(process.resourceUsage().maxRSS / 1024)} rss_before_mb=${Math.round(before / 2 ** 20)}\n`);
 } else {
-  for (const n of ["100", "1000"]) for (const one of ["canonical", "inventory", "mcp"]) {
+  const others = (["inventory", "mcp"] as const).filter((name) => {
+    if (STATE[name] !== "absent") return true;
+    console.log(`${name} benchmark=not_run converter_absent`);
+    return false;
+  });
+  for (const n of ["100", "1000"]) for (const one of ["canonical", ...others]) {
     const { stdout, stderr, status } = spawnSync(process.execPath, ["--no-warnings", import.meta.filename, one, n], { encoding: "utf8" });
     if (status !== 0) throw new Error(stderr);
     process.stdout.write(stdout);

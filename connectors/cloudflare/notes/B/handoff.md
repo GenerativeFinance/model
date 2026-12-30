@@ -5,6 +5,12 @@ connector part works: [security.md](security.md). For a reviewer: evidence for [
 and [#64](evidence/64.md). Everything ran against synthetic data and mocks (`integration: mock`). No real account, token,
 vault, machine, institution, network or paid call.
 
+## Security reaudit
+
+See the [authorization and audit review packet](security-reaudit.md) for the merged posture boundary, the restartable
+one-revision regression commands, synthetic performance measurements and requirements for independent review and a real vault.
+
+
 ## Revisions
 
 | What | Revision |
