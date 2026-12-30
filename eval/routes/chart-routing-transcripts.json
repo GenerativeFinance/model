@@ -1,0 +1,178 @@
+{
+  "ambiguous": {
+    "question": "Why did it fall?",
+    "route": {
+      "authoritative": false,
+      "authority_digest": null,
+      "calls": 0,
+      "cells": 0,
+      "checked_at": "2026-03-01T00:00:00Z",
+      "clarification": "Which two recorded periods or tenors define the change?",
+      "evidence_digest": null,
+      "executed": false,
+      "expires_at": "2026-03-02T00:00:00Z",
+      "format": "gefi.model.chart-route.v1",
+      "integration": "mock",
+      "intents": [
+        "economic_explanation"
+      ],
+      "model_tokens": 0,
+      "question_digest": "155b671507084d581227a1d49b4dfd56bdd96d22e696c9c946e480958015b777",
+      "reason": "chart_baseline_unresolved",
+      "scope": {
+        "as_of": "2026-03-01T00:00:00Z",
+        "authority_revision": "a0a047ccc1af89a1fd22836a4aa8c5fe9eaee6bfac19e7c251a879812000607c",
+        "data_class": "synthetic",
+        "dataset": {
+          "digest": "ec00206a5eae44f0107863175ef1d6a14902606d12599f924325fc12e1a19534",
+          "id": "gf-m38-invented-data"
+        },
+        "integration": "mock",
+        "model": {
+          "id": "GF-M38",
+          "register_digest": "2bf5b4a095172ad500cb5d4a7083acb12a25d864287a3535197085f3d6f0303f",
+          "version": "fixture-1"
+        },
+        "principal": "fixture-reader",
+        "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+        "purpose": "chart_rehearsal",
+        "tenant": "fixture-tenant"
+      },
+      "state": "clarify",
+      "steps": [],
+      "view_digest": "16e39bdaf5d043878e6253543ca390291d968132fbd1e7876ab517bec2c22491",
+      "view_id": "gf-m38-chart"
+    }
+  },
+  "forecast": {
+    "question": "Will the cash balance fall?",
+    "route": {
+      "authoritative": false,
+      "authority_digest": null,
+      "calls": 0,
+      "cells": 0,
+      "checked_at": "2026-03-01T00:00:00Z",
+      "clarification": null,
+      "evidence_digest": null,
+      "executed": false,
+      "expires_at": "2026-03-02T00:00:00Z",
+      "format": "gefi.model.chart-route.v1",
+      "integration": "mock",
+      "intents": [
+        "forecast"
+      ],
+      "model_tokens": 0,
+      "question_digest": "beb1f105adfaa8c8e01799a50bcab38b8b5fd7ce4ef7ba17513ead21da9a07f8",
+      "reason": "chart_forecast_unqualified",
+      "scope": {
+        "as_of": "2026-03-01T00:00:00Z",
+        "authority_revision": "a0a047ccc1af89a1fd22836a4aa8c5fe9eaee6bfac19e7c251a879812000607c",
+        "data_class": "synthetic",
+        "dataset": {
+          "digest": "ec00206a5eae44f0107863175ef1d6a14902606d12599f924325fc12e1a19534",
+          "id": "gf-m38-invented-data"
+        },
+        "integration": "mock",
+        "model": {
+          "id": "GF-M38",
+          "register_digest": "2bf5b4a095172ad500cb5d4a7083acb12a25d864287a3535197085f3d6f0303f",
+          "version": "fixture-1"
+        },
+        "principal": "fixture-reader",
+        "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+        "purpose": "chart_rehearsal",
+        "tenant": "fixture-tenant"
+      },
+      "state": "abstained",
+      "steps": [],
+      "view_digest": "16e39bdaf5d043878e6253543ca390291d968132fbd1e7876ab517bec2c22491",
+      "view_id": "gf-m38-chart"
+    }
+  },
+  "supported": {
+    "question": "Calculate the spread in bps between 30 months and 6 months",
+    "route": {
+      "authoritative": false,
+      "authority_digest": "60c376be77589c9274405d3fb615a2f22c2f047f42e65d071d20c17af5aa88c3",
+      "calls": 1,
+      "cells": 2,
+      "checked_at": "2026-03-01T00:00:00Z",
+      "clarification": null,
+      "evidence_digest": "505a509393acc45b34f56617ae55ea1befc5498be3d30c5fe4f8fc807e1939e1",
+      "executed": false,
+      "expires_at": "2026-03-02T00:00:00Z",
+      "format": "gefi.model.chart-route.v1",
+      "integration": "mock",
+      "intents": [
+        "calculation"
+      ],
+      "model_tokens": 0,
+      "question_digest": "01147a4d37528a860083934391d2a60572af56e141e7af7dc2b8992a4d6ab930",
+      "reason": null,
+      "scope": {
+        "as_of": "2026-03-01T00:00:00Z",
+        "authority_revision": "05322d3ba322ddc3fc0634e259e86077b1cbb70b517f6093555ad73fcf547223",
+        "data_class": "synthetic",
+        "dataset": {
+          "digest": "98fd001f3b996a8720565811f533f26bf509537a7cdb3a5e64a1dad4f4b738d7",
+          "id": "gf-m04-invented-data"
+        },
+        "integration": "mock",
+        "model": {
+          "id": "GF-M04",
+          "register_digest": "0f3882177a173c81cbcf10ce509de1e5f4b938daa306bc5750f8328a88dffa92",
+          "version": "fixture-1"
+        },
+        "principal": "fixture-reader",
+        "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+        "purpose": "chart_rehearsal",
+        "tenant": "fixture-tenant"
+      },
+      "state": "proposed",
+      "steps": [
+        {
+          "axis": "maturity",
+          "axis_unit": "months",
+          "evidence_ids": [
+            "record.1"
+          ],
+          "intent": "calculation",
+          "limitations": [
+            "selected_view_only",
+            "endpoint_comparison"
+          ],
+          "operands": [
+            {
+              "row": 9,
+              "series": "curve"
+            },
+            {
+              "row": 7,
+              "series": "curve"
+            }
+          ],
+          "operation": "spread_bp",
+          "port": "deterministic_chart",
+          "rows": {
+            "start": 7,
+            "stop": 10
+          },
+          "series": [
+            {
+              "role": "actual",
+              "scenario": null,
+              "series": "curve",
+              "unit": {
+                "code": "basis_points",
+                "currency": null,
+                "minor_digits": null
+              }
+            }
+          ]
+        }
+      ],
+      "view_digest": "8f98c53594bc61f492f03f5f89947f39b402f888742d78a30170339be302fe11",
+      "view_id": "gf-m04-chart"
+    }
+  }
+}
