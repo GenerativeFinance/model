@@ -229,7 +229,8 @@ async function readDeployments(scan: Scan, place: Place, worker: Ref, name: stri
   });
   const refs: { ref: Ref; created: string }[] = [];
   for (const item of deployments.items) {
-    const split = list(item, "versions")
+    const raw = list(item, "versions");
+    const split = raw
       .filter(isRecord)
       .map((entry) => ({ id: str(entry, "version_id"), percentage: num(entry, "percentage") }));
     const ref = scan.add(place, "workers.deployments", deployments.cell, {
@@ -245,10 +246,14 @@ async function readDeployments(scan: Scan, place: Place, worker: Ref, name: stri
     }, item);
     scan.link(worker, "has_deployment", ref, "workers.deployments");
     const total = split.reduce((sum, entry) => sum + (entry.percentage ?? 0), 0);
-    if (split.length === 0 || Math.abs(total - 100) > 0.01) scan.gap("malformed", "deployment", place, "workers.deployments", ref);
-    for (const { id, percentage } of split) {
-      if (id === null) continue;
-      scan.refer(ref, "activates", place, { kind: "version", by: "id", value: id }, "workers.deployments", { percentage });
+    if (split.length === 0 || split.length !== raw.length || new Set(split.map(({ id }) => id)).size !== split.length ||
+      split.some(({ id, percentage }) => id === null || percentage === null || percentage < 0 || percentage > 100) || Math.abs(total - 100) > 0.01) {
+      scan.gap("malformed", "deployment", place, "workers.deployments", ref);
+    } else {
+      for (const { id, percentage } of split) {
+        if (id === null) continue;
+        scan.refer(ref, "activates", place, { kind: "version", by: "id", value: id }, "workers.deployments", { percentage });
+      }
     }
     const created = str(item, "created_on");
     if (created !== null && Number.isFinite(Date.parse(created))) refs.push({ ref, created });

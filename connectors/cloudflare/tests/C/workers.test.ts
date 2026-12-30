@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sha256 } from "../../inventory/canonical.ts";
 import { ResourceGraph } from "../../inventory/graph.ts";
+import { servingOf } from "../../inventory/serving.ts";
 import type { RestrictedArtifacts } from "../../inventory/ports.ts";
 import { parseBundle, MAX_BUNDLE_BYTES } from "../../workers/read/source.ts";
 import { ACCOUNT_A, ACCOUNT_B, CANARY, COMMIT, demoCloud, fail, find, fullApprovals, scan, scopeA, ZONE_A, type Json } from "./cloud.ts";
@@ -56,6 +57,37 @@ test("a missing link is named instead of guessed", async (t) => {
     const result = await missing((cloud) => cloud.list("workers.routes", ZONE_A, [{ id: "r", pattern: "x.demo.example/*", script: "gone" }]));
     assert.ok(result.codes.includes("dangling_reference:worker"));
   });
+});
+
+test("invalid percentages and duplicate versions never become active traffic", async () => {
+  const pair = (first: unknown, second: unknown, secondId = "ver-2"): unknown[] => [
+    { version_id: "ver-1", percentage: first }, { version_id: secondId, percentage: second },
+  ];
+  for (const split of [pair(100, null), pair(101, -1), pair(50, 50, "ver-1"), [...pair(50, 50), null], pair(45.25, 54.75)]) {
+    const cloud = demoCloud();
+    const latest = rows("workers.deployments", cloud).find((row) => Array.isArray(row["versions"]) && row["versions"].length === 2)!;
+    latest["versions"] = split;
+    const { snapshot } = await scan({ cloud });
+    const graph = new ResourceGraph(snapshot);
+    const worker = find(snapshot, "worker");
+    const [active] = graph.neighbours(worker.ref, "out", "serves_via");
+    const invalid = split[0] === null || (split[0] as Json)["percentage"] !== 45.25;
+    assert.equal(snapshot.gaps.some((gap) => gap.subject === active?.ref && gap.code === "malformed"), invalid);
+    assert.deepEqual(servingOf(graph, worker.ref).active.map((item) => item.percentage), invalid ? [] : [54.75, 45.25]);
+  }
+});
+
+test("historic snapshots cannot coerce a recorded traffic share into a number", async () => {
+  const { snapshot } = await scan();
+  const worker = find(snapshot, "worker");
+  const original = new ResourceGraph(snapshot);
+  const [deployment] = original.neighbours(worker.ref, "out", "serves_via");
+  assert.equal(servingOf(original, worker.ref).active.length, 2);
+  const edges = snapshot.edges.map((edge) => edge.from === deployment?.ref && edge.kind === "activates"
+    ? { ...edge, attrs: { ...edge.attrs, percentage: String(edge.attrs["percentage"]) } } : edge);
+  const serving = servingOf(new ResourceGraph({ ...snapshot, edges }), worker.ref);
+  assert.deepEqual(serving.active, []);
+  assert.deepEqual(serving.doubts, ["active_version_unknown"]);
 });
 
 test("a preview build never becomes the production deployment of a Pages project", async () => {

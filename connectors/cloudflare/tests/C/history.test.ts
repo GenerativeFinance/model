@@ -6,7 +6,7 @@ import { mergeScans, narrowScope, runIncrement } from "../../inventory/increment
 import { compareSnapshots } from "../../inventory/drift.ts";
 import type { Adapter } from "../../inventory/scan.ts";
 import type { Scope } from "../../inventory/scope.ts";
-import type { Snapshot } from "../../inventory/snapshot.ts";
+import { sealSnapshot, type Snapshot } from "../../inventory/snapshot.ts";
 import { storageAdapter } from "../../storage/read/index.ts";
 import { workersAdapter } from "../../workers/read/index.ts";
 import { ACCOUNT_A, ACCOUNT_B, allowAll, demoCloud, EPOCH, fail, type FakeCloud, find, fixedClock, fullApprovals, scan, scopeA, seeded } from "./cloud.ts";
@@ -347,6 +347,26 @@ test("an increment under other grants, policy or time is refused", async () => {
   await assert.rejects(attempt(TWO, 0), { code: "stale" });
   const part = (await scan({ cloud, scope: { ...TWO, accounts: [TWO.accounts[1]!] }, adapters: ADAPTERS, clock: fixedClock(EPOCH + 2 * HOUR) })).snapshot;
   assert.throws(() => mergeScans(base, part, TWO), { code: "conflict" }, "the part was read with an approval that narrowing removes");
+});
+
+test("an edited base causes no reads and a sealed foreign or intended scan cannot replace an account", async () => {
+  const cloud = demoCloud();
+  const base = (await scan({ cloud, scope: TWO, adapters: ADAPTERS })).snapshot;
+  cloud.calls.length = 0;
+  await assert.rejects(runIncrement({ ...options(cloud, 2), base: { ...base, nodes: [] }, accounts: ["acct-b"] }, ADAPTERS), { code: "conflict" });
+  assert.equal(cloud.calls.length, 0);
+  const part = (await scan({ cloud, scope: narrowScope(TWO, ["acct-b"]), adapters: ADAPTERS, clock: fixedClock(EPOCH + 2 * HOUR) })).snapshot;
+  assert.doesNotThrow(() => mergeScans(base, part, TWO));
+  const { digest: _digest, contentDigest: _content, schema: _schema, ...body } = part;
+  const foreign = find(base, "d1_database");
+  const cell = base.cells.find(({ id }) => id === foreign.cell)!;
+  for (const other of [
+    sealSnapshot({ ...body, project: "foreign" }),
+    sealSnapshot({ ...body, plane: "intended" }),
+    sealSnapshot({ ...body, nodes: [...body.nodes, foreign], cells: [...body.cells, cell] }),
+  ]) {
+    assert.throws(() => mergeScans(base, other, TWO), { code: "conflict" });
+  }
 });
 
 test("narrowing never widens an approval that names no account", () => {

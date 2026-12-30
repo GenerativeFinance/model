@@ -6,7 +6,7 @@
  */
 import { InventoryError } from "./errors.ts";
 import { runScan, type Adapter, type OperatorNotes, type ScanOptions, type ScanStats } from "./scan.ts";
-import { scopeDigest, type Approvals, type Scope } from "./scope.ts";
+import { scopeDigest, zoneEnv, type Approvals, type Scope } from "./scope.ts";
 import { sealSnapshot, verifySnapshot, type Snapshot } from "./snapshot.ts";
 
 /** The same grants for fewer accounts. */
@@ -31,9 +31,11 @@ export async function runIncrement(
   adapters: readonly Adapter[],
 ): Promise<{ snapshot: Snapshot; stats: ScanStats; operatorNotes: OperatorNotes }> {
   const { base, accounts, ...rest } = options;
+  verifySnapshot(base);
   assertSameGrants(base, options.scope, options.integration);
+  if (options.clock.now() < Date.parse(base.createdAt)) throw new InventoryError("stale", "the scan clock is older than the base snapshot");
   const result = await runScan({ ...rest, scope: narrowScope(options.scope, accounts) }, adapters);
-  return { ...result, snapshot: mergeScans(base, result.snapshot, options.scope) };
+  return { ...result, snapshot: replaceAccounts(base, result.snapshot, options.scope) };
 }
 
 /** `part` replaces its accounts in `base`. Both must have been read under the grants and policy in force now. */
@@ -42,8 +44,15 @@ export function mergeScans(base: Snapshot, part: Snapshot, scope: Scope): Snapsh
   verifySnapshot(base);
   verifySnapshot(part);
   assertSameGrants(base, scope, part.integration);
+  return replaceAccounts(base, part, scope);
+}
+
+function replaceAccounts(base: Snapshot, part: Snapshot, scope: Scope): Snapshot {
+  if (part.plane !== "observed" || part.project !== base.project) throw new InventoryError("conflict", "the new part is of another project or plane");
   const read = part.accounts.map((account) => account.alias);
-  if (part.scopeDigest !== scopeDigest(narrowScope(scope, read)) || part.policyRevision !== scope.policyRevision) throw new InventoryError("conflict", "the new part was read under other grants");
+  const narrowed = narrowScope(scope, read);
+  if (part.scopeDigest !== scopeDigest(narrowed) || part.policyRevision !== scope.policyRevision) throw new InventoryError("conflict", "the new part was read under other grants");
+  assertScopeRecords(part, narrowed);
   if (Date.parse(part.createdAt) < Date.parse(base.createdAt)) throw new InventoryError("stale", "the new part is older than the snapshot it would replace");
   const replaced = new Set(read);
   const join = <T extends { readonly account: string }>(old: readonly T[], now: readonly T[]): readonly T[] => [...old.filter((item) => !replaced.has(item.account)), ...now];
@@ -65,4 +74,22 @@ function assertSameGrants(base: Snapshot, scope: Scope, integration: Snapshot["i
   if (base.plane !== "observed" || base.project !== scope.project || base.integration !== integration) throw new InventoryError("conflict", "the base snapshot is of another project, plane or integration");
   if (scope.revoked) throw new InventoryError("denied", "profile is revoked");
   if (base.scopeDigest !== scopeDigest(scope) || base.policyRevision !== scope.policyRevision) throw new InventoryError("conflict", "grants or policy changed, so a full scan is needed");
+  assertScopeRecords(base, scope);
+}
+
+function assertScopeRecords(snapshot: Snapshot, scope: Scope): void {
+  const fail = (): never => { throw new InventoryError("conflict", "the snapshot contains records outside its scan scope"); };
+  const places = new Map(scope.accounts.map((account) => [account.alias, new Map([
+    [null, account.env] as const, ...account.zones.map((zone) => [zone.alias, zoneEnv(account, zone)] as const),
+  ])]));
+  if (snapshot.accounts.length !== places.size || new Set(snapshot.accounts.map(({ alias }) => alias)).size !== places.size) fail();
+  for (const { alias, env, zones, zoneEnvs } of snapshot.accounts) {
+    const scoped = places.get(alias);
+    if (scoped === undefined || env !== scoped.get(null) || zones.length + 1 !== scoped.size ||
+      new Set(zones).size !== zones.length || zones.length !== zoneEnvs.length || zones.some((zone, index) => scoped.get(zone) !== zoneEnvs[index])) fail();
+  }
+  for (const node of snapshot.nodes) if (places.get(node.account)?.get(node.zone) !== node.env) fail();
+  for (const records of [snapshot.cells, snapshot.gaps]) {
+    for (const { account, zone } of records) if (places.get(account)?.has(zone) !== true) fail();
+  }
 }

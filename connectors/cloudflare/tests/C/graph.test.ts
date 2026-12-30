@@ -235,6 +235,33 @@ test("list pages with bound cursors", async () => {
   for (const limit of [0, 101, 1.5, Number.NaN]) assert.deepEqual(await inventory.list({ kind: "d1_database", limit }), refused);
 });
 
+test("paged searches recheck current authority and both endpoints withhold foreign coverage", async () => {
+  const hiddenAccount = "secondary-private";
+  const cloud = demoCloud().list("d1.list", ACCOUNT_A, ["db-a", "db-b", "db-c"].map((name) => ({ uuid: name, name })));
+  cloud.fault = ({ operation, path }) => operation === "d1.list" && path["account_id"] === ACCOUNT_B ? fail("timeout") : undefined;
+  const scope = scopeA({ accounts: [...scopeA().accounts, { ...scopeB.accounts[0]!, alias: hiddenAccount }] });
+  const { snapshot } = await scan({ cloud, scope });
+  assert.ok(snapshot.gaps.some((gap) => gap.account === hiddenAccount && gap.code === "timeout"));
+  const revoked = find(snapshot, "d1_database", "db-b").ref;
+  let deny = false;
+  const inventory = open(snapshot, { policy: denyWhen((request) => request.account === hiddenAccount || (deny && request.ref === revoked)) });
+  const request = { kinds: ["d1_database"], text: "db-", limit: 1 } as const;
+  const first = await inventory.search(request);
+  assert.ok(first.status !== "error" && first.nextCursor !== null);
+  assert.deepEqual(first.data.map(({ label }) => label), ["db-a"]);
+  deny = true;
+  const second = await inventory.search({ ...request, cursor: first.nextCursor });
+  assert.ok(second.status !== "error");
+  assert.deepEqual(second.data.map(({ label }) => label), ["db-c"]);
+  assert.equal(second.nextCursor, null);
+  const list = await inventory.list({ kind: "d1_database" });
+  assert.ok(list.status !== "error");
+  assert.deepEqual(list.data.map(({ label }) => label), ["db-a", "db-c"]);
+  for (const result of [first, second, list, await inventory.list({ kind: "d1_database", account: hiddenAccount })]) {
+    assert.ok(!JSON.stringify(result).includes(hiddenAccount));
+  }
+});
+
 test("search is literal, case-insensitive and bounded", async () => {
   const cloud = demoCloud().list("d1.list", ACCOUNT_A, [{ uuid: "1", name: "Orders" }, { uuid: "2", name: "orders-archive" }, { uuid: "3", name: "a.b" }, { uuid: "4", name: "axb" }, { uuid: "5", name: "100%" }]);
   const { snapshot } = await scan({ cloud });
