@@ -27,7 +27,7 @@ still passes. Semantics fails, the overall score fails, and the false-claim coun
 the computed reason passes the abstention dimension. A set of correct refusals with no answerable task yields
 `abstained`, with zero accepted answers.
 
-Reports bind the question, view, evidence, and plan digests. The counts distinguish arithmetic, semantics, source
+Reports bind the question, view, evidence, plan, candidate response, authority snapshot and verification time. The counts distinguish arithmetic, semantics, source
 support, task coverage, uncertainty and abstention. Scores list the allowable source IDs used by accepted citation
 sets. A missing task, an extra claim or a mismatched scope cannot pass. A report contains no copied financial
 amounts, and `qualifies` is always `nothing`.
@@ -62,7 +62,9 @@ independent evaluation evidence. The scorer cannot establish them from the chart
 
 The fixtures use invented GF-M04 yields, GF-M38 cash, GF-M01 estimates and actuals, GF-M55 method bars, and an
 invented GF-M89 implied-volatility surface. The product reference for GF-M04 names the maturity axis in months,
-the yield units in basis points, and separate initial, actual, scenario and forecast traces. The GF-M89 chart file
+the yield units in basis points, and separate initial, actual, scenario and forecast traces. The GF-M04 file has
+blob `9b4faa8d1ccd3beb7badb69badef21fa5775fe19` at the issue's pin and at the inspected product main
+`d7f1303ef4cdee6cedec6edd0f19c6379f534f38`. The GF-M89 chart file
 at the pinned revision records named volatility study views. The two-coordinate surface is a synthetic verifier
 fixture. [GF-M04 product contract](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/apps/web/src/lib/site/model-charts/gf-m04.json#L1-L63) · [GF-M89 product contract](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/apps/web/src/lib/site/model-charts/gf-m89.json)
 
@@ -94,7 +96,8 @@ The 1,200 distinct plans include time, tenor, category, volatility-surface, hypo
 Their declared results are constructed independently from the scorer. They are public test expectations, separate
 from protected labels and any independent holdout. The test received 500 valid answers, 100 justified abstentions
 and 600 failed responses. Of the failures, 500 contained a false claim and 100 contained an unjustified abstention.
-None passed. The scorer measured **0.256 ms median**, **0.590 ms p95**, and **2,873 questions per second** on
-synthetic inputs with Python 3.12.14 on Cloud Linux x86_64. The timed section scores already-parsed records and includes
+None passed. Across three 1,200-question runs, the median run statistics were **0.530 ms p50**, **0.892 ms p95**, and
+**1,438 questions per second** on synthetic inputs with Python 3.12.14 on Cloud Linux x86_64. The runs shared the
+host with repository tests. The timed section scores already-parsed records and includes
 pin checks, exact arithmetic and score reporting. CLI startup, fixture construction and any source adapter are
 outside the timing.

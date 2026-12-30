@@ -424,3 +424,18 @@ def test_an_explicit_currency_conversion_is_needed_to_compare_cash_series() -> N
     )
     refusal = Abstention(id="forex", status="abstained", reason="incompatible_units")
     assert score(ref, authority(ref), response(ref, refusal), now=NOW)["correct_abstentions"] == 1
+
+
+def test_report_binds_the_exact_response_authority_and_verification_time() -> None:
+    task = Observation(id="cash", operation="observation", cell=cell(0))
+    ref = make_reference((task,), (("2026-01-01", ("15.00",)),))
+    pinned = authority(ref)
+    claimed = answer(ref, task, Result(quantity=quantity("15.00")), (task.cell,))
+    original = response(ref, claimed)
+    checked = score(ref, pinned, original, now=NOW)
+    assert checked == score(ref, pinned, original, now=NOW)
+    assert checked["response_digest"] == digest(original.to_wire())
+    assert checked["authority_digest"] == digest(pinned.to_wire())
+    assert checked["checked_at"] == NOW
+    changed = response(ref, claimed.model_copy(update={"result": Result(quantity=quantity("16.00"))}))
+    assert score(ref, pinned, changed, now=NOW)["response_digest"] != checked["response_digest"]
