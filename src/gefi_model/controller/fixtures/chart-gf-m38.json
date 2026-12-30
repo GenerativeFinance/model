@@ -1,0 +1,281 @@
+{
+  "calculation_subjects": [],
+  "evidence": {
+    "contract": "gefi.model.chart-evidence.v1",
+    "records": [
+      {
+        "cells": [
+          {
+            "locator": "rows/0/values/0",
+            "row": 0,
+            "series": "cash"
+          },
+          {
+            "locator": "rows/0/values/1",
+            "row": 0,
+            "series": "late"
+          },
+          {
+            "locator": "rows/1/values/0",
+            "row": 1,
+            "series": "cash"
+          },
+          {
+            "locator": "rows/1/values/1",
+            "row": 1,
+            "series": "late"
+          },
+          {
+            "locator": "rows/2/values/0",
+            "row": 2,
+            "series": "cash"
+          },
+          {
+            "locator": "rows/2/values/1",
+            "row": 2,
+            "series": "late"
+          }
+        ],
+        "id": "record.1",
+        "known_at": "2026-03-01T00:00:00Z",
+        "source": {
+          "digest": "38d8320c161b6a56732645cd39c7e024c13de10d56c12b9ee5b290e31dc1cee4",
+          "id": "gf-m38-invented-record"
+        }
+      }
+    ],
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "a0a047ccc1af89a1fd22836a4aa8c5fe9eaee6bfac19e7c251a879812000607c",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "ec00206a5eae44f0107863175ef1d6a14902606d12599f924325fc12e1a19534",
+        "id": "gf-m38-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M38",
+        "register_digest": "2bf5b4a095172ad500cb5d4a7083acb12a25d864287a3535197085f3d6f0303f",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "view_digest": "16e39bdaf5d043878e6253543ca390291d968132fbd1e7876ab517bec2c22491"
+  },
+  "explanation": {
+    "contract": "gefi.model.chart-explanation.v1",
+    "outcome": {
+      "claims": [
+        {
+          "id": "february",
+          "kind": "observed",
+          "limitations": [
+            "Synthetic illustration only."
+          ],
+          "quantity": {
+            "unit": {
+              "code": "currency",
+              "currency": "USD",
+              "minor_digits": 2
+            },
+            "value": "85000"
+          },
+          "support": [
+            {
+              "cell": {
+                "row": 1,
+                "series": "cash"
+              },
+              "evidence_id": "record.1"
+            }
+          ]
+        },
+        {
+          "assumptions": [
+            "One invented receipt arrives a month late."
+          ],
+          "id": "late-cash",
+          "kind": "hypothetical",
+          "limitations": [
+            "Synthetic illustration only."
+          ],
+          "quantity": {
+            "unit": {
+              "code": "currency",
+              "currency": "USD",
+              "minor_digits": 2
+            },
+            "value": "42500"
+          },
+          "scenario": "late-receipt",
+          "support": [
+            {
+              "cell": {
+                "row": 1,
+                "series": "late"
+              },
+              "evidence_id": "record.1"
+            }
+          ]
+        }
+      ],
+      "status": "answered"
+    },
+    "qualifies": "nothing",
+    "question_digest": "f83307c86a353767a4b843dcb3fde7d86c74f9b2a638c2c5cd48d02c2f039855",
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "a0a047ccc1af89a1fd22836a4aa8c5fe9eaee6bfac19e7c251a879812000607c",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "ec00206a5eae44f0107863175ef1d6a14902606d12599f924325fc12e1a19534",
+        "id": "gf-m38-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M38",
+        "register_digest": "2bf5b4a095172ad500cb5d4a7083acb12a25d864287a3535197085f3d6f0303f",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    }
+  },
+  "question": {
+    "contract": "gefi.model.chart-question.v1",
+    "intent": "scenario",
+    "question": "What is the February cash balance, and what would it be if a receipt arrived late?",
+    "rows": {
+      "start": 0,
+      "stop": 3
+    },
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "a0a047ccc1af89a1fd22836a4aa8c5fe9eaee6bfac19e7c251a879812000607c",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "ec00206a5eae44f0107863175ef1d6a14902606d12599f924325fc12e1a19534",
+        "id": "gf-m38-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M38",
+        "register_digest": "2bf5b4a095172ad500cb5d4a7083acb12a25d864287a3535197085f3d6f0303f",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "series": [
+      "cash",
+      "late"
+    ],
+    "view": {
+      "digest": "16e39bdaf5d043878e6253543ca390291d968132fbd1e7876ab517bec2c22491",
+      "id": "gf-m38-chart"
+    }
+  },
+  "view": {
+    "axis": {
+      "kind": "date"
+    },
+    "contract": "gefi.model.chart-view.v1",
+    "origin": {
+      "digest": "6218e6d4610e23ee1d6d2c93b41282a296952e13663c19ab5c04eae557fe4c87",
+      "id": "gf-m38-chart",
+      "kind": "recorded_view"
+    },
+    "row_range": {
+      "start": 0,
+      "stop": 3
+    },
+    "rows": [
+      {
+        "axis": "2026-01-01",
+        "values": [
+          "107500",
+          "107500"
+        ]
+      },
+      {
+        "axis": "2026-02-01",
+        "values": [
+          "85000",
+          "42500"
+        ]
+      },
+      {
+        "axis": "2026-03-01",
+        "values": [
+          null,
+          "18000"
+        ]
+      }
+    ],
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "a0a047ccc1af89a1fd22836a4aa8c5fe9eaee6bfac19e7c251a879812000607c",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "ec00206a5eae44f0107863175ef1d6a14902606d12599f924325fc12e1a19534",
+        "id": "gf-m38-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M38",
+        "register_digest": "2bf5b4a095172ad500cb5d4a7083acb12a25d864287a3535197085f3d6f0303f",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "series": [
+      {
+        "id": "cash",
+        "label": "Invented cash",
+        "role": "actual",
+        "scenario": null,
+        "unit": {
+          "code": "currency",
+          "currency": "USD",
+          "minor_digits": 2
+        },
+        "visible": true
+      },
+      {
+        "id": "late",
+        "label": "Late receipt scenario",
+        "role": "scenario",
+        "scenario": "late-receipt",
+        "unit": {
+          "code": "currency",
+          "currency": "USD",
+          "minor_digits": 2
+        },
+        "visible": true
+      }
+    ],
+    "sources": [
+      {
+        "digest": "38d8320c161b6a56732645cd39c7e024c13de10d56c12b9ee5b290e31dc1cee4",
+        "id": "gf-m38-invented-record"
+      }
+    ],
+    "transformations": [
+      {
+        "kind": "subset",
+        "receipt_digest": "b86f80e12cae75d4f1bcad24355966e43c1d1daf68c131883ed034468d772524"
+      }
+    ],
+    "view_id": "gf-m38-chart"
+  }
+}

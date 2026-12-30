@@ -1,0 +1,529 @@
+{
+  "$defs": {
+    "CategoryAxis": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "category",
+            "ordinal"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "labels": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 400,
+          "minItems": 1,
+          "title": "Labels",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "labels"
+      ],
+      "title": "CategoryAxis",
+      "type": "object"
+    },
+    "ChartModel": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "register_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Register Digest",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "register_digest"
+      ],
+      "title": "ChartModel",
+      "type": "object"
+    },
+    "ChartOrigin": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "recorded_view",
+            "specialist_run"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "digest",
+        "kind"
+      ],
+      "title": "ChartOrigin",
+      "type": "object"
+    },
+    "ChartRow": {
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Axis",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 96,
+                "pattern": "^-?(?:0|[1-9][0-9]*)(?:(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]{1,2})?|/[1-9][0-9]*)$(?!\\n)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "axis",
+        "values"
+      ],
+      "title": "ChartRow",
+      "type": "object"
+    },
+    "ChartScope": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "As Of",
+          "type": "string"
+        },
+        "authority_revision": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Authority Revision",
+          "type": "string"
+        },
+        "data_class": {
+          "$ref": "#/$defs/DataClass"
+        },
+        "dataset": {
+          "$ref": "#/$defs/PinnedRecord"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration"
+        },
+        "model": {
+          "$ref": "#/$defs/ChartModel"
+        },
+        "principal": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Principal",
+          "type": "string"
+        },
+        "product_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Product Sha",
+          "type": "string"
+        },
+        "purpose": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "tenant": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tenant",
+        "principal",
+        "purpose",
+        "model",
+        "product_sha",
+        "dataset",
+        "authority_revision",
+        "as_of",
+        "data_class",
+        "integration"
+      ],
+      "title": "ChartScope",
+      "type": "object"
+    },
+    "ChartSeries": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "input",
+            "actual",
+            "result",
+            "comparison",
+            "limit",
+            "scenario",
+            "forecast"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "scenario": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scenario"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChartUnit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "visible": {
+          "title": "Visible",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "role",
+        "unit",
+        "visible",
+        "scenario"
+      ],
+      "title": "ChartSeries",
+      "type": "object"
+    },
+    "ChartTransformation": {
+      "additionalProperties": false,
+      "description": "An ordered trace of an already-applied change. No tool request or executable arguments.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "subset",
+            "order",
+            "align",
+            "rescale",
+            "derive"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "receipt_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Receipt Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "receipt_digest"
+      ],
+      "title": "ChartTransformation",
+      "type": "object"
+    },
+    "ChartUnit": {
+      "additionalProperties": false,
+      "description": "A stable unit code. Currency values explicitly carry their currency and base-ten scale.",
+      "properties": {
+        "code": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Currency"
+        },
+        "minor_digits": {
+          "anyOf": [
+            {
+              "maximum": 9,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minor Digits"
+        }
+      },
+      "required": [
+        "code",
+        "currency",
+        "minor_digits"
+      ],
+      "title": "ChartUnit",
+      "type": "object"
+    },
+    "DataClass": {
+      "enum": [
+        "public",
+        "synthetic",
+        "internal",
+        "restricted"
+      ],
+      "title": "DataClass",
+      "type": "string"
+    },
+    "DateAxis": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "date",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "DateAxis",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "MaturityAxis": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "maturity",
+          "title": "Kind",
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "months",
+            "days"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "unit"
+      ],
+      "title": "MaturityAxis",
+      "type": "object"
+    },
+    "PinnedRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "digest"
+      ],
+      "title": "PinnedRecord",
+      "type": "object"
+    },
+    "RowRange": {
+      "additionalProperties": false,
+      "description": "Absolute row ordinals in the recorded view, zero-based and half-open.",
+      "properties": {
+        "start": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "stop": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Stop",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "stop"
+      ],
+      "title": "RowRange",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:chart-view:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "axis": {
+      "discriminator": {
+        "mapping": {
+          "category": "#/$defs/CategoryAxis",
+          "date": "#/$defs/DateAxis",
+          "maturity": "#/$defs/MaturityAxis",
+          "ordinal": "#/$defs/CategoryAxis"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/DateAxis"
+        },
+        {
+          "$ref": "#/$defs/MaturityAxis"
+        },
+        {
+          "$ref": "#/$defs/CategoryAxis"
+        }
+      ],
+      "title": "Axis"
+    },
+    "contract": {
+      "const": "gefi.model.chart-view.v1",
+      "default": "gefi.model.chart-view.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "origin": {
+      "$ref": "#/$defs/ChartOrigin"
+    },
+    "row_range": {
+      "$ref": "#/$defs/RowRange"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/ChartRow"
+      },
+      "maxItems": 400,
+      "minItems": 1,
+      "title": "Rows",
+      "type": "array"
+    },
+    "scope": {
+      "$ref": "#/$defs/ChartScope"
+    },
+    "series": {
+      "items": {
+        "$ref": "#/$defs/ChartSeries"
+      },
+      "maxItems": 12,
+      "minItems": 1,
+      "title": "Series",
+      "type": "array"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/PinnedRecord"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "transformations": {
+      "items": {
+        "$ref": "#/$defs/ChartTransformation"
+      },
+      "maxItems": 16,
+      "title": "Transformations",
+      "type": "array"
+    },
+    "view_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "View Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "view_id",
+    "scope",
+    "origin",
+    "axis",
+    "series",
+    "row_range",
+    "rows",
+    "sources",
+    "transformations"
+  ],
+  "title": "ChartView",
+  "type": "object"
+}

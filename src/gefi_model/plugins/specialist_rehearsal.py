@@ -35,6 +35,8 @@ from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loa
 from gefi_model.cli import emit, read_document
 from gefi_model.config import Settings
 from gefi_model.contracts import ContractRegistry, Integration
+from gefi_model.contracts.chart import ChartEvidence, ChartQuestion, ChartView
+from gefi_model.contracts.chart_explanation import ChartExplanation
 from gefi_model.contracts.common import format_timestamp, parse_timestamp
 from gefi_model.controller import specialist_run as runs
 from gefi_model.controller.readiness import RunTimings, Sample, Stage
@@ -658,11 +660,30 @@ def _show(store: RunStore, run_key: str) -> Json:
     return {"ended": False, "steps": [{"step": event.step, "state": event.state} for event in events]}
 
 
+CHART_CONTRACTS = (ChartQuestion, ChartView, ChartEvidence, ChartExplanation)
+CHART_FIXTURES = ("gf-m04", "gf-m38")
+
+
+def _chart_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("model", choices=CHART_FIXTURES)
+
+
+def _chart_fixture(args: argparse.Namespace, settings: Settings) -> int:
+    asset = resources.files("gefi_model.controller").joinpath("fixtures", f"chart-{args.model}.json")
+    try:
+        held = strict_loads(asset.read_bytes())
+    except OSError:
+        raise GefiModelError("package_asset_missing", "the package has no chart fixture for this model") from None
+    emit(held)
+    return 0
+
+
 PLUGIN = Plugin(
     name="specialist-rehearsal",
     owner="workspace",
-    contracts=runs.SPECIALIST_CONTRACTS,
+    contracts=(*runs.SPECIALIST_CONTRACTS, *CHART_CONTRACTS),
     commands=(
+        Command("chart-fixture", "print a synthetic chart contract example", _chart_arguments, _chart_fixture),
         Command("specialist-rehearsal", "one supervised question to a specialist, on invented data", _arguments, _run),
     ),
 )

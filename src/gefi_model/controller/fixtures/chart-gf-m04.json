@@ -1,0 +1,348 @@
+{
+  "calculation_subjects": [
+    "926aa5f76f2c2944a07dd62d4cb8c1feef727457cd78fbf9cd4b5662964dceec"
+  ],
+  "evidence": {
+    "contract": "gefi.model.chart-evidence.v1",
+    "records": [
+      {
+        "cells": [
+          {
+            "locator": "rows/7/values/0",
+            "row": 7,
+            "series": "curve"
+          },
+          {
+            "locator": "rows/7/values/1",
+            "row": 7,
+            "series": "reference"
+          },
+          {
+            "locator": "rows/8/values/0",
+            "row": 8,
+            "series": "curve"
+          },
+          {
+            "locator": "rows/8/values/1",
+            "row": 8,
+            "series": "reference"
+          },
+          {
+            "locator": "rows/9/values/0",
+            "row": 9,
+            "series": "curve"
+          },
+          {
+            "locator": "rows/9/values/1",
+            "row": 9,
+            "series": "reference"
+          }
+        ],
+        "id": "record.1",
+        "known_at": "2026-03-01T00:00:00Z",
+        "source": {
+          "digest": "ff8c948586562f8ffc435f3df0513459cbcf18264f363f1e1a1da71a62bd09b5",
+          "id": "gf-m04-invented-record"
+        }
+      }
+    ],
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "05322d3ba322ddc3fc0634e259e86077b1cbb70b517f6093555ad73fcf547223",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "98fd001f3b996a8720565811f533f26bf509537a7cdb3a5e64a1dad4f4b738d7",
+        "id": "gf-m04-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M04",
+        "register_digest": "0f3882177a173c81cbcf10ce509de1e5f4b938daa306bc5750f8328a88dffa92",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "view_digest": "8f98c53594bc61f492f03f5f89947f39b402f888742d78a30170339be302fe11"
+  },
+  "explanation": {
+    "contract": "gefi.model.chart-explanation.v1",
+    "outcome": {
+      "claims": [
+        {
+          "id": "eighteen",
+          "kind": "observed",
+          "limitations": [
+            "Synthetic illustration only."
+          ],
+          "quantity": {
+            "unit": {
+              "code": "basis_points",
+              "currency": null,
+              "minor_digits": null
+            },
+            "value": "1683/4"
+          },
+          "support": [
+            {
+              "cell": {
+                "row": 8,
+                "series": "curve"
+              },
+              "evidence_id": "record.1"
+            }
+          ]
+        },
+        {
+          "engine_digest": "ad9d98da5871109c6174a4a72a587917276bb6a91555c03dd46da1d8dde60c0f",
+          "id": "spread",
+          "kind": "calculated",
+          "limitations": [
+            "Synthetic illustration only."
+          ],
+          "operation": "difference",
+          "quantity": {
+            "unit": {
+              "code": "basis_points",
+              "currency": null,
+              "minor_digits": null
+            },
+            "value": "43/4"
+          },
+          "receipt_digest": "0a94902f05df961a1757c45caf5136e4ddf6eb346ccbea717d7499248b479a3e",
+          "support": [
+            {
+              "cell": {
+                "row": 8,
+                "series": "curve"
+              },
+              "evidence_id": "record.1"
+            },
+            {
+              "cell": {
+                "row": 7,
+                "series": "curve"
+              },
+              "evidence_id": "record.1"
+            }
+          ]
+        },
+        {
+          "id": "shape",
+          "kind": "interpretation",
+          "limitations": [
+            "Synthetic illustration only."
+          ],
+          "statement": "The invented curve rises between these maturities.",
+          "support": [
+            {
+              "cell": {
+                "row": 7,
+                "series": "curve"
+              },
+              "evidence_id": "record.1"
+            },
+            {
+              "cell": {
+                "row": 8,
+                "series": "curve"
+              },
+              "evidence_id": "record.1"
+            }
+          ],
+          "unit": {
+            "code": "basis_points",
+            "currency": null,
+            "minor_digits": null
+          }
+        },
+        {
+          "alternative_to": "shape",
+          "id": "alternative",
+          "kind": "alternative",
+          "limitations": [
+            "Synthetic illustration only."
+          ],
+          "statement": "The two tenors alone may reflect a local difference along the curve.",
+          "support": [
+            {
+              "cell": {
+                "row": 7,
+                "series": "curve"
+              },
+              "evidence_id": "record.1"
+            },
+            {
+              "cell": {
+                "row": 8,
+                "series": "curve"
+              },
+              "evidence_id": "record.1"
+            }
+          ],
+          "unit": {
+            "code": "basis_points",
+            "currency": null,
+            "minor_digits": null
+          }
+        }
+      ],
+      "status": "answered"
+    },
+    "qualifies": "nothing",
+    "question_digest": "3b76f491c74d61df3b1e20a094f510dd612c7cb285214699edc739a66553d9c9",
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "05322d3ba322ddc3fc0634e259e86077b1cbb70b517f6093555ad73fcf547223",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "98fd001f3b996a8720565811f533f26bf509537a7cdb3a5e64a1dad4f4b738d7",
+        "id": "gf-m04-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M04",
+        "register_digest": "0f3882177a173c81cbcf10ce509de1e5f4b938daa306bc5750f8328a88dffa92",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    }
+  },
+  "question": {
+    "contract": "gefi.model.chart-question.v1",
+    "intent": "compare",
+    "question": "How much higher is the 18-month yield than the 6-month yield in this view?",
+    "rows": {
+      "start": 7,
+      "stop": 10
+    },
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "05322d3ba322ddc3fc0634e259e86077b1cbb70b517f6093555ad73fcf547223",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "98fd001f3b996a8720565811f533f26bf509537a7cdb3a5e64a1dad4f4b738d7",
+        "id": "gf-m04-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M04",
+        "register_digest": "0f3882177a173c81cbcf10ce509de1e5f4b938daa306bc5750f8328a88dffa92",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "series": [
+      "curve"
+    ],
+    "view": {
+      "digest": "8f98c53594bc61f492f03f5f89947f39b402f888742d78a30170339be302fe11",
+      "id": "gf-m04-chart"
+    }
+  },
+  "view": {
+    "axis": {
+      "kind": "maturity",
+      "unit": "months"
+    },
+    "contract": "gefi.model.chart-view.v1",
+    "origin": {
+      "digest": "bc8bec0903a364b155572727923f50ec434e403533d17a5d67aaa6c6a5ca6b5c",
+      "id": "gf-m04-chart",
+      "kind": "recorded_view"
+    },
+    "row_range": {
+      "start": 7,
+      "stop": 10
+    },
+    "rows": [
+      {
+        "axis": "6",
+        "values": [
+          "410.00",
+          "400"
+        ]
+      },
+      {
+        "axis": "18",
+        "values": [
+          "1683/4",
+          null
+        ]
+      },
+      {
+        "axis": "30",
+        "values": [
+          "422.000",
+          "410"
+        ]
+      }
+    ],
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "05322d3ba322ddc3fc0634e259e86077b1cbb70b517f6093555ad73fcf547223",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "98fd001f3b996a8720565811f533f26bf509537a7cdb3a5e64a1dad4f4b738d7",
+        "id": "gf-m04-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M04",
+        "register_digest": "0f3882177a173c81cbcf10ce509de1e5f4b938daa306bc5750f8328a88dffa92",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "series": [
+      {
+        "id": "curve",
+        "label": "Invented yields",
+        "role": "actual",
+        "scenario": null,
+        "unit": {
+          "code": "basis_points",
+          "currency": null,
+          "minor_digits": null
+        },
+        "visible": true
+      },
+      {
+        "id": "reference",
+        "label": "Illustrative comparison",
+        "role": "comparison",
+        "scenario": null,
+        "unit": {
+          "code": "basis_points",
+          "currency": null,
+          "minor_digits": null
+        },
+        "visible": false
+      }
+    ],
+    "sources": [
+      {
+        "digest": "ff8c948586562f8ffc435f3df0513459cbcf18264f363f1e1a1da71a62bd09b5",
+        "id": "gf-m04-invented-record"
+      }
+    ],
+    "transformations": [
+      {
+        "kind": "subset",
+        "receipt_digest": "70f5992443809cb1843c158110ca33630f327d0b17ca513ce7941c581772e16b"
+      }
+    ],
+    "view_id": "gf-m04-chart"
+  }
+}
