@@ -139,3 +139,27 @@ def test_a_chain_without_events_is_not_listed(folder: Path) -> None:
     (folder / "manifest.json").write_bytes(canonical_bytes(manifest))
     found = archive.check_archive(folder, KEYS, digest(manifest["body"]), _Accepts())
     assert [f"{item.kind} {item.about}" for item in found] == ["manifest manifest.json"]
+
+
+def test_conflicting_signed_checkpoints_cannot_replace_the_first_head() -> None:
+    host = archive._Host(KEYS, _Accepts())
+    lines = (FIXTURE / "archive" / "checkpoints.jsonl").read_bytes().splitlines()
+    first = json.loads(lines[0])
+    head = first["body"]["heads"][0]
+    later = {
+        **first["body"],
+        "previous": digest(first["body"]),
+        "seq": 2,
+        "heads": [{**head, "digest": "0" * 64}],
+    }
+    raw = b"\n".join((lines[0], canonical_bytes({**first, "body": later}))) + b"\n"
+    with pytest.raises(archive._Bad):
+        archive._points(raw, host)
+
+
+def test_same_checkpoint_head_can_be_confirmed() -> None:
+    signed: dict[str, dict[int, str]] = {}
+    head = {"demo": (1, "a" * 64)}
+    archive._remember(signed, head)
+    archive._remember(signed, head)
+    assert signed == {"demo": {1: "a" * 64}}

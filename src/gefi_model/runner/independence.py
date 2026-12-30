@@ -27,7 +27,7 @@ Outcome = Literal["passed", "failed", "skipped", "not_run"]
 SUPPORTED = ("python-unittest", "python-pytest")
 CODES = {
     "base_run_incomplete": "The tests did not end on the base commit, so nobody knows what decides them.",
-    "discovery_changed": "A test that ran on the base commit was not found with the candidate.",
+    "discovery_changed": "A test that ran on the base commit was missing or skipped with the candidate.",
     "harness_unsupported": "Nothing here can tell what decides the tests of this harness.",
     "helper_beside_test": "The candidate changes a file beside a test, or one that it uses from a test folder.",
     "helper_unclear": "The candidate changes a module that a test imports. It may be a helper, or data of one.",

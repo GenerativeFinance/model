@@ -7,6 +7,7 @@
     "approval_malformed": "The approval document is not a closed, valid approval.v1 document.",
     "approval_required": "No recorded approval matches this exact candidate, test manifest, command and image.",
     "artifact_integrity_failed": "Stored bytes of a run do not match the digests in its receipt.",
+    "authority_expired_during_decision": "The grant, approval or ticket expired before the decision could commit.",
     "artifact_kind_forbidden": "The run produced something other than a regular file, such as a link or device.",
     "artifact_limit_exceeded": "The run produced more artifact files or bytes than the grant allows.",
     "blob_mismatch": "An input is missing or its bytes do not match its digest.",

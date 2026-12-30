@@ -84,7 +84,7 @@ def open_once(path: Path) -> dict[str, object]:
     ledger = Ledger(path, Keyring(KEYS), clock=lambda: NOW)
     started, used = time.perf_counter() - began, time.process_time() - busy
     began = time.perf_counter()
-    ledger.verify_audit()
+    head = ledger.verify_audit()
     warm = time.perf_counter() - began
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     with closing(sqlite3.connect(path)) as conn:
@@ -94,6 +94,8 @@ def open_once(path: Path) -> dict[str, object]:
         }
     return {
         **counts,
+        "integration": "mock",
+        "verified_head": head,
         "file_mb": round(path.stat().st_size / 1e6, 1),
         "start_s": round(started, 3),
         "start_cpu_s": round(used, 3),

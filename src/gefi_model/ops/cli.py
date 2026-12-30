@@ -54,6 +54,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
     )
     status = action("status", "Check everything and report health. Exit code 1 unless ready.")
     status.add_argument("--audit-head", help="head of the authority audit from your own note")
+    status.add_argument("--audit-time", type=int, help="authority time in Unix seconds from your own note")
     status.add_argument("--event-head", help="head of the event ledger from your own note")
     action("halt", "Stop now. Needs no key and no register.", trust=False)
     score = action("scorecard", "Report attempts, time and cost from the event ledger.", trust=False)
@@ -99,6 +100,7 @@ def _operations(args: argparse.Namespace, state: Path) -> Operations:
         trust=TrustRegister(register, clock=_now),
         noted_trust_head=_head(args),
         noted_audit_head=getattr(args, "audit_head", None),
+        noted_audit_time=getattr(args, "audit_time", None),
         noted_event_head=getattr(args, "event_head", None),
         clock=_now,
     )
@@ -159,9 +161,11 @@ def _status(args: argparse.Namespace, state: Path) -> int:
 
 def _notes(operations: Operations) -> dict[str, Any]:
     """Values that show a cut-off record later, if someone keeps them somewhere else."""
+    audit = operations.audit_checkpoint()
     return {
         "trust_head": operations.trust.head()[1],
-        "audit_head": operations.ledger.verify_audit(),
+        "audit_head": audit.head,
+        "audit_time": audit.last_time,
         "event_head": operations.events.head()[1],
         "policy_epoch": operations.ledger.status()["epoch"],
     }

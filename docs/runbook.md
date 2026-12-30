@@ -70,9 +70,11 @@ uv run gefi-model ops status --state ~/gefi-model/state --trust ~/gefi-model-tru
 
 A check that could not run counts as failed.
 
-Add `--audit-head` and `--event-head` from your note. Without them, an authority or event file that somebody put back to an
-earlier state looks sound, because its chain is whole and only shorter. A spent approval would then count as unused. With
-them the state is `stopped`: restore it. After a restore or a retention run, note the new heads first.
+Record the `note_elsewhere` values independently. On the next check, supply `--audit-head`, `--audit-time` and
+`--event-head` from that note. The audit head and time come from one verified snapshot. The time is the authority floor in
+Unix seconds, so it also catches a rollback of a recorded observation that had no audit row. A mismatched authority
+checkpoint stops the state and prevents the command from issuing a replacement note. After an approved restore or
+retention run, record the new values.
 
 ## Limits and cost
 
@@ -95,8 +97,8 @@ silence before a worker counts as lost, retention, state size and an expiry date
   `refusals_without_time`. It refused more than 1024 requests that no grant paid for, and their times are lost. Check the
   clock, then release the halt and issue new grants.
 
-- The authority ledger is replayed at every start, and no row is ever deleted. 100,000 rows take about 1.7 seconds and 12 MB,
-  and both grow in proportion. To measure it here, with synthetic ledgers in a folder that does not exist yet:
+- Startup replays all authority rows. The benchmark includes synthetic grants, charged denials, approvals, redeemed tickets,
+  revocations and halts. Run it in a new private folder outside any Git worktree:
 
 ```bash
 PYTHONPATH=tests uv run python -m isolation.audit_load make /tmp/audit-load 1000 10000 100000
@@ -106,8 +108,17 @@ PYTHONPATH=tests uv run python -m isolation.audit_load make /tmp/audit-load 1000
 PYTHONPATH=tests uv run python -m isolation.audit_load measure /tmp/audit-load
 ```
 
-- To replay a ledger against a head that was noted outside, use `gefi-model ops status --audit-head`. Without such a head
-  nobody can show that the newest rows are missing.
+On a shared Linux runner, main and the follow-up verifier returned the same head for each mock ledger. The cap applies
+to a single record supplied by SQLite during replay, while the verifier retains compact state per grant and approval.
+
+| Audit events | Startup on main / follow-up | Warm replay on main / follow-up | Follow-up added peak RSS | Database |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,002 | 0.020 / 0.023 s | 0.016 / 0.019 s | 1.2 MiB | 0.8 MB |
+| 10,015 | 0.174 / 0.189 s | 0.144 / 0.182 s | 3.5 MiB | 7.6 MB |
+| 100,009 | 1.637 / 1.926 s | 1.744 / 1.915 s | 12.6 MiB | 75.7 MB |
+
+These are single offline runs against model main `ba8182486fbc04d1fcf0ba896c5049e3fc1bb476`. The follow-up
+does additional grant and projection checks. Storage is the same in both runs.
 
 ```bash
 uv run gefi-model ops scorecard --state ~/gefi-model/state --rates rates.json

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -96,3 +98,28 @@ def test_damage_during_the_status_does_not_prevent_the_report(
     assert (answer["health"]["mode"], answer["note_elsewhere"], answer["open_runs"]) == ("stopped", None, None)
     (check,) = [item for item in answer["health"]["checks"] if item["name"] == "authority_audit"]
     assert check["code"] == "ledger_integrity_failed"
+
+
+def test_the_status_does_not_replace_a_checkpoint_when_the_floor_moved_backwards(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    state, trust = tmp_path / "state", tmp_path / "trust"
+
+    def ops(*words: object) -> Any:
+        main(["ops", *map(str, words)])
+        return json.loads(capsys.readouterr().out)
+
+    place = ("--state", state, "--trust", trust, "--trust-head", "none")
+    ops("init", "--state", state, "--trust", trust)
+    ops("halt", "--state", state)
+    with closing(sqlite3.connect(file_of(state, AUTHORITY))) as conn, conn:
+        old_time = conn.execute("SELECT last_time FROM control").fetchone()[0]
+        conn.execute("UPDATE control SET last_time = ?", (old_time + 10,))
+    note = ops("status", *place)["note_elsewhere"]
+    assert note["audit_time"] == old_time + 10
+
+    with closing(sqlite3.connect(file_of(state, AUTHORITY))) as conn, conn:
+        conn.execute("UPDATE control SET last_time = ?", (old_time,))
+    report = ops("status", *place, "--audit-head", note["audit_head"], "--audit-time", note["audit_time"])
+    assert report["health"]["mode"] == "stopped"
+    assert report["note_elsewhere"] is None
