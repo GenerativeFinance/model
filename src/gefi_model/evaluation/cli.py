@@ -44,6 +44,11 @@ def configure(parser: argparse.ArgumentParser) -> None:
     said.add_argument(
         "--revocations", type=Path, help="private list of evidence IDs and digests withdrawn by the custodian"
     )
+    chart = parts.add_parser("chart", help="replay an independent score for a synthetic chart question")
+    chart.add_argument("reference", type=Path, help="reviewer-pinned question, chart, evidence and operation plan")
+    chart.add_argument("authority", type=Path, help="separately resolved synthetic authority and source pins")
+    chart.add_argument("response", type=Path, help="structured candidate statements and abstentions")
+    chart.add_argument("--at", required=True, help="verification time in UTC, for repeatable replay")
     pair = parts.add_parser("compare", help="verify and compare two receipts of the same split")
     for name in ("baseline", "candidate"):
         pair.add_argument(name, type=Path)
@@ -128,6 +133,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> dict[str, Any]:
         return arms_examples.run()
     if args.part == "explanation":
         return _explanation(args)
+    if args.part == "chart":
+        return _chart(args)
     if args.part == "compare":
         return _compare(args)
     if args.part == "cash":
@@ -453,3 +460,23 @@ def _replay(product: Path, wanted: list[str] | None) -> dict[str, Any]:
     cited = [] if wanted else [navigation.locate(product, facts["gefi_pin"], task) for task in facts["tasks"]]
     good = all(row["state"] == "valid" for row in rows)
     return {"rows": rows, "navigation": cited, "state": "passed" if good else "failed"}
+
+
+def _chart(args: argparse.Namespace) -> dict[str, Any]:
+    from pydantic import ValidationError
+
+    from gefi_model.contracts.common import DataClass, Integration
+
+    from .canonical import canonical_bytes
+    from .chart import score
+    from .chart_types import ChartAuthority, Reference, Response
+
+    try:
+        reference = Reference.model_validate_json(canonical_bytes(load(args.reference)))
+        authority = ChartAuthority.model_validate_json(canonical_bytes(load(args.authority)))
+        response = Response.model_validate_json(canonical_bytes(load(args.response)))
+    except ValidationError:
+        raise EvalError("chart_shape") from None
+    if authority.scope.data_class is not DataClass.SYNTHETIC or authority.scope.integration is not Integration.MOCK:
+        raise EvalError("chart_cli_requires_synthetic")
+    return score(reference, authority, response, now=args.at)
