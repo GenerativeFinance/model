@@ -1,0 +1,30 @@
+{
+  "declaration_sha256": "96c9fd667d6c0fa465a81bdbdf97ca819183c93949d0eab73551ea700bbe1c5e",
+  "definition_id": "model-runway-test",
+  "experiment_id": "GF-M38",
+  "imports": {
+    "files": {
+      "platform/services/quant-engine/gefi_quant/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "platform/services/quant-engine/gefi_quant/lease.py": "ae4655649af727a22954aec91bbbcbf6c678413acc698bbd74305da4d31d9694",
+      "platform/services/quant-engine/gefi_quant/money.py": "2ad19362c5b33e9067afe5ee643e4e8ede5efda8045601506fe2e5647d9e13b7"
+    },
+    "lead_nowhere": [],
+    "needed": 3,
+    "not_declared": [
+      "platform/services/quant-engine/gefi_quant/__init__.py"
+    ],
+    "unreadable": []
+  },
+  "integration": "mock",
+  "owner": "Test team",
+  "ownership": "assigned",
+  "states": {
+    "available": "closure_not_complete",
+    "declared": "verified",
+    "experiment": "passed",
+    "qualified": "no_record",
+    "routed": "no",
+    "unavailable_because": []
+  },
+  "version": "runway-test-1.0.0"
+}

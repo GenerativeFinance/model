@@ -231,6 +231,12 @@
       "stated": "b5949f07e2fd3a2abef4b6de31b2d9bd360a2812955a95678c598c3b153166f1"
      },
      "not_pinned": [],
+     "ownership": {
+      "agreement": "not_stated",
+      "owner": null,
+      "records": [],
+      "state": "unassigned"
+     },
      "protocol": {
       "path": "platform/evaluation/gfm_protocols/a.json",
       "sha256": "c99ea889175b23df330b2a22916a5c41452764dfcae31582a87931600b89e149",
@@ -249,7 +255,7 @@
      "schemas": {},
      "state": "complete",
      "studies": [],
-     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
+     "study_records_sha256": "a2426c0961fe391517b1a25b11d8fe7e3b911ba60a9902b10e953c429960a701",
      "version": "a-1.0.0",
      "version_chosen_by": "routed"
     },
@@ -320,6 +326,12 @@
       "stated": "f68a7d1b529fb5e2a5133b9eee15dc60f258986f8c990169967aeabbf617fdb8"
      },
      "not_pinned": [],
+     "ownership": {
+      "agreement": "not_stated",
+      "owner": null,
+      "records": [],
+      "state": "unassigned"
+     },
      "protocol": {
       "path": "platform/evaluation/gfm_protocols/b.json",
       "sha256": "44ccc00c1d47ccffc2e9eb09af0fe1b47bb1f2bcbd16daadf052fda89c792eec",
@@ -338,7 +350,7 @@
      "schemas": {},
      "state": "complete",
      "studies": [],
-     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
+     "study_records_sha256": "a2426c0961fe391517b1a25b11d8fe7e3b911ba60a9902b10e953c429960a701",
      "version": "b-1.0.0",
      "version_chosen_by": "routed"
     },
@@ -411,6 +423,12 @@
      "not_pinned": [
       "platform/services/quant-engine/gefi_quant/__init__.py"
      ],
+     "ownership": {
+      "agreement": "not_stated",
+      "owner": null,
+      "records": [],
+      "state": "unassigned"
+     },
      "protocol": {
       "path": "platform/evaluation/gfm_protocols/c.json",
       "sha256": "df91a6e681fbd11eb9b005de78bc82d8c3a68fae73db2766cdb7fd4fc2d00b6f",
@@ -431,7 +449,7 @@
      "schemas": {},
      "state": "incomplete",
      "studies": [],
-     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
+     "study_records_sha256": "a2426c0961fe391517b1a25b11d8fe7e3b911ba60a9902b10e953c429960a701",
      "version": "c-1.0.0",
      "version_chosen_by": "routed"
     }
@@ -531,6 +549,12 @@
       "stated": "b5949f07e2fd3a2abef4b6de31b2d9bd360a2812955a95678c598c3b153166f1"
      },
      "not_pinned": [],
+     "ownership": {
+      "agreement": "not_stated",
+      "owner": null,
+      "records": [],
+      "state": "unassigned"
+     },
      "protocol": {
       "path": "platform/evaluation/gfm_protocols/a.json",
       "sha256": "c99ea889175b23df330b2a22916a5c41452764dfcae31582a87931600b89e149",
@@ -549,7 +573,7 @@
      "schemas": {},
      "state": "complete",
      "studies": [],
-     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
+     "study_records_sha256": "a2426c0961fe391517b1a25b11d8fe7e3b911ba60a9902b10e953c429960a701",
      "version": "a-1.0.0",
      "version_chosen_by": "routed"
     },
@@ -625,6 +649,12 @@
       "stated": "f68a7d1b529fb5e2a5133b9eee15dc60f258986f8c990169967aeabbf617fdb8"
      },
      "not_pinned": [],
+     "ownership": {
+      "agreement": "not_stated",
+      "owner": null,
+      "records": [],
+      "state": "unassigned"
+     },
      "protocol": {
       "path": "platform/evaluation/gfm_protocols/b.json",
       "sha256": "44ccc00c1d47ccffc2e9eb09af0fe1b47bb1f2bcbd16daadf052fda89c792eec",
@@ -643,7 +673,7 @@
      "schemas": {},
      "state": "complete",
      "studies": [],
-     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
+     "study_records_sha256": "a2426c0961fe391517b1a25b11d8fe7e3b911ba60a9902b10e953c429960a701",
      "version": "b-1.0.0",
      "version_chosen_by": "routed"
     },
@@ -714,6 +744,12 @@
       "stated": "e9048022936c0731a46cc0fc92c9b61f218bbd23e414c58a4ec27750eb700e4d"
      },
      "not_pinned": [],
+     "ownership": {
+      "agreement": "not_stated",
+      "owner": null,
+      "records": [],
+      "state": "unassigned"
+     },
      "protocol": {
       "path": "platform/evaluation/gfm_protocols/c.json",
       "sha256": "df91a6e681fbd11eb9b005de78bc82d8c3a68fae73db2766cdb7fd4fc2d00b6f",
@@ -732,7 +768,7 @@
      "schemas": {},
      "state": "complete",
      "studies": [],
-     "study_records_sha256": "43408aefc20c2096bb6e57d64655bc76d8d10b47f90b2e8a18269ee15817b3be",
+     "study_records_sha256": "a2426c0961fe391517b1a25b11d8fe7e3b911ba60a9902b10e953c429960a701",
      "version": "c-1.0.0",
      "version_chosen_by": "routed"
     }
@@ -790,7 +826,7 @@
    "replay": "denied"
   }
  },
- "sha256": "9bb9fab1ca18acbcc362f0477e29bb2cc4668221d564c3794141608497233eb6",
+ "sha256": "7ff455ef0f1835ee03e36291599800ebcdcc6f9d2d294feb1c8871661a7064a9",
  "standing": "compares records at fixed commits; it approves no model and changes no lock",
  "version": 1
 }
