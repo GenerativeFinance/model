@@ -1,0 +1,218 @@
+{
+  "$defs": {
+    "ChartModel": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "register_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Register Digest",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "register_digest"
+      ],
+      "title": "ChartModel",
+      "type": "object"
+    },
+    "ChartScope": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "As Of",
+          "type": "string"
+        },
+        "authority_revision": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Authority Revision",
+          "type": "string"
+        },
+        "data_class": {
+          "$ref": "#/$defs/DataClass"
+        },
+        "dataset": {
+          "$ref": "#/$defs/PinnedRecord"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration"
+        },
+        "model": {
+          "$ref": "#/$defs/ChartModel"
+        },
+        "principal": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Principal",
+          "type": "string"
+        },
+        "product_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Product Sha",
+          "type": "string"
+        },
+        "purpose": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "tenant": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tenant",
+        "principal",
+        "purpose",
+        "model",
+        "product_sha",
+        "dataset",
+        "authority_revision",
+        "as_of",
+        "data_class",
+        "integration"
+      ],
+      "title": "ChartScope",
+      "type": "object"
+    },
+    "DataClass": {
+      "enum": [
+        "public",
+        "synthetic",
+        "internal",
+        "restricted"
+      ],
+      "title": "DataClass",
+      "type": "string"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "PinnedRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "digest"
+      ],
+      "title": "PinnedRecord",
+      "type": "object"
+    },
+    "RowRange": {
+      "additionalProperties": false,
+      "description": "Absolute row ordinals in the recorded view, zero-based and half-open.",
+      "properties": {
+        "start": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "stop": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Stop",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "stop"
+      ],
+      "title": "RowRange",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:chart-question:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract": {
+      "const": "gefi.model.chart-question.v1",
+      "default": "gefi.model.chart-question.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "intent": {
+      "enum": [
+        "describe",
+        "compare",
+        "interpret",
+        "scenario",
+        "forecast",
+        "other"
+      ],
+      "title": "Intent",
+      "type": "string"
+    },
+    "question": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+    },
+    "rows": {
+      "$ref": "#/$defs/RowRange"
+    },
+    "scope": {
+      "$ref": "#/$defs/ChartScope"
+    },
+    "series": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 12,
+      "title": "Series",
+      "type": "array"
+    },
+    "view": {
+      "$ref": "#/$defs/PinnedRecord"
+    }
+  },
+  "required": [
+    "contract",
+    "scope",
+    "view",
+    "rows",
+    "series",
+    "intent",
+    "question"
+  ],
+  "title": "ChartQuestion",
+  "type": "object"
+}

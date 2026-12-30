@@ -509,3 +509,103 @@ Once a mock takes part, the task is marked `mock` for good, and its packet lists
 
 The journal has schema version 3, see [the journal and its history](#the-journal-and-its-history). An older program refuses
 it. Opening a journal of version 1 or 2 takes it over and ends every permission in it.
+
+## Financial chart contracts
+
+Refs #257, #176 and #186. This is the data boundary for chart explanations. It has no operation for orders, tool
+execution or approval changes. The example command emits packaged synthetic documents and does not open a run or
+read any account data.
+
+```bash
+uv run gefi-model chart-fixture gf-m04
+uv run gefi-model chart-fixture gf-m38
+uv run gefi-model schema check
+```
+
+| Document | What is bound |
+|---|---|
+| `gefi.model.chart-question.v1` | Question, intent, view ID and digest, requested series and absolute row range |
+| `gefi.model.chart-view.v1` | Recorded view or specialist run identity, ordered transformation receipts, axis, series, rows and source digests |
+| `gefi.model.chart-evidence.v1` | Evidence IDs, exact source revision and known-at time, and source locators for specific cells |
+| `gefi.model.chart-explanation.v1` | Question digest and either typed claims, a clarification code or a refusal code |
+
+Each document binds the tenant, principal, purpose, financial model and version, product commit, dataset, authority
+revision, as-of cutoff, data class and integration status. The financial model names the register digest. An inference
+runtime or evaluation receipt may carry its own model artifact identity. The chart contract does not establish that
+identity from a name.
+
+The view contains at most 400 rows and 12 series. Ranges are zero-based, half-open absolute row ordinals in the
+declared view. Maturity is a whole number of months or days, dates are calendar days, and ordinal category order
+comes from the declared labels. A series declares its role and whether it is visible in the selected view. Quantities
+are exact text such as `"410.00"`, `"1e-17"` and `"1683/4"`. A null cell is a gap and cannot support a numeric claim.
+Currency names its scale explicitly, so `"85000"` with USD and scale 2 denotes 85,000 cents. The contract does not
+rescale currencies.
+
+In the invented GF-M04 example, the 18-month value is `"1683/4"` basis points and the 6-month value is
+`"410.00"` basis points. The `calculated` claim shows `"43/4"` basis points from their exact difference. The
+`interpretation` and `alternative` refer to the same chart without supplying a probability. GF-M38 keeps its
+February cash observation apart from its late-receipt `hypothetical` outcome. Each claim names selected, visible
+cells with a verified source, units and limitations. A `probabilistic` claim adds a target date, interval,
+coverage and independently verified, current review reference.
+
+### Verify at the delivery boundary
+
+Parse each document with the installed contract registry. JSON Schema validates the wire shape. Use
+`controller.chart.verify_chart` to match trusted rights and identity inputs, verify citations and exact arithmetic, and bind reviews. Its `VerifiedChart` input comes from the current authoritative register, dataset access check, approved
+view and evidence, and receipt verifier. A caller that copies those values from the candidate has provided no
+independent verification. Check access again at delivery and rebuild this trusted input after revocation or a
+revision change. Refusals for inaccessible data can use `verify_response` to bind a request without opening
+a view. Every result has `qualifies: nothing`.
+
+| Signal | Operator or caller action |
+|---|---|
+| `clarify` with `missing_units`, `ambiguous_series`, `ambiguous_range` or `ambiguous_question` | Ask for the missing part before answering |
+| `refused` with `scope_denied`, `unverified_data`, `unsupported_task` or `not_enough_evidence` | Return the reason without claims. Resolve access or select a supported chart before retrying |
+| `chart_citation_invalid`, `chart_missing_observation` or `chart_future_evidence` | Check selected series and rows, nulls and source availability. Keep the candidate private |
+| `chart_scope_mismatch` or `chart_identity_mismatch` | Resolve tenant, use and exact pins again from trusted inputs |
+| `chart_calculation_changed` or `chart_calculation_unverified` | Recompute or obtain a verified receipt. Difference and ratio take the first cited cell minus or divided by the second. Sum uses the cited cells in their common unit |
+| `chart_forecast_unreviewed` | Obtain independent evidence for the exact question, chart evidence and estimate. Expired and withdrawn reviews give no approval |
+
+For #176, `verify_specialist_origin` consumes the installed v1 specialist task and run record. It checks the
+run and task digests, delivery, product revision, and shared scope. The specialist CLI keeps its existing inputs,
+commands and result formats. A run record does not attest chart source rights or the authority revision. Those
+pins still come from the trusted boundary. No chart execution path is added to the specialist CLI.
+
+For #186, recorded text keeps its spelling for exact comparisons. Fraction and exponent text must not be
+silently rounded into a typed decimal answer. An evaluator can explicitly select its exact JSON form to keep
+value and unit. A dated integer currency observation can use the existing typed amount form with currency, scale
+and `{"as_of": "<cell date>"}`. Clarification and refusal have no numeric value. Mapping either outcome to
+`abstain` requires the evaluator's task-specific form and rubric. The chart controller does not change scoring
+or reinterpret historic receipts.
+
+### Interface handoff
+
+The read-only product reference was checked at `cc38353703a7134e98afc50ff41cb3a9e31203db`. Its chart module had the
+same Git blob `230fd132635195effa3a75ff787b5eb0da8b99ba` at the observed product main
+`b33af93f54c95eb91eff0b4eaa6e0db10d071dce`. The inputs below are independently invented. [Product chart contract](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/apps/web/src/lib/site/model-chart.ts#L6-L87)
+
+| Artifact | SHA-256 |
+|---|---|
+| [Question schema](../schemas/chart-question.v1.schema.json) | `d121d29a55c5531c775b4b05dbd5e9e8efda35a3cbca21d884076da5e9f7d4b9` |
+| [View schema](../schemas/chart-view.v1.schema.json) | `159db65824c449ceecfaa0b43f6d298c0f9f1db2fa64bb17b3899add845e81a7` |
+| [Evidence schema](../schemas/chart-evidence.v1.schema.json) | `bbd01ca6d5bd285db9ca91c06188683538e5cdcd7ec011f718443a3c07d28843` |
+| [Explanation schema](../schemas/chart-explanation.v1.schema.json) | `9aeda555ce2a004222fcb509e8e0e5669d80211c09a00630cab1dcf8f8a5926a` |
+| GF-M04 canonical fixture | `eba6b02a7eacddb8a5ed5144afb690f7bc5e5152060df1e22b50c553e2f991b3` |
+| GF-M38 canonical fixture | `7386e204d84be3767374329381e6e9b85a4ee9f6a9a4c7da6f906410a196f88d` |
+
+Schema digests cover generated file bytes. Fixture digests cover the canonical JSON emitted by each fixture command,
+including the synthetic calculation subject where present. Depend on the four tagged contracts and explicit
+joins. The fixture envelope is an example, with no production authority. [GF-M04 fixture](../src/gefi_model/controller/fixtures/chart-gf-m04.json) · [GF-M38 fixture](../src/gefi_model/controller/fixtures/chart-gf-m38.json)
+
+Routing and interpretation (#259), product row normalization and saved-view lookup (#261), the live authority
+adapter and delivery recheck (#262), independent rubric and predictive review (#260), and the platform command
+(#267) need their owning implementations. Additional product axes, repeated ordered coordinates, rendering, and
+image reading need an explicit adapter or later contract. Withdrawn or missing evidence must produce a refusal.
+Rollback disables chart use by removing the new registrations and assets together. Existing specialist runs
+continue to use their v1 contracts.
+
+The 400-row synthetic benchmark (`uv run python tests/integration/chart_benchmark.py`) exercises 12 series with
+96-character numeric text in every cell. Across 25 runs on Cloud Linux with Python 3.12.14, the largest encoded
+document was 488,484 bytes and the four documents totaled 788,017 bytes. Parse and schema validation took 79.54 ms
+median and 107.87 ms p95. Joining parsed documents took 23.01 ms median and 31.62 ms p95. Peak traced allocations
+were 5,676,116 bytes for parsing and 1,518,509 bytes for the join, measured separately. No inference ran.
