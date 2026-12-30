@@ -39,6 +39,7 @@ CHECKS: dict[str, tuple[str, ...]] = {
     "study": ("registered_studies",),
     "route": ("route_pins",),
     "identity": ("register_join",),
+    "accountability": ("ownership_record",),
     "record": ("register_join",),
 }
 
@@ -177,7 +178,8 @@ def _component(tree: register._Tree, engine: register._Engine, name: str, model:
     row = json.loads(text)["models"][int(place["pointer"].rpartition("/")[2])]
     cited = [_cite(tree, "register", REGISTER, *lines_of(text, place["pointer"]))]
     declaration, kernel = version["declaration"], version["module"]
-    protocol = next((e for e in version["evidence"] if e["pointer"] == "/evidence/protocol"), None)
+    experiment = version["experiment_evidence"] or {}
+    protocol = experiment.get("protocol")
     if declaration["sha256"]:
         held = tree.data(declaration["path"]).decode("utf-8", "replace")
         part = "/producer" if isinstance(json.loads(held).get("producer"), dict) else "/implementation"
@@ -192,6 +194,13 @@ def _component(tree: register._Tree, engine: register._Engine, name: str, model:
     needed = sorted(_needed(engine, version["entry"]))
     missing = [p for p in needed if p not in pinned]
     reasons = [p for p in version["problems"] if p in register._BLOCKS]
+    ownership = version["ownership"]
+    if ownership["state"] in {"stale", "conflicting", "unknown"} or ownership["agreement"] == "differs":
+        reasons.append("ownership_not_verified")
+    for record in ownership["records"]:
+        path = DECLARATIONS + record["path"]
+        if path != declaration["path"]:
+            cited.append(_cite(tree, "accountability", path, 1, len(tree.data(path).splitlines())))
     if missing or version["import_closure"] != "complete":
         reasons.append("import_closure_incomplete")
         file = declaration["path"].removeprefix(DECLARATIONS)
@@ -199,8 +208,7 @@ def _component(tree: register._Tree, engine: register._Engine, name: str, model:
             for number, line in enumerate(tree.data(RATCHET).decode("utf-8", "replace").split("\n"), 1):
                 if line.strip().startswith((f"'{file}'", f'"{file}"')):
                     cited.append(_cite(tree, "exception_in_ci", RATCHET, number, number))
-    stated = (row.get("experiment") or {}).get("protocolSha256")
-    if protocol is None or protocol["state"] != "verified" or stated != protocol["sha256"]:
+    if not experiment.get("bound_to_declaration"):
         reasons.append("protocol_not_verified")
     entry_module = engine.modules.get((version["entry"] or "").rpartition(".")[0])
     return {
@@ -231,9 +239,11 @@ def _component(tree: register._Tree, engine: register._Engine, name: str, model:
         "protocol": protocol and {k: protocol[k] for k in ("path", "sha256", "stated", "state")},
         "schemas": version["schemas"],
         "experiment": (row.get("experiment") or {}).get("status"),
+        "ownership": ownership,
         "studies": sorted(str(s.get("studyId")) for s in row.get("registeredStudies") or [] if isinstance(s, dict)),
         "study_records_sha256": digest({
-            k: model["record"][k] for k in ("registered_studies", "reference_studies", "disagreements")
+            **{k: model["record"][k] for k in ("registered_studies", "reference_studies", "disagreements")},
+            "verified_sources": model["study_sources"],
         }),
         "record_sha256": model["record_sha256"],
         "qualified": "no_record",
@@ -293,6 +303,9 @@ def _differences(a: dict[str, Any], b: dict[str, Any]) -> list[dict[str, Any]]:
         add("schemas", "declaration", a["schemas"], b["schemas"])
     if a["not_pinned"] != b["not_pinned"]:
         add("not_pinned", "declaration", a["not_pinned"], b["not_pinned"])
+    owners = [{k: v for k, v in side["ownership"].items() if k != "agreement"} for side in (a, b)]
+    if owners[0] != owners[1]:
+        add("ownership", "accountability", owners[0], owners[1])
     if a["study_records_sha256"] != b["study_records_sha256"]:
         add("study_records", "study", a["study_records_sha256"], b["study_records_sha256"], REGISTER)
     if a["record_sha256"] != b["record_sha256"] and not any(d["kind"] == "record" for d in out):
@@ -347,10 +360,13 @@ def _between(component: str, a: dict[str, Any], b: dict[str, Any]) -> dict[str, 
     checks = {c for kind in kinds for c in CHECKS[kind]}
     if "protocol_not_verified" in incomplete:
         checks.add("protocol_digest")
+    if "ownership_not_verified" in incomplete:
+        checks.add("ownership_record")
     if set(incomplete) & {"import_closure_incomplete", "import_closure_not_complete", "import_missing"}:
         checks.add("import_closure")
     if set(incomplete) - {
         "protocol_not_verified",
+        "ownership_not_verified",
         "import_closure_incomplete",
         "import_closure_not_complete",
         "import_missing",

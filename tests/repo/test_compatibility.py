@@ -484,3 +484,69 @@ def test_one_removed_import_and_two_new_ones_with_its_bytes(repo: Repo) -> None:
         ]
         assert [n for n in names if n != ("__init__.py", "__init__.py")] == rows
         assert only(found, "GF-c")["content"] == "changed"
+
+
+def test_stale_accountability_record_invalidates_only_its_component(repo: Repo) -> None:
+    files = world()
+    tag = "a-1.0.0"
+    path = reg.ACCOUNTABILITY + tag + ".json"
+    declaration = files[reg.DECLARATIONS + tag + ".json"]
+    assert isinstance(declaration, str)
+    sidecar = {
+        "record": "model-version-accountability",
+        "version": tag,
+        "declarationSha256": sha(declaration),
+        "owner": "Test team",
+    }
+    old = files | {path: json.dumps(sidecar)}
+    new = files | {path: json.dumps({**sidecar, "declarationSha256": "0" * 64})}
+    result = pair(repo, old, new)
+    current = result["positions"][-1]["components"]
+    assert current["GF-a"]["reasons"] == ["ownership_not_verified"]
+    assert current["GF-a"]["qualified"] == "no_record"
+    assert result["selected"]["new"]["reasons"] == ["GF-a:ownership_not_verified"]
+    assert {only(result, name)["result"] for name in ("GF-b", "GF-c")} == {"identical"}
+    assert "ownership_record" in only(result, "GF-a")["repeat"]
+
+
+def test_changed_registered_study_source_is_detected_without_a_register_edit(repo: Repo) -> None:
+    files = world()
+    document = json.loads(str(files[reg.REGISTER]))
+    document["models"][0]["registeredStudies"] = [
+        {"studyId": "dummy", "protocolFile": "dummy.json", "protocolSha256": sha("planned")}
+    ]
+    path = reg.STUDY_PROTOCOLS + "dummy.json"
+    old = files | {reg.REGISTER: json.dumps(document), path: "planned"}
+    found = pair(repo, old, old | {path: "changed"})
+    checked = only(found, "GF-a")
+    assert [(change["field"], change["kind"]) for change in checked["changed"]] == [("study_records", "study")]
+    assert checked["repeat"] == ["registered_studies"]
+    assert {only(found, name)["result"] for name in ("GF-b", "GF-c")} == {"identical"}
+
+
+def test_nested_protocol_binds_the_experiment_file_not_another_study(repo: Repo) -> None:
+    expected, other = "GF-a.json", "other.json"
+    files = world()
+    protocol = files[f"{PROTOCOL}a.json"]
+    assert isinstance(protocol, str)
+
+    def at(name: str) -> Files:
+        changed = world(
+            declare={
+                "a": {
+                    "evidence": {
+                        "registered": {
+                            "protocol": f"evaluation/gfm_protocols/{name}",
+                            "protocolSha256": sha(protocol),
+                        }
+                    },
+                }
+            }
+        )
+        return changed | {f"{PROTOCOL}{expected}": protocol, f"{PROTOCOL}{other}": protocol}
+
+    result = pair(repo, at(expected), at(other))
+    old, new = (position["components"]["GF-a"] for position in result["positions"])
+    assert old["state"] == "complete"
+    assert new["reasons"] == ["protocol_not_verified"]  # identical bytes, different protocol identity
+    assert new["qualified"] == "no_record"

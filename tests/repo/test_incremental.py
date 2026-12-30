@@ -383,3 +383,27 @@ def test_many_paths_with_one_blob_share_one_read(tmp_path: Path) -> None:
     assert made["work"]["files_read_into_search"] >= len(files)
     assert index.db.execute("SELECT COUNT(*) FROM files WHERE blob=?", (blob,)).fetchone() == (len(files),)
     index.close()
+
+
+def test_incremental_build_keeps_content_indexes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world = make_world(tmp_path, "double")
+    _made(world, world.store)[1].close()
+    world.repo.commit("one change", {CALC: "export function total() { return 7; }\n"})
+    original = module.Builder._start
+    statements: list[str] = []
+
+    def recorded(builder: module.Builder, target: Path, previous: Path | None) -> tuple[sqlite3.Connection, str]:
+        db, why = original(builder, target, previous)
+        if why == "yes":
+            db.set_trace_callback(statements.append)
+        return db, why
+
+    monkeypatch.setattr(module.Builder, "_start", recorded)
+    work = _same_as_clean(world, tmp_path)
+    assert work["reuse"] == "yes"
+    assert any("DROP INDEX IF EXISTS edges_src" in sql for sql in statements)
+    assert not any(
+        name in sql and ("DROP INDEX" in sql or "CREATE INDEX" in sql)
+        for sql in statements
+        for name in ("symbols_file", "symbols_name", "symbols_uid", "units_file")
+    )

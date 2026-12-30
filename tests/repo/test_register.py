@@ -333,3 +333,215 @@ def test_the_two_revisions_of_the_product() -> None:
     assert found["changed_model_records"] == 28
     assert all(t["agrees"] for side in (old, new) for t in side["stated_totals"])
     assert [side["agreement"]["state"] for side in (old, new)] == ["confirmed", "confirmed"]
+
+
+def companion(tag: str, declaration: str, owner: object = "Test team") -> str:
+    return json.dumps({
+        "record": "model-version-accountability", "version": tag,
+        "declarationSha256": sha(declaration), "owner": owner,
+    })  # fmt: skip
+
+
+def ownership_fixture(*, legacy: bool = False) -> Files:
+    """Invented GF-M38 with a recorded owner and an incomplete engine closure. integration: mock."""
+    name = "runway-test-1.0.0"
+    declaration = declared("lease", name, "model-runway-test", "money")
+    runway = row("runway-test", (name, declaration), experimentId="GF-M38")
+    runway["declaredVersions"][0]["importClosure"] = "incomplete"
+    unowned = row("fund", ("fund-1.0.0", FUND))
+    path = reg.ACCOUNTABILITY + name + ".json"
+    parts = product([runway, unowned], {reg.DECLARATIONS + name + ".json": declaration,
+                                       path: companion(name, declaration)})  # fmt: skip
+    doc = json.loads(str(parts[reg.REGISTER]))
+    if legacy:
+        doc["totals"]["ownersAssigned"] = 0
+    else:
+        doc["models"][0]["owner"] = "Test team"
+        doc["models"][0]["declaredVersions"][0].update(
+            ownership="assigned", owner="Test team", ownerRecords=[f"accountability/{name}.json"]
+        )
+        doc["models"][1]["declaredVersions"][0].update(ownership="unassigned", owner=None, ownerRecords=[])
+        doc["totals"].update(
+            versionsOwnerAssigned=1,
+            versionsOwnerUnassigned=1,
+            versionsOwnerConflicting=0,
+            versionsOwnerStale=0,
+            modelsWithOwner=1,
+            modelsWithSomeVersionsOwned=0,
+        )
+    parts[reg.REGISTER] = json.dumps(doc)
+    return parts
+
+
+def _runway(found: dict[str, Any]) -> dict[str, Any]:
+    version: dict[str, Any] = found["models"]["model-runway-test"]["versions"]["runway-test-1.0.0"]
+    return version
+
+
+def test_legacy_and_per_version_totals_have_different_evidence(repo: Repo) -> None:
+    old, new = (view(repo, ownership_fixture(legacy=legacy)) for legacy in (True, False))
+    assert (old["ownership_schema"], new["ownership_schema"]) == ("legacy", "per_version")
+    assert old["counts"]["owners"] == 0  # its model-level claim, even with matching underlying version evidence
+    assert old["counts"]["versions_owner_assigned"] == new["counts"]["versions_owner_assigned"] == 1
+    assert _runway(old)["ownership"]["agreement"] == "not_stated"
+    assert _runway(new)["ownership"]["agreement"] == "confirmed"
+    assert {t["total"]: t["agrees"] for t in new["stated_totals"] if t["total"] in reg._OWNER_TOTALS} == dict.fromkeys(
+        reg._OWNER_TOTALS, True
+    )
+    assert _runway(new)["states"]["qualified"] == "no_record"
+    assert _runway(new)["states"]["available"] == "closure_not_complete"
+    assert _runway(new)["imports"]["not_declared"] == [f"{SRC}__init__.py"]
+
+
+@pytest.mark.parametrize(
+    ("change", "state"), [("wrong_digest", "stale"), ("wrong_tag", "stale"), ("gone", "unassigned")]
+)
+def test_one_accountability_change_cannot_carry_owner_or_satisfy_totals(repo: Repo, change: str, state: str) -> None:
+    files = ownership_fixture()
+    original = view(repo, files)
+    path = f"{reg.ACCOUNTABILITY}runway-test-1.0.0.json"
+    sidecar = json.loads(str(files[path]))
+    if change == "wrong_digest":
+        sidecar["declarationSha256"] = "a" * 64
+    elif change == "wrong_tag":
+        sidecar["version"] = "runway-test-1.0.1"
+    files[path] = None if change == "gone" else json.dumps(sidecar)
+    found = view(repo, files)
+    version = _runway(found)
+    assert (version["ownership"]["state"], version["owner"], version["ownership"]["agreement"]) == (
+        state,
+        None,
+        "differs",
+    )
+    assert version["states"]["qualified"] == "no_record"
+    assert found["counts"]["versions_owner_assigned"] == 0
+    totals = {t["total"]: t for t in found["stated_totals"]}
+    assert totals["versionsOwnerAssigned"] == {
+        "total": "versionsOwnerAssigned",
+        "stated": 1,
+        "counted": 0,
+        "agrees": False,
+    }
+    diff = compare(original, found)
+    assert {c["model"] for c in diff["changes"]} == {"model-runway-test"}
+    assert diff["changed_model_records"] == 0  # only the sidecar (or its presence) changed
+    assert any(c["field"] == "ownership" and c["version"] == "runway-test-1.0.0" for c in diff["changes"])
+
+
+def test_inline_owner_and_valid_companion_can_conflict(repo: Repo) -> None:
+    files = ownership_fixture()
+    tag = "runway-test-1.0.0"
+    path = reg.DECLARATIONS + tag + ".json"
+    declaration = json.dumps({**json.loads(str(files[path])), "owner": "Pending owner"})
+    files[path] = declaration
+    files[reg.ACCOUNTABILITY + tag + ".json"] = companion(tag, declaration)
+    doc = json.loads(str(files[reg.REGISTER]))
+    doc["models"][0]["declaredVersions"][0]["sha256"] = sha(declaration)
+    doc["totals"]["versionsOwnerAssigned"] = True
+    del doc["totals"]["modelsWithOwner"]
+    files[reg.REGISTER] = json.dumps(doc)
+    found = view(repo, files)
+    assert found["ownership_schema"] == "incomplete"
+    assert found["counts"]["versions_owner_conflicting"] == 1
+    assert _runway(found)["ownership"]["state"] == "conflicting"
+    assert _runway(found)["ownership"]["owner"] is None
+    totals = {t["total"]: t["agrees"] for t in found["stated_totals"]}
+    assert totals["versionsOwnerAssigned"] is False
+    assert totals["modelsWithOwner"] is None
+
+
+def test_ownership_totals_distinguish_partial_and_same_owner_for_every_version(repo: Repo) -> None:
+    files = ownership_fixture()
+    doc = json.loads(str(files[reg.REGISTER]))
+    model = doc["models"][0]
+    tag = "runway-test-1.1.0"
+    name = f"{tag}.json"
+    declaration = declared("lease", tag, "model-runway-test", "money", owner="Other team")
+    files[reg.DECLARATIONS + name] = declaration
+    model["declaredVersions"].append(
+        {
+            "version": tag,
+            "file": name,
+            "sha256": sha(declaration),
+            "relation": "separate_producer",
+            "importClosure": "incomplete",
+            "ownership": "assigned",
+            "owner": "Other team",
+            "ownerRecords": [name],
+        }
+    )
+    files[reg.REGISTER] = json.dumps(doc)
+    found = view(repo, files)
+    assert found["models"]["model-runway-test"]["ownership"] == {"owner": None, "state": "partial"}
+    assert (found["counts"]["models_with_owner"], found["counts"]["models_with_some_versions_owned"]) == (0, 1)
+
+
+def test_missing_changed_and_repeated_study_protocols(repo: Repo) -> None:
+    files = ownership_fixture()
+    document = json.loads(str(files[reg.REGISTER]))
+    study = {"studyId": "runway-synthetic", "protocolFile": "runway.json", "protocolSha256": sha("initial")}
+    document["models"][0]["registeredStudies"] = [study]
+    files[reg.REGISTER] = json.dumps(document)
+    path = reg.STUDY_PROTOCOLS + "runway.json"
+    original = view(repo, {**files, path: "initial"})
+    changed = view(repo, {path: "changed"})
+    missing = view(repo, {path: None})
+    assert [
+        side["models"]["model-runway-test"]["study_sources"][0]["state"] for side in (original, changed, missing)
+    ] == ["verified", "drifted", "missing"]
+    assert compare(changed, missing)["changes"][0]["field"] == "study_sources"
+    document["models"][0]["registeredStudies"].append(study)
+    with pytest.raises(reg.RegisterError, match="study_protocol_repeated"):
+        view(repo, {reg.REGISTER: json.dumps(document)})
+
+
+def test_the_ownership_handoff_is_reproducible(repo: Repo) -> None:
+    found = view(repo, ownership_fixture())
+    model = found["models"]["model-runway-test"]
+    row = _runway(found)
+    handoff = {
+        "integration": "mock", "experiment_id": model["experiment_id"], "definition_id": "model-runway-test",
+        "version": row["version"], "declaration_sha256": row["declaration"]["sha256"], "owner": row["owner"],
+        "ownership": row["ownership"]["state"], "states": row["states"], "imports": row["imports"],
+    }  # fmt: skip
+    assert json.loads((CROSSWALK.parent / "register-ownership.mock.json").read_text()) == handoff
+
+
+CURRENT = "b33af93f54c95eb91eff0b4eaa6e0db10d071dce"
+
+
+@pytest.mark.skipif(not GEFI, reason="GEFI_MODEL_PRODUCT_REPO is not set")
+def test_per_version_ownership_at_the_audited_product_commit() -> None:
+    git = Git(GEFI)
+    if subprocess.run(["git", "-C", GEFI, "cat-file", "-e", CURRENT], check=False).returncode:
+        pytest.skip("the audited product commit is not in this clone")
+    observed = read(git, CURRENT)
+    assert observed["ownership_schema"] == "per_version"
+    counts = observed["counts"]
+    assert (counts["models"], counts["declared_versions"]) == (92, 212)
+    assert (counts["versions_owner_assigned"], counts["versions_owner_unassigned"]) == (5, 207)
+    assert (counts["versions_owner_conflicting"], counts["versions_owner_stale"], counts["versions_owner_unknown"]) == (
+        0,
+        0,
+        0,
+    )
+    assert (counts["models_with_owner"], counts["models_with_some_versions_owned"]) == (2, 3)
+    assert all(t["agrees"] for t in observed["stated_totals"])
+    runway = observed["models"]["model-startup-runway-tracker"]["versions"]["runway-1.0.0"]
+    assert (runway["ownership"]["state"], runway["states"]["available"], runway["states"]["qualified"]) == (
+        "assigned",
+        "closure_not_complete",
+        "no_record",
+    )
+
+
+def test_published_owner_disagreement_is_scoped_to_the_version(repo: Repo) -> None:
+    files = ownership_fixture()
+    original = view(repo, files)
+    document = json.loads(str(files[reg.REGISTER]))
+    document["models"][0]["declaredVersions"][0]["owner"] = "Copied from another version"
+    changed = view(repo, {reg.REGISTER: json.dumps(document)})
+    version = _runway(changed)
+    assert (version["owner"], version["ownership"]["agreement"]) == ("Test team", "differs")
+    (difference,) = compare(original, changed)["changes"]
+    assert (difference["version"], difference["field"]) == ("runway-test-1.0.0", "ownership_claim_drift")

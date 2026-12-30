@@ -23,6 +23,7 @@ import posixpath
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
+from itertools import batched
 from typing import Any
 
 from gefi_model.adapters.repo.git import Entry, Git
@@ -38,6 +39,23 @@ REGISTER = "platform/docs/financial/model-evidence-register.json"
 PLANS = "platform/ci/financial-owner-reference-plans.json"
 DECLARATIONS = "platform/services/quant-engine/declarations/"
 ENGINE = "platform/services/quant-engine/"
+ACCOUNTABILITY = DECLARATIONS + "accountability/"
+STUDY_PROTOCOLS = "platform/evaluation/protocols/"
+EXPERIMENT_PROTOCOLS = "platform/evaluation/gfm_protocols/"
+_OWNER_FIELDS = ("ownership", "owner", "ownerRecords")
+_OWNER_STATES = ("assigned", "unassigned", "conflicting", "stale", "unknown")
+_OWNER_TOTALS = {
+    "versionsOwnerAssigned": "versions_owner_assigned",
+    "versionsOwnerUnassigned": "versions_owner_unassigned",
+    "versionsOwnerConflicting": "versions_owner_conflicting",
+    "versionsOwnerStale": "versions_owner_stale",
+    "modelsWithOwner": "models_with_owner",
+    "modelsWithSomeVersionsOwned": "models_with_some_versions_owned",
+}
+_NOBODY = re.compile(
+    r"^[^\w]*(?:(?:unassigned|pending|placeholder|tbd|tbc|to be|unknown|none|nobody|n/a)(?![a-z0-9])|$)",
+    re.I | re.ASCII,
+)
 
 VIEW = "model-evidence-register-v1"
 PRODUCER = "platform/apps/api/src/valuation-producer.ts"
@@ -74,18 +92,32 @@ class _Tree:
         self.git, self.commit = git, git.commit(commit)
         self.entries: dict[str, Entry] = {p: e for p, e in git.ls_tree(commit).items() if e[0] in ("100644", "100755")}
         self._held: dict[str, bytes] = {}
+        self._hashes: dict[str, str] = {}
 
     def fetch(self, paths: Iterable[str]) -> None:
-        wanted = {p: self.entries[p][1] for p in paths if p in self.entries and p not in self._held}
-        found = self.git.blobs(wanted.values())
-        self._held.update({p: found[oid] for p, oid in wanted.items()})
+        wanted = {self.entries[path][1] for path in paths if path in self.entries} - self._held.keys()
+        # Register evidence may include large retained public result objects. Bound each Git reply's batch.
+        for batch in batched(sorted(wanted), 64):
+            self._held.update(self.git.blobs(batch))
 
     def data(self, path: str) -> bytes:
         self.fetch([path])
-        return self._held[path]
+        return self._held[self.entries[path][1]]
+
+    def hash_evidence(self, paths: Iterable[str]) -> None:
+        """Verify and hash evidence-only blobs in bounded batches without retaining their bytes."""
+        wanted = {self.entries[path][1] for path in paths} - self._hashes.keys()
+        for oid in wanted & self._held.keys():
+            self._hashes[oid] = hashlib.sha256(self._held[oid]).hexdigest()
+        for batch in batched(sorted(wanted - self._held.keys()), 64):
+            for oid, data in self.git.blobs(batch).items():
+                self._hashes[oid] = hashlib.sha256(data).hexdigest()
 
     def sha(self, path: str) -> str:
-        return hashlib.sha256(self.data(path)).hexdigest()
+        oid = self.entries[path][1]
+        if oid not in self._hashes:
+            self._hashes[oid] = hashlib.sha256(self.data(path)).hexdigest()
+        return self._hashes[oid]
 
     def place(self, path: str) -> str | None:
         """Records name files from the repository, from `platform/` or from the engine."""
@@ -155,6 +187,13 @@ def _aliases(rows: list[dict[str, Any]], path: str) -> None:
                 raise RegisterError("join_ambiguous", f"{name} means {owner[name]} and {mine} in {path}")
 
 
+def _route_names(row: Mapping[str, Any], index: int) -> list[str]:
+    held = row.get("routedApiVersions", [])
+    if not isinstance(held, list) or not all(isinstance(item, str) and _ID.fullmatch(item) for item in held):
+        raise RegisterError("record_type_invalid", f"{REGISTER}#/models/{index}/routedApiVersions")
+    return held
+
+
 def _definitions(tree: _Tree) -> list[dict[str, Any]]:
     rows = _rows(_json(tree.data(DEFINITIONS), DEFINITIONS), DEFINITIONS)
     _unique(((_name(r, "id", DEFINITIONS, f"/{n}"), f"/{n}") for n, r in enumerate(rows)), "definition_id_repeated")
@@ -184,13 +223,31 @@ def validate(tree_or_git: _Tree | Git, commit: str = "") -> dict[str, Any]:
     owner: dict[str, str] = {}
     for n, row in enumerate(rows):
         root, model = f"/models/{n}/declaredVersions", str(row["definitionId"])
-        for k, version in enumerate(_rows(row.get("declaredVersions") or [], REGISTER, root)):
+        if row.get("experiment") is not None and not isinstance(row["experiment"], dict):
+            raise RegisterError("record_type_invalid", f"{REGISTER}#/models/{n}/experiment")
+        studies = _rows(row.get("registeredStudies", []), REGISTER, f"/models/{n}/registeredStudies")
+        _unique(
+            (
+                (digest([study.get("studyId"), study.get("protocolSha256")]), f"/models/{n}/registeredStudies/{i}")
+                for i, study in enumerate(studies)
+            ),
+            "study_protocol_repeated",
+        )
+        for field in ("referenceStudies", "disagreements"):
+            if field in row:
+                _rows(row[field], REGISTER, f"/models/{n}/{field}")
+        for k, version in enumerate(_rows(row.get("declaredVersions", []), REGISTER, root)):
             tag = _name(version, "version", REGISTER, f"{root}/{k}")
             _name(version, "file", REGISTER, f"{root}/{k}")
             versions.append((version_key(version), f"{root}/{k}"))
             if owner.setdefault(tag, model) != model:
                 raise RegisterError("version_conflict", f"{tag} belongs to {owner[tag]} and {model}")
     _unique(versions, "version_conflict")
+    _unique(
+        ((name, f"/models/{i}/routedApiVersions") for i, row in enumerate(rows) for name in _route_names(row, i)),
+        "routed_version_repeated",
+    )
+    _aliases(definitions + rows, REGISTER)
     plans = _rows(_json(tree.data(PLANS), PLANS), PLANS) if PLANS in tree.entries else None
     if plans is not None:
         _unique(((_name(p, "id", PLANS, f"/{n}"), f"/{n}") for n, p in enumerate(plans)), "plan_id_repeated")
@@ -215,7 +272,7 @@ def agreement(definitions: set[str], register: set[str], shared: set[str] | None
         for path, same in (
             (REGISTER, register == definitions),
             (CATALOGUE, shared is None or shared == definitions),
-            (SOURCE, count is None or count == len(definitions)),
+            (SOURCE, count is None or (type(count) is int and count == len(definitions))),
         )
         if not same
     ]
@@ -239,6 +296,7 @@ class _Engine:
         }
         self._direct: dict[str, tuple[set[str], set[str]] | None] = {}
         self._defined: dict[str, set[str]] = {}
+        self._closures: dict[tuple[str, bool], tuple[set[str], set[str], set[str]]] = {}
 
     def _read(self, module: str) -> tuple[set[str], set[str]] | None:
         """(modules, names that are no module) that it imports from the package; None when it cannot be parsed."""
@@ -281,6 +339,9 @@ class _Engine:
 
     def closure(self, module: str, *, initializers: bool = False) -> tuple[set[str], set[str], set[str]]:
         """(all modules it needs, imports that lead nowhere, modules that could not be read)"""
+        key = (module, initializers)
+        if key in self._closures:
+            return self._closures[key]
         seen, lost, unread, open_ = {module}, set[str](), set[str](), [module]
         while open_:
             at = open_.pop()
@@ -304,6 +365,7 @@ class _Engine:
             for name in here[0] - seen:
                 seen.add(name)
                 open_.append(name)
+        self._closures[key] = seen, lost, unread
         return seen, lost, unread
 
 
@@ -398,7 +460,8 @@ def _routed(
             elif pin != tree.sha(path):
                 problems.append(f"module_differs:{part}")
     return {
-        "id": name, "path": PRODUCER, "line": row["line"], "module": row["module"], "function": function,
+        "id": name, "version": row["version"], "path": PRODUCER, "line": row["line"], "module": row["module"],
+        "function": function,
         "source_revision": row["source_revision"], "modules": needed,
         "state": "matches" if not problems else "would_be_refused", "problems": sorted(problems),
     }  # fmt: skip
@@ -407,44 +470,186 @@ def _routed(
 # -- one commit ------------------------------------------------------------------------------------------------------
 
 
-def _evidence(tree: _Tree, value: Any, pointer: str = "/evidence") -> list[dict[str, Any]]:
-    """Files that a declaration cites, in both forms it uses: `{path, sha256}`, or `x` beside `xSha256`."""
-    out = []
+def _references(value: Any, pointer: str = "/evidence") -> Iterable[tuple[str, str, Any]]:
+    """Paths that a declaration cites, either in an object or beside a sibling digest."""
     if isinstance(value, dict):
-        if isinstance(value.get("path"), str) and _FILE.fullmatch(value["path"]):
-            out.append({"pointer": pointer, **tree.check(value["path"], value.get("sha256"))})
+        if isinstance(path := value.get("path"), str) and _FILE.fullmatch(path):
+            yield pointer, path, value.get("sha256")
         for key, item in sorted(value.items()):
-            # `artifactPath` is a place inside a build artifact, not in the repository.
-            if key in ("path", "artifactPath"):
+            if key in ("path", "artifactPath"):  # artifactPath is inside an archive
                 continue
+            at = f"{pointer}/{key.replace('~', '~0').replace('/', '~1')}"
             if isinstance(item, str) and _FILE.fullmatch(item):
-                out.append({"pointer": f"{pointer}/{key}", **tree.check(item, value.get(f"{key}Sha256"))})
+                yield at, item, value.get(f"{key}Sha256")
             else:
-                out += _evidence(tree, item, f"{pointer}/{key}")
+                yield from _references(item, at)
     elif isinstance(value, list):
         for n, item in enumerate(value):
-            out += _evidence(tree, item, f"{pointer}/{n}")
-    return out
+            yield from _references(item, f"{pointer}/{n}")
 
 
-def _version(tree: _Tree, engine: _Engine, model: str, row: dict[str, Any], pointer: str) -> dict[str, Any]:
+def _owner_name(value: object) -> str | None:
+    return value.strip() if isinstance(value, str) and not _NOBODY.match(value) else None
+
+
+def _producer_version(value: Mapping[str, Any]) -> object:
+    producer = value.get("producer")
+    return producer.get("version") if isinstance(producer, dict) else value.get("modelVersion")
+
+
+def _ownership(
+    tree: _Tree,
+    row: Mapping[str, Any],
+    declaration: Mapping[str, Any],
+    value: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Resolve accountability from the exact file and any exact companion; compare the published claim separately."""
+    path = str(row["file"])
+    records: list[dict[str, Any]] = []
+
+    def record(at: str, version: object, pinned: object, owner: object) -> None:
+        current = version == row["version"] and pinned == declaration["sha256"]
+        records.append(
+            {
+                "path": at.removeprefix(DECLARATIONS),
+                "sha256": tree.sha(at),
+                "version": version if isinstance(version, str) else None,
+                "declaration_sha256": pinned if isinstance(pinned, str) and _SHA.fullmatch(pinned) else None,
+                "owner": _owner_name(owner),
+                "state": "current" if current and declaration["state"] == "verified" else "stale",
+            }
+        )
+
+    if value is not None and "owner" in value:
+        record(DECLARATIONS + path, _producer_version(value), declaration["sha256"], value["owner"])
+    companion = ACCOUNTABILITY + path
+    if companion in tree.entries:
+        source = _json(tree.data(companion), companion)
+        if isinstance(source, dict) and source.get("record") == "model-version-accountability":
+            record(companion, source.get("version"), source.get("declarationSha256"), source.get("owner"))
+        else:
+            record(companion, None, None, None)
+
+    names = {r["owner"] for r in records}
+    if any(r["state"] == "stale" for r in records):
+        state = "stale"
+    elif value is None or declaration["state"] != "verified":
+        state = "unknown"
+    elif len(names) > 1:
+        state = "conflicting"
+    else:
+        state = "assigned" if names and None not in names else "unassigned"
+    owner = next(iter(names)) if state == "assigned" else None
+    paths = sorted(r["path"] for r in records)
+    if not any(k in row for k in _OWNER_FIELDS):
+        agreement = "not_stated"
+    else:
+        held = row.get("ownerRecords")
+        agrees = (
+            all(k in row for k in _OWNER_FIELDS)
+            and row["ownership"] == state
+            and row["owner"] == owner
+            and isinstance(held, list)
+            and all(isinstance(path, str) for path in held)
+            and sorted(held) == paths
+        )
+        agreement = "confirmed" if agrees else "differs"
+    return {"state": state, "owner": owner, "records": records, "agreement": agreement}
+
+
+def _named_path(folder: str, value: object) -> str | None:
+    return folder + value if isinstance(value, str) and _ID.fullmatch(value.lower()) else None
+
+
+def _experiment_path(experiment: object) -> str | None:
+    return _named_path(EXPERIMENT_PROTOCOLS, f"{experiment}.json") if isinstance(experiment, str) else None
+
+
+def _experiment_evidence(
+    tree: _Tree,
+    version: Mapping[str, Any],
+    experiment_id: object,
+    trial: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    direct = next((e for e in version["evidence"] if e["pointer"] == "/evidence/protocol"), None)
+    if direct is None and "protocolSha256" not in trial:
+        return None
+    named = _experiment_path(experiment_id)
+    # Current declarations often nest the registered protocol. Match the experiment's file, not just the key
+    # "protocol", which may describe a different study in the same declaration.
+    path = named if named in tree.entries else direct["path"] if direct else named
+    protocol = tree.check(path, trial.get("protocolSha256"))
+    pins = [e for e in version["evidence"] if e["pointer"].endswith("/protocol") and e["path"] == protocol["path"]]
+    bound = bool(pins) and protocol["state"] == "verified" and all(e["state"] == "verified" for e in pins)
+    return {"protocol": protocol, "bound_to_declaration": bound}
+
+
+def _study_sources(tree: _Tree, row: Mapping[str, Any]) -> list[dict[str, Any]]:
+    return sorted(
+        (
+            {
+                "study": study.get("studyId"),
+                **tree.check(_named_path(STUDY_PROTOCOLS, study.get("protocolFile")), study.get("protocolSha256")),
+            }
+            for study in row.get("registeredStudies", [])
+            if isinstance(study, dict)
+        ),
+        key=lambda checked: (str(checked["study"]), str(checked["path"]), str(checked["sha256"])),
+    )
+
+
+def _prepare_evidence(tree: _Tree, held: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Read each referenced declaration and evidence blob in batches, before joining version records."""
+    paths = {DECLARATIONS + v["file"] for row in held["models"] for v in row.get("declaredVersions", [])}
+    declarations = {}
+    needed: set[str] = set()
+    for path in sorted(paths & tree.entries.keys()):
+        value = _json(tree.data(path), path)
+        if not isinstance(value, dict):
+            raise RegisterError("record_type_invalid", path)
+        declarations[path] = value
+        producer = value.get("producer")
+        if isinstance(producer, dict):
+            producer_parts = producer.get("dependencies")
+            parts = [producer, *(producer_parts if isinstance(producer_parts, list) else ())]
+        else:
+            parts = value.get("implementation") or []
+        if isinstance(parts, list):
+            needed.update(
+                part["path"] for part in parts if isinstance(part, dict) and isinstance(part.get("path"), str)
+            )
+        needed.update(ref for _, ref, _ in _references(value.get("evidence")))
+    for row in held["models"]:
+        if named := _experiment_path(row.get("experimentId")):
+            needed.add(named)
+        for study in row.get("registeredStudies", []):
+            if isinstance(study, dict) and (named := _named_path(STUDY_PROTOCOLS, study.get("protocolFile"))):
+                needed.add(named)
+    tree.hash_evidence(place for path in needed if (place := tree.place(path)) is not None)
+    return declarations
+
+
+def _version(
+    tree: _Tree, engine: _Engine, model: str, row: dict[str, Any], pointer: str, declarations: Mapping[str, Any]
+) -> dict[str, Any]:
     name = str(row["version"])
-    declaration = tree.check(DECLARATIONS + str(row.get("file")), row.get("sha256"))
+    path = DECLARATIONS + str(row["file"])
+    declaration = tree.check(path, row.get("sha256"))
+    value = declarations.get(path)
+    ownership = _ownership(tree, row, declaration, value)
     out: dict[str, Any] = {
         "key": version_key(row), "version": name, "normalized": normal(name), "pointer": pointer,
         "declaration": declaration,
         "relation": row.get("relation"), "import_closure": row.get("importClosure"),
-        "entry": None, "module": None, "dependencies": [], "evidence": [], "schemas": {}, "owner": None,
+        "entry": None, "module": None, "dependencies": [], "evidence": [], "schemas": {}, "owner": ownership["owner"],
+        "ownership": ownership, "experiment_evidence": None, "reference_study": None,
         "problems": [], "imports": None,
     }  # fmt: skip
     problems: list[str] = out["problems"]
     if declaration["state"] != "verified":
         problems.append(f"declaration_{declaration['state']}")
-    if declaration["sha256"] is None:
+    if value is None:
         return out
-    value = _json(tree.data(declaration["path"]), declaration["path"])
-    if not isinstance(value, dict):
-        raise RegisterError("record_type_invalid", declaration["path"])
     if value.get("modelDefinitionId") != model:
         problems.append("declares_another_model")
     producer = value.get("producer")
@@ -452,38 +657,41 @@ def _version(tree: _Tree, engine: _Engine, model: str, row: dict[str, Any], poin
         if producer.get("version") != name:
             problems.append("declares_another_version")
         module = tree.check(producer.get("path"), producer.get("sha256"))
-        parts = [d for d in producer.get("dependencies") or [] if isinstance(d, dict)]
+        parts = _rows(producer.get("dependencies", []), path, "/producer/dependencies")
         entry = producer.get("entry")
     else:  # an older form names its entry point and lists its files
-        files = [d for d in value.get("implementation") or [] if isinstance(d, dict)]
+        files = _rows(value.get("implementation", []), path, "/implementation")
         module = tree.check(files[0].get("path"), files[0].get("sha256")) if files else tree.check(None, None)
         parts, entry = files[1:], producer
-    beside = f"{DECLARATIONS}accountability/{row.get('file')}"
-    extra = _json(tree.data(beside), beside) if beside in tree.entries else {}
-    owner = value.get("owner", extra.get("owner") if isinstance(extra, dict) else None)
+        if "modelVersion" in value and _producer_version(value) != name:
+            problems.append("declares_another_version")
     out.update(
         entry=entry if isinstance(entry, str) else None,
         module=module,
         dependencies=sorted(
             (tree.check(d.get("path"), d.get("sha256")) for d in parts), key=lambda d: str(d["path"])
         ),
-        evidence=_evidence(tree, value.get("evidence")),
+        evidence=[{"pointer": at, **tree.check(ref, pin)} for at, ref, pin in _references(value.get("evidence"))],
         schemas={
             side: hashlib.sha256(json.dumps(value[key], sort_keys=True).encode()).hexdigest()
             for side, key in (("input", "inputSchema"), ("output", "outputSchema"))
             if isinstance(value.get(key), dict)
         },
-        owner=owner if isinstance(owner, str) and owner and not owner.lower().startswith("unassigned") else None,
+
     )  # fmt: skip
     for kind, found in (("module", [module]), ("dependency", out["dependencies"]), ("evidence", out["evidence"])):
         problems += sorted({f"{kind}_{f['state']}" for f in found if f["state"] != "verified"})
+    dependencies = [d["path"] for d in out["dependencies"] if d["path"] is not None]
+    if len(set(dependencies)) != len(dependencies) or module["path"] in dependencies:
+        problems.append("dependency_repeated")
     at, _, function = (out["entry"] or "").rpartition(".")
     if at in engine.modules:
         closure, lost, unread = engine.closure(at, initializers=True)
         named = {module["path"], *(d["path"] for d in out["dependencies"])}
         needed = {engine.modules[m] for m in closure}
         out["imports"] = {
-            "needed": len(needed), "not_declared": sorted(needed - named), "lead_nowhere": sorted(lost),
+            "needed": len(needed), "files": {p: tree.sha(p) for p in sorted(needed)},
+            "not_declared": sorted(needed - named), "lead_nowhere": sorted(lost),
             "unreadable": sorted(engine.modules[m] for m in unread),
         }  # fmt: skip
         if lost:
@@ -498,6 +706,9 @@ def _version(tree: _Tree, engine: _Engine, model: str, row: dict[str, Any], poin
         problems.append("entry_module_missing")
     else:
         problems.append("entry_not_named")
+    proof = value.get("evidence")
+    if isinstance(proof, dict) and isinstance(ref := proof.get("referenceStudy"), str):
+        out["reference_study"] = ref
     return out
 
 
@@ -505,7 +716,8 @@ _BLOCKS = (
     "version_ambiguous",
     "declaration_missing", "declaration_drifted", "declaration_no_digest_stated", "declares_another_model",
     "declares_another_version", "module_not_named", "module_missing", "module_drifted", "module_no_digest_stated",
-    "dependency_not_named", "dependency_missing", "dependency_drifted", "dependency_no_digest_stated", "import_missing",
+    "dependency_not_named", "dependency_missing", "dependency_drifted", "dependency_no_digest_stated",
+    "dependency_repeated", "import_missing",
     "module_unreadable", "import_closure_not_complete", "entry_not_defined", "entry_module_missing", "entry_not_named",
 )  # fmt: skip
 
@@ -531,18 +743,20 @@ def read(git: Git, commit: str) -> dict[str, Any]:
         + [p for p in tree.entries if p.startswith((DECLARATIONS, ENGINE + PACKAGE + "/"))]
     )
     held = validate(tree)
+    declarations = _prepare_evidence(tree, held["register"])
     engine, (table, table_state) = _Engine(tree), routes(tree)
     definitions = {str(r["id"]): (n, r) for n, r in enumerate(held["definitions"])}
     register: dict[str, tuple[int | None, dict[str, Any]]] = {
         str(r["definitionId"]): (n, r) for n, r in enumerate(held["register"]["models"])
     }
     models: dict[str, dict[str, Any]] = {}
+    normalized = Counter(normal(v["version"]) for _, row in register.values() for v in row.get("declaredVersions", []))
     claimed: set[str] = set()
     for model in sorted({*definitions, *register}):
         place, row = register.get(model, (None, {}))
         named = definitions.get(model)
         versions = {
-            version_key(v): _version(tree, engine, model, v, f"/models/{place}/declaredVersions/{k}")
+            version_key(v): _version(tree, engine, model, v, f"/models/{place}/declaredVersions/{k}", declarations)
             for k, v in enumerate(row.get("declaredVersions") or [])
         }
         routed = []
@@ -554,32 +768,41 @@ def read(git: Git, commit: str) -> dict[str, Any]:
                 state = "not_in_api_table" if table_state == "read" else "api_table_not_read"
                 routed.append({"id": name, "path": PRODUCER, "state": state, "problems": [state]})
         trial = row.get("experiment") or {}
-        tags = Counter(v["version"] for v in versions.values())
+        experiment_id = (named[1] if named else row).get("experimentId")
+        studies = _study_sources(tree, row)
+        record = _record(row)
         for version in versions.values():
-            if tags[version["version"]] > 1:
+            if normalized[version["normalized"]] > 1:
                 version["problems"].insert(0, "version_ambiguous")
             mine = [r for r in routed if r["id"] == version["normalized"]]
             version["states"] = _states(version, mine, trial)
+            if version["relation"] == "admitted_version" and trial:
+                version["experiment_evidence"] = _experiment_evidence(tree, version, experiment_id, trial)
+            if version["reference_study"] is not None:
+                reference = version["reference_study"]
+                version["reference_study"] = {"id": reference, "stated": record["reference_studies"].get(reference)}
         models[model] = {
-            "experiment_id": (named[1] if named else row).get("experimentId"),
+            "experiment_id": experiment_id,
             "defined_in": {"path": DEFINITIONS, "pointer": f"/{named[0]}"} if named else None,
             "registered_in": {"path": REGISTER, "pointer": f"/models/{place}"} if place is not None else None,
             "record_sha256": digest(_plain(row)) if row else None,
             "versions": dict(sorted(versions.items())),
             "routed": routed,
-            "record": _record(row),
+            "record": record, "study_sources": studies, "ownership": _model_ownership(versions),
         }  # fmt: skip
     problems = _whole(tree, engine, models, table, claimed)
     ids = agreement(
         set(definitions), set(register), None if held["shared"] is None else set(held["shared"]), held["count"]
     )
-    counts = _counts(models)
     totals = held["register"].get("totals") or {}
+    ownership_schema = _ownership_schema(held["register"]["models"], totals)
+    counts = _counts(models, legacy=ownership_schema == "legacy")
     return {
         "contract": "gefi.model.product-register.draft",
         "repository": REPOSITORY,
         "commit": tree.commit,
         "schema": VIEW,
+        "ownership_schema": ownership_schema,
         "sources": [
             {"path": p, "state": "verified", "blob": tree.entries[p][1], "sha256": tree.sha(p)}
             if p in tree.entries
@@ -589,7 +812,7 @@ def read(git: Git, commit: str) -> dict[str, Any]:
         "agreement": ids,
         "api_table": table_state,
         "counts": counts,
-        "stated_totals": _against(totals, counts),
+        "stated_totals": _against(totals, counts, ownership_schema),
         "qualification": QUALIFIED,
         "problems": problems,
         "models": models,
@@ -710,15 +933,44 @@ def _whole(
     return out
 
 
-def _counts(models: Mapping[str, Any]) -> dict[str, Any]:
+def _model_ownership(versions: Mapping[str, Any]) -> dict[str, Any]:
+    names = {v["owner"] for v in versions.values()}
+    complete = len(names) == 1 and None not in names
+    return {
+        "state": "assigned" if complete else "partial" if names - {None} else "unassigned",
+        "owner": next(iter(names)) if complete else None,
+    }
+
+
+def _ownership_schema(rows: list[dict[str, Any]], totals: object) -> str:
+    fields = [set(version) & set(_OWNER_FIELDS) for row in rows for version in row.get("declaredVersions", [])]
+    stated = set(totals) if isinstance(totals, dict) else set()
+    if not any(fields) and not stated.intersection(_OWNER_TOTALS):
+        return "legacy"
+    if (
+        all(present == set(_OWNER_FIELDS) for present in fields)
+        and set(_OWNER_TOTALS) <= stated
+        and "ownersAssigned" not in stated
+    ):
+        return "per_version"
+    return "incomplete"
+
+
+def _counts(models: Mapping[str, Any], *, legacy: bool) -> dict[str, Any]:
     versions = [v for m in models.values() for v in m["versions"].values()]
     kinds = ("declared", "routed", "experiment", "available")
     states = Counter(f"{k}:{v['states'][k]}" for v in versions for k in kinds)
+    ownership = Counter(v["ownership"]["state"] for v in versions)
+    complete = sum(m["ownership"]["state"] == "assigned" for m in models.values())
+    partial = sum(m["ownership"]["state"] == "partial" for m in models.values())
     return {
         "models": len(models),
         "declared_versions": len(versions),
         "models_with_routed_version": sum(bool(m["routed"]) for m in models.values()),
-        "owners": sum(isinstance(o := m["record"]["owner"], str) and o != "unassigned" for m in models.values()),
+        "owners": sum(_owner_name(m["record"]["owner"]) is not None for m in models.values()) if legacy else complete,
+        **{f"versions_owner_{state}": ownership[state] for state in _OWNER_STATES},
+        "models_with_owner": complete,
+        "models_with_some_versions_owned": partial,
         "experiments_passed": sum((m["record"]["experiment"] or {}).get("status") == "passed" for m in models.values()),
         "disagreement_pairs": sum(
             len(d) if isinstance(d, list) else 1 for m in models.values() for d in m["record"]["disagreements"].values()
@@ -729,7 +981,7 @@ def _counts(models: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _against(totals: Any, counts: Mapping[str, Any]) -> list[dict[str, Any]]:
+def _against(totals: Any, counts: Mapping[str, Any], ownership_schema: str) -> list[dict[str, Any]]:
     """The register's own totals beside what its rows add up to."""
     pairs = {
         "models": "models", "declaredVersions": "declared_versions", "experimentPassed": "experiments_passed",
@@ -737,9 +989,13 @@ def _against(totals: Any, counts: Mapping[str, Any]) -> list[dict[str, Any]]:
         "studyOutcomeDisagreementPairs": "disagreement_pairs",
     }  # fmt: skip
     stated = totals if isinstance(totals, dict) else {}
+    if ownership_schema != "legacy":
+        pairs.update(_OWNER_TOTALS)
+        if "ownersAssigned" not in stated:
+            pairs.pop("ownersAssigned")
     return [
         {"total": theirs, "stated": stated.get(theirs), "counted": counts[ours],
-         "agrees": stated.get(theirs) == counts[ours]}
+         "agrees": (type(stated[theirs]) is int and stated[theirs] == counts[ours]) if theirs in stated else None}
         for theirs, ours in sorted(pairs.items())
     ]  # fmt: skip
 
@@ -762,10 +1018,14 @@ def compare(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
         at = {"old": a and a["registered_in"], "new": b and b["registered_in"]}
         if a is None or b is None:
             add("model_added" if a is None else "model_removed", model, None, None, None, None, at)
-            continue
-        for field in sorted(a["record"]):
-            if a["record"][field] != b["record"][field]:
-                add("model_changed", model, None, field, a["record"][field], b["record"][field], at)
+            a, b = a or {"versions": {}, "routed": []}, b or {"versions": {}, "routed": []}
+        else:
+            for field in sorted(a["record"]):
+                if a["record"][field] != b["record"][field]:
+                    add("model_changed", model, None, field, a["record"][field], b["record"][field], at)
+            for key in ("ownership", "study_sources"):
+                if a[key] != b[key]:
+                    add("model_changed", model, None, key, a[key], b[key], at)
         for name in sorted({*a["versions"], *b["versions"]}):
             x, y = a["versions"].get(name), b["versions"].get(name)
             at = {
@@ -775,7 +1035,8 @@ def compare(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
             if x is None or y is None:
                 shown = y or x or {}
                 brief = {"relation": shown["relation"], "import_closure": shown["import_closure"],
-                         "declaration_sha256": shown["declaration"]["sha256"]}  # fmt: skip
+                         "declaration_sha256": shown["declaration"]["sha256"], "ownership": shown["ownership"]["state"],
+                         "qualified": shown["states"]["qualified"]}  # fmt: skip
                 if x is None:
                     add("version_added", model, name, None, None, brief, at)
                 else:
@@ -786,8 +1047,10 @@ def compare(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
                     add("version_changed", model, name, field, was, now, at)
         for route in sorted({r["id"] for r in (*a["routed"], *b["routed"])}):
             was, now = (next((_route(r) for r in side["routed"] if r["id"] == route), None) for side in (a, b))
-            if was != now and was is not None and now is not None:
-                add("route_changed", model, None, route, was, now, at)
+            if was != now:
+                kind = "route_added" if was is None else "route_removed" if now is None else "route_changed"
+                version = (now or was or {}).get("version")
+                add(kind, model, version, route, was, now, at)
     records = sum(
         model not in old["models"]
         or model not in new["models"]
@@ -826,11 +1089,13 @@ def _route(row: Mapping[str, Any]) -> dict[str, Any]:
 def _version_fields(x: Mapping[str, Any], y: Mapping[str, Any]) -> dict[str, tuple[Any, Any]]:
     def of(v: Mapping[str, Any]) -> dict[str, Any]:
         return {
+            "ownership_claim_drift": v["ownership"]["agreement"] == "differs",
             "declaration_sha256": v["declaration"]["sha256"], "relation": v["relation"],
             "import_closure": v["import_closure"], "entry": v["entry"],
             "module_sha256": (v["module"] or {}).get("sha256"),
-            "dependencies": {str(d["path"]): d["sha256"] for d in v["dependencies"]},
-            "evidence": {e["pointer"]: e["sha256"] for e in v["evidence"]},
+            "dependencies": _plain(v["dependencies"]), "evidence": _plain(v["evidence"]),
+            "ownership": {k: w for k, w in v["ownership"].items() if k != "agreement"},
+            "experiment_evidence": v["experiment_evidence"], "reference_study": v["reference_study"],
             "schemas": v["schemas"], "owner": v["owner"], "states": v["states"], "problems": v["problems"],
             "imports": v["imports"],
         }  # fmt: skip
