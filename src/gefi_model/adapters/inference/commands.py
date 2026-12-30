@@ -234,6 +234,10 @@ def configure(parser: argparse.ArgumentParser) -> None:
     whole = add("finance-scenarios", "Send whole synthetic questions through the whole route. Loads no model.")
     whole.add_argument("--catalogue", type=Path, default=Path("eval/routes/product-catalogue.json"))
     whole.add_argument("--cases", type=Path, default=Path("eval/routes/finance-scenarios.json"))
+    chart = add("chart-route", "Replay a chart routing proposal from synthetic chart and authority fixtures.")
+    chart.add_argument("reference", type=Path)
+    chart.add_argument("authority", type=Path)
+    chart.add_argument("--at", required=True, help="verification time in UTC")
     hard = add("finance-stress", "Change only the form of synthetic questions and see which verdicts move.")
     hard.add_argument("--catalogue", type=Path, default=Path("eval/routes/product-catalogue.json"))
     hard.add_argument("--cases", type=Path, default=Path("eval/routes/finance-scenarios.json"))
@@ -320,6 +324,10 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     elif args.action == "finance-scenarios":
         value, timing = finance_scenarios.run(_read(args.catalogue), _read(args.cases))
         sys.stderr.write(json.dumps({"timing_on_this_machine": timing}) + "\n")
+    elif args.action == "chart-route":
+        from gefi_model.routing.chart_replay import replay
+
+        value = replay(args.reference, args.authority, args.at)
     elif args.action == "finance-stress":
         asked = WholeQuestionRouter() if args.router == "whole_question" else None
         value = finance_scenarios.stress(_read(args.catalogue), _read(args.cases), asked)

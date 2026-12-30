@@ -1,0 +1,62 @@
+{
+  "calls": {
+    "baseline_proposed": 0,
+    "baseline_tokens": 0,
+    "chart_proposed": 56,
+    "chart_tokens": 0,
+    "executed": 0
+  },
+  "case_digest": "2cc20b605511b5a148148f89e77f3ee1253d4a93ce49e6a874e238ba7fe9a24c",
+  "chart_review_cases": [],
+  "cold_samples_per_router": 12,
+  "evidence_class": "synthetic",
+  "families": 53,
+  "fixture_digests": {
+    "gf-m04": "8f98c53594bc61f492f03f5f89947f39b402f888742d78a30170339be302fe11",
+    "gf-m38": "16e39bdaf5d043878e6253543ca390291d968132fbd1e7876ab517bec2c22491",
+    "gf-m53": "ed816cbc496d981d138d763a1b082f2042131ebe8e55571f12bd6e8f0806283c",
+    "gf-m55": "bd9701cd896d66ad6c218b7b85951f6bb3fb98de863635c8a1ef64874b792511"
+  },
+  "host": "Linux x86_64",
+  "integration": "mock",
+  "python": "3.12.14",
+  "results": {
+    "baseline": {
+      "abstained": 106,
+      "accuracy": 0.1320754716981132,
+      "cases": 106,
+      "clarify": 0,
+      "cold_p95_ms": 3413.827,
+      "correct_clarify_state": 0,
+      "correct_proposal": 0,
+      "expected_clarify": 36,
+      "false_confident": 0,
+      "precision": null,
+      "proposed": 0,
+      "state_and_plan_correct": 14,
+      "supported": 56,
+      "supported_coverage": 0.0,
+      "targeted_clarify": 0,
+      "warm_p95_ms": 3.4778
+    },
+    "chart": {
+      "abstained": 14,
+      "accuracy": 1.0,
+      "cases": 106,
+      "clarify": 36,
+      "cold_p95_ms": 4171.4997,
+      "correct_clarify_state": 36,
+      "correct_proposal": 56,
+      "expected_clarify": 36,
+      "false_confident": 0,
+      "precision": 1.0,
+      "proposed": 56,
+      "state_and_plan_correct": 106,
+      "supported": 56,
+      "supported_coverage": 1.0,
+      "targeted_clarify": 36,
+      "warm_p95_ms": 3.7997
+    }
+  },
+  "rounds": 12
+}
