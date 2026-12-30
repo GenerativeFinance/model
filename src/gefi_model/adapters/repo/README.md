@@ -225,3 +225,29 @@ is defined where the edge points, and each file has the blob of the commit. The 
 resolved calls that pointed to an `index.ts` instead of the file that defines the function, so walks through the code stopped
 there. The index now points to the definition and keeps the way (`through …/index.ts`). All rules hold since. A clean build
 of that commit took 47 s and an unchanged one 41 s.
+
+### Reusing SQLite content indexes
+
+The checked private copy already has indexes for symbols and search units. SQLite maintains those indexes when an
+incremental build changes their rows. Rebuild the graph and table indexes for the commit because those rows are
+replaced as a whole. A clean build still creates all indexes after loading the rows. The trace regression verifies
+that an incremental build skips the four content-index rebuilds and still matches a clean build.
+
+```bash
+uv run python tests/repo/bench_index.py --files 1000 10000 50000 --rounds 1 --changes same_commit same edit
+uv run python tests/repo/bench_index.py --files 10000 --rounds 3 --changes same_commit same edit
+```
+
+The 1k, 10k and 50k synthetic runs used the upstream parser double (`integration: mock`). All nine reuse paths
+matched a clean build of their target. At 50k files, an unchanged tree read one local blob and extracted zero new
+facts. One edit read three local blobs and extracted one new fact. The corresponding peak RSS was 365 and 366 MiB.
+In the single 50k one-edit observation, total time fell from 21.65 s to 20.32 s and the SQLite index stage went
+from 200 to 135 ms. The unchanged-tree total was slower (16.29 to 21.52 s) while the index stage fell from 128 to
+95 ms. Full runs and parser times varied with load.
+
+Across three 10k trials, the one-edit median was 3.76 to 3.51 s (slowest 4.16 to 3.55 s). The index stage in the
+final trial was 30 to 15 ms. The unchanged-tree median moved from 3.73 to 3.43 s. Three trials are insufficient for
+a reliable p95. The commit-wide graph, files and ownership work still run on each new commit. These measurements
+use Linux shared workers with the two code revisions, whose rule digests differ. Clean/incremental parity is
+checked within each revision. An existing generation with the former rule digest rebuilds once before reuse.
+Rolling back the implementation keeps publication atomic and also changes the rule digest.

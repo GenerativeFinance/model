@@ -70,15 +70,20 @@ CREATE TABLE migrations(id INTEGER PRIMARY KEY, folder TEXT, position INTEGER, t
 CREATE TABLE jobs(id INTEGER PRIMARY KEY, workflow TEXT, job TEXT, name TEXT, needs TEXT, uses TEXT, start INTEGER,
   "end" INTEGER);
 """
-INDEXES = """
-CREATE INDEX symbols_name ON symbols(name COLLATE NOCASE);
-CREATE INDEX symbols_file ON symbols(file, start);
-CREATE INDEX symbols_uid ON symbols(uid);
-CREATE INDEX units_file ON units(file, start);
+# Content rows are maintained by SQLite while a generation is built on its checked private copy.
+# Only indexes over globally rebuilt rows need dropping. On a clean build all indexes are made after loading rows.
+CONTENT_INDEXES = """
+CREATE INDEX IF NOT EXISTS symbols_name ON symbols(name COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS symbols_file ON symbols(file, start);
+CREATE INDEX IF NOT EXISTS symbols_uid ON symbols(uid);
+CREATE INDEX IF NOT EXISTS units_file ON units(file, start);
+"""
+GRAPH_INDEXES = """
 CREATE INDEX edges_src ON edges(src, kind);
 CREATE INDEX edges_dst ON edges(dst, kind);
 CREATE INDEX tables_name ON tables(name);
 """
+DROP_GRAPH_INDEXES = "DROP INDEX IF EXISTS edges_src; DROP INDEX IF EXISTS edges_dst; DROP INDEX IF EXISTS tables_name;"
 CONTENT = ("files", "facts", "symbols", "units", "edges", "decisions", "routes", "tables", "migrations", "jobs")
 WHOLE = ("files", "edges", "decisions", "routes", "tables", "migrations", "jobs", "meta")
 """Made anew by every build, because a row can depend on any file of the commit."""
@@ -236,7 +241,9 @@ class Builder:
             self._documents()
             self._edges()
         with self._timed("indexes"):
-            self.db.executescript(INDEXES)
+            if self.reused != "yes":
+                self.db.executescript(CONTENT_INDEXES)
+            self.db.executescript(GRAPH_INDEXES)
         with self._timed("digest"):
             digest = self._digest()
         meta = {
@@ -435,10 +442,7 @@ class Builder:
         placing: Overlay,
     ) -> None:
         """The rows that name a place: who owns a file, and what its links, jobs and decisions are in this commit."""
-        names = [
-            row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='index' AND sql NOT NULL")
-        ]
-        self.db.executescript("".join(f"DROP INDEX {name};" for name in names))
+        self.db.executescript(DROP_GRAPH_INDEXES)
         for table in WHOLE:
             self.db.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed names
         for plan in plans:
