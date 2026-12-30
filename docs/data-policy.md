@@ -420,3 +420,123 @@ uv run pytest tests/knowledge
 ```
 
 To withdraw this module, delete its state directory and revert the pull request. No other module stores its data.
+
+## Point-in-time market observations
+
+[`DatasetStore.market`](../src/gefi_model/knowledge/market.py) adds market tapes to the private dataset database.
+The Python record types live in [`knowledge/market_records.py`](../src/gefi_model/knowledge/market_records.py).
+A series fixes its provider, instrument, geography, unit, price basis, permitted uses and calendar revision. Its
+definition is scoped to the authenticated tenant and project. A producer stages exact source bytes in
+`gefi.market-tape.v1`, then a separate reviewer admits that particular digest. The registered tape carries the tenant,
+project and series digest. Each source ID represents one immutable tape. Later financial vintages arrive in new tapes;
+the research store's source revision still identifies the exact bytes within each tape.
+
+A market value has an effective date, an optional reference-period start, and either a UTC publication instant or a
+publication day in the series timezone. The store records receipt and admission separately. A value or event has a
+vintage and a consecutive revision number within its observation key. Revised records retain their predecessor.
+Observed and simulated records use separate keys. A revised target carries its revision and the full source record.
+
+| Mode | Record selection | Eligible roles |
+| --- | --- | --- |
+| `as_received` | Publication and admission occurred by the requested cutoff. | Historical input, research, target |
+| `as_published` | Reconstruct the vintage published by the cutoff using evidence admitted by the time of the read. | Research, target |
+| `latest` | Use the latest admitted vintage known at read time for dates within the requested historical window. | Research and computation for research or targets |
+
+The caller must supply a purpose and use allowed by the series, the corresponding `market:<mode>` clearance, and
+current source rights. `market:adjusted` permits vendor-adjusted series and `market:simulated` permits the simulation
+lane. Historical inputs require the observed lane and `as_received`. Simulation is available only in a mock store.
+Target views are limited to research and computation. Experimental consumers must still establish input–target
+independence. The legacy `Pairing` API accepts its own admitted dated-view IDs, so a market digest cannot stand in for
+an independently verified pair.
+
+### Calendars, amounts and events
+
+The calendar supplies IANA timezone, weekdays, holidays and special closes. Daily market values become eligible at or
+after the market's own close. A day-only release becomes available from the next local midnight in a day-resolution
+request. Intraday requests omit a winning day-only revision, including when there was an earlier timestamped vintage.
+Ambiguous and nonexistent local market clocks fail with `market_clock_ambiguous`. For reproducible replays, use the
+same timezone database. A changed calendar definition needs a new revision and explicitly selected series.
+
+Exact amounts use decimal strings. The FX helper returns the exact reciprocal as a rational number and reverses the
+units. A rate names its tenor. Split ratios, per-share dividends, contract rolls and membership changes are separate
+dated events. An announced event enters a window once it is both effective and known by the relevant cutoff.
+Delisted instruments retain their historical values and membership events. Consumers can request the earlier membership
+events needed for their starting state. Raw prices and vendor-adjusted prices have separate series identities. Adjusted
+values require a declared adjustment horizon at or before publication. Provider-specific adjustments remain an
+independent review responsibility. The store supplies event evidence and exact FX inversion. It applies no split,
+dividend or roll adjustment to a price. Missing eligible sessions are explicit. Macro missing periods are source
+records because macro releases use irregular schedules. There is no forward fill.
+
+Use one provider per request. A second alias for the same provider's economic series and calendar revision is refused.
+Cross-provider equivalence, a derived membership index, multi-asset alignment, exchange calendar certification,
+subdaily trade bars and live provider adapters are downstream work. Experimental consumers can align closes and join
+historical membership from the returned evidence under their own reviewed protocol.
+
+### Replaying and withdrawing a window
+
+Use `data.market.select(access, series_id, request)` to read a window. Keep `window.receipt` and call
+`data.market.open(access, receipt)` just before use. The economic digest covers the selected records and missing
+sessions. The authority digest binds the policy and the exact source tapes and rights decisions. A later event in the
+same tape can leave historical financial values identical while changing the registered source evidence. When a chosen
+source is withdrawn, a warm read fails with its current rights error, such as `source_revoked`. A changed selection or
+set of decisions yields `market_window_changed`; an authority change during a read yields `market_authority_changed`
+and the caller can retry. If necessary, an operator calls `data.market.purge_withdrawn(actor=...)` to erase stored
+payloads while retaining revision positions. This keeps withdrawal from exposing an earlier revision as a fallback.
+Downstream services must re-open receipts and apply their own retention policies to copied payloads.
+
+For an upgrade, stop writes and keep backups of the private dataset and research stores. The dataset database adds one
+transactional market-table migration. Roll back by restoring both backups into a fresh private directory and opening
+them with the prior code. Preserve the upgrade snapshot until the operator reconciles any subsequent admissions or
+withdrawals. Private database rollback must be coordinated with research-source withdrawal records.
+
+### Public fixture and regression audit
+
+[`market-fixture.v1.json`](../tests/knowledge/market-fixture.v1.json) contains ten invented windows for evaluation and
+inference. It has `integration: mock`. SHA-256
+`b0bbe3e22590c93847abe88c4c2b5700d6abde2b6e18b95541c042600d587316`. Generate the fixture with
+`PYTHONPATH=tests uv run python -c 'import sys; from knowledge.market_cases import fixture_bytes; sys.stdout.buffer.write(fixture_bytes())'`.
+Its example `macro_received` selects `200.10 index` from the first vintage of February 2026 after March 11 admission.
+`macro_latest_target` selects the later `202.05 index` revision under explicit target permissions. The equity examples
+include a holiday, missing close, split, dividend and delisting. The fixture establishes reproducibility of the local
+contracts. Financial validity and live qualification require separate evidence.
+
+The GeFi GF-M01 product reference validates series ID, geography, period, publication instant and vintage.
+The file's Git blob `3511cb7f7072fe26cbdd7d03122637e56bdc18ce` is identical at the issue's pinned revision and at
+the inspected product main. [Issue reference](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/services/quant-engine/gefi_quant/macro_observed_releases.py#L1-L58) · [Inspected main](https://github.com/GenerativeFinance/gefi/blob/d7f1303ef4cdee6cedec6edd0f19c6379f534f38/platform/services/quant-engine/gefi_quant/macro_observed_releases.py#L1-L58)
+
+The existing #133 and #151 regression suites cover aliased observations, joint total derivations, late corrections,
+selected-row units, colliding intake labels, unlisted and duplicate files, future experiment records and withdrawal
+across relabelled records. Missing mappings and derivation across unverified source families stay unverified in
+legacy pairing. Legacy claim-only evidence without an assigned tenant still has project-wide scope under its separate
+policy. The new market tapes require explicit tenant and project membership. Independent review of the earlier
+scope decisions remains open. [#133](https://github.com/GenerativeFinance/model/issues/133) · [#151](https://github.com/GenerativeFinance/model/issues/151)
+
+
+### Synthetic replay measurements
+
+Run the two sizes as separate processes. The fixture uses 1,000 or 100,000 baseline records, one appended revision, and
+a fixed 20-date query in a single series. The 100,000-record run uses ten series so unrelated records exercise the
+store index. A full rebuild replays the same admitted tapes and authority history. Both the historical and latest
+windows matched the incremental path exactly, including their receipts.
+
+```bash
+uv run python tests/knowledge/benchmark_market.py 1000
+uv run python tests/knowledge/benchmark_market.py 100000
+```
+
+| Baseline records | Full initial | Independent full replay | One revision | Fresh connection p95 | Warm p95 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 268.57 ms | 437.67 ms | 15.52 ms | 16.727 ms | 11.946 ms |
+| 100,000 | 18,321.24 ms | 16,530.19 ms | 16.11 ms | 3.909 ms | 2.752 ms |
+
+| Baseline records | SQL candidate rows / selected | Dataset DB | Warm Python allocations, peak | Process peak RSS |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 21 / 20 | 1,085,440 B | 94,070 B | 45,824 KiB |
+| 100,000 | 21 / 20 | 72,617,984 B | 92,224 B | 71,028 KiB |
+
+Cloud Linux x86_64, Python 3.12.14, SQLite 3.53.1 and local file-backed datasets. Measurements carry `integration: mock`.
+Each latency distribution has 30 samples. Fresh connection timing includes opening SQLite and checking its migration
+ledger with the host file cache in use. The dataset queries used two SQL statements and 1,339 SQLite VM steps per warm
+read at both sizes. Rights lookups in the in-memory research authority are included in wall time. These runs
+shared the host with tests, and their wall-time difference does not establish a size trend. Python allocation peaks
+exclude SQLite native memory; process RSS includes the imports and both replays.
