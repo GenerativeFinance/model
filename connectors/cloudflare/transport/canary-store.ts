@@ -8,7 +8,7 @@
  * file can also write the checksums. Never delete or copy back the file while its authorization is valid. That would give
  * requests back, and no check inside the file can notice it.
  */
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 import { closeSync, constants, lstatSync, openSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { digest } from "../contracts/v1/canonical.ts";
@@ -34,7 +34,7 @@ const DRIFT_MS = 5000;
 
 interface Row { ref: string; config: string; registry: string; integration: string; request_limit: number; starts_ms: number; expires_ms: number; stopped: string | null; used: number }
 /** Over the names as well, so that a value cannot move to another column. */
-const checksum = (values: object): string => createHash("sha256").update(JSON.stringify(Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");
+const checksum = (values: object): string => hash("sha256", JSON.stringify(Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1))));
 function intact<T extends object>(stored: Record<string, unknown>): T {
   const { checksum: found, ...values } = stored;
   if (found !== checksum(values)) throw new ConnectorError("dependency_failed");

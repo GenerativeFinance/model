@@ -5,6 +5,8 @@ import type { Answer, ConnectorError, Kind, NetworkPort, Ports, ProviderRequest,
 import {
   ACCOUNT_ID, common, demoContext, demoPorts, DemoPolicy, foreignContext, FOREIGN_ACCOUNT_ID, ManualClock, ok, respond, RESOURCES, WORKER_SETTINGS, ZONE_ID,
 } from "../../testing.ts";
+import { canonical } from "../../contracts/v1/canonical.ts";
+import type { Json } from "../../contracts/v1/canonical.ts";
 import { VolatileLedger } from "../../transport/canary.ts";
 import { Deadline } from "../../transport/clock.ts";
 import { CursorSealer } from "../../transport/cursor.ts";
@@ -190,7 +192,7 @@ test("a refused credential is never tried again", async () => {
 
 test("size, time and retries are limited by the configuration", async (t) => {
   await t.test("declared size", async () => {
-    const { run, remote } = setup(() => respond(200, "", { "content-length": "99999999" }));
+    const { run, remote } = setup(() => respond(200, "", { "content-length": "99999999999999999999" }));
     assert.equal(reason(await run(summary)), "response_too_large");
     assert.equal(remote.evidence.requests[0]?.outcome, "too_large");
   });
@@ -287,4 +289,73 @@ test("every eligible read passes both checks for a resource of the account", asy
       assert.equal(network.sent.length, 1);
     });
   }
+});
+
+test("the pinned GraphQL reader requires bounded typed variables before a reservation", async (t) => {
+  const operationId = "graphql.workers.invocations";
+  const { DOCUMENTS, ROW_LIMIT } = await import("../../transport/providers/graphql.ts");
+  const document = DOCUMENTS[operationId]!;
+  const good = { limit: ROW_LIMIT, tag: ACCOUNT_ID, scriptName: "worker-a", start: "2026-01-01T00:00:00Z", end: "2026-01-01T01:00:00Z" };
+  const make = (variables: Json): ProviderRequest => ({
+    operationId, audience: "graphql", method: "POST", url: "https://api.cloudflare.com/client/v4/graphql",
+    headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+    body: Buffer.from(canonical({ query: document.text, variables })),
+  });
+  const { remote, network } = setup();
+  const invalid = {
+    "limit outside the read contract": { ...good, limit: ROW_LIMIT + 1 },
+    "unknown variable": { ...good, extra: true },
+    "mismatched variable type": { ...good, scriptName: 1 },
+    "invalid calendar value": { ...good, start: "2026-02-31T00:00:00Z" },
+    "reversed interval": { ...good, end: good.start },
+  };
+  for (const [label, variables] of Object.entries(invalid)) {
+    await t.test(label, async () => {
+      await assert.rejects(remote.send(make(variables), new AbortController().signal), { reason: "resource_not_assigned" });
+      assert.deepEqual([network.sent.length, remote.evidence.requests.length], [0, 0]);
+    });
+  }
+  const repeated = Buffer.from(make(good).body!).toString().replace('"limit":1000', '"limit":1000,"limit":1000');
+  await assert.rejects(remote.send({ ...make(good), body: Buffer.from(repeated) }, new AbortController().signal), { reason: "resource_not_assigned" });
+  assert.equal(remote.evidence.requests.length, 0);
+  const answer = await remote.send(make(good), new AbortController().signal);
+  for await (const _ of answer.body) { /* finish the reservation */ }
+  assert.deepEqual([network.sent.length, remote.evidence.requests[0]?.outcome], [1, "answered"]);
+});
+
+test("a truncated identity body remains charged as interrupted in the canary evidence", async () => {
+  const { run, remote, network } = setup(() => respond(200, "{}", { "content-type": "application/json", "content-length": "32" }),
+    config({}, { requests: 1, retries_per_call: 0 }));
+  assert.equal(reason(await run(summary)), "response_interrupted");
+  assert.deepEqual(remote.evidence.requests.map(({ reservation, outcome, bytes, response_digest }) =>
+    [reservation, outcome, bytes, response_digest]), [[1, "interrupted", 2, null]]);
+  assert.equal(reason(await run(summary)), "budget_exhausted");
+  assert.equal(network.sent.length, 1);
+});
+
+test("the timeout includes the wait for a reservation", async () => {
+  const clock = new ManualClock();
+  const network = new FakeNetwork(() => ok(WORKER_SETTINGS));
+  class SlowLedger extends VolatileLedger {
+    override reserve(...args: Parameters<VolatileLedger["reserve"]>): number {
+      clock.advance(101);
+      return super.reserve(...args);
+    }
+  }
+  const remote = new RemoteReads(config({}, { timeout_ms: 100, requests: 1 }), network, clock, new SlowLedger());
+  const request: ProviderRequest = {
+    operationId: "workers.settings.get", audience: "rest", method: "GET",
+    url: `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/worker-a/settings`,
+    headers: { authorization: `Bearer ${TOKEN}` }, body: null,
+  };
+  await assert.rejects(remote.send(request, new AbortController().signal), { reason: "provider_unavailable" });
+  assert.equal(network.sent.length, 0);
+  assert.deepEqual(remote.evidence.requests.map(({ reservation, outcome, status }) => [reservation, outcome, status]), [[1, "failed", null]]);
+  await assert.rejects(remote.send(request, new AbortController().signal), { reason: "budget_exhausted" });
+});
+
+test("an invalid provider status is charged without a success receipt", async () => {
+  const { run, remote } = setup(() => respond(700, ""), config({}, { retries_per_call: 0 }));
+  assert.equal(reason(await run(summary)), "provider_schema_changed");
+  assert.deepEqual(remote.evidence.requests.map(({ outcome, status }) => [outcome, status]), [["failed", null]]);
 });

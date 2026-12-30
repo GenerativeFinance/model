@@ -14,10 +14,10 @@ import { ApprovalRef, Label, Timestamp, unique } from "../contracts/v1/primitive
 import { API_BASE, API_ORIGIN, API_VERSION, OPERATIONS, REGISTRY_DIGEST } from "../registry/registry.ts";
 import type { Operation } from "../registry/registry.ts";
 import { spent, VolatileLedger } from "./canary.ts";
-import { discard, MAX_BODY_CHUNKS } from "./body.ts";
+import { contentLength, discard, MAX_BODY_CHUNKS, mediaType } from "./body.ts";
 import type { CanaryKey, CanaryLedger, CanaryOutcome, CanaryRequest, CanaryUsage } from "./canary.ts";
 import { systemClock, timestamp } from "./clock.ts";
-import { DOCUMENTS } from "./providers/graphql.ts";
+import { reviewedGraphqlScope } from "./providers/graphql.ts";
 import { readRateHeaders } from "./ratelimit.ts";
 
 /** What a canary may ever use: supported reads of metadata inside one account, and the check of its own token. */
@@ -95,16 +95,19 @@ export interface CanaryEvidence {
 /** One path argument as our own code writes it: a colon is the only character that it encodes. */
 const SEGMENT = "(?:[A-Za-z0-9_.-]|%3A)+";
 /** Only the reviewed arguments of the operation, each once, and a page no larger than reviewed. */
-function queryAllowed({ query, paging }: Operation, url: URL): boolean {
+function queryAllowed({ query, paging, requiredQuery }: Operation, url: URL): boolean {
   const names = [...url.searchParams.keys()];
   if (new Set(names).size !== names.length) return false;
   const known = new Set(query);
   if (paging.mode !== "none") {
-    known.add(paging.sizeKey).add(paging.mode === "token" ? "page_token" : paging.mode);
+    const key = paging.mode === "token" ? "page_token" : paging.mode;
+    known.add(paging.sizeKey).add(key);
+    const at = url.searchParams.get(key);
+    if (at !== null && (paging.mode === "page" ? !/^[1-9]\d{0,14}$/.test(at) : !at.length || at.length > 4096)) return false;
     const size = url.searchParams.get(paging.sizeKey);
     if (size !== null && !(/^\d{1,4}$/.test(size) && Number(size) >= paging.min && Number(size) <= paging.max)) return false;
   }
-  return names.every((name) => known.has(name));
+  return names.every((name) => known.has(name)) && requiredQuery.every((name) => url.searchParams.has(name));
 }
 
 const HEADERS = new Set(["accept", "api-version", "content-type", "authorization"]);
@@ -164,25 +167,26 @@ export class RemoteReads implements TransportPort {
 
   async send(request: ProviderRequest, signal: AbortSignal): Promise<ProviderResponse> {
     if (signal.aborted) return this.#refuse("cancelled");
+    const startedAt = this.#clock.now();
     const reason = this.refusal(request.operationId, true) ?? (this.#inScope(request) ? null : "resource_not_assigned");
     if (reason) return this.#refuse(reason);
     const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => HEADERS.has(name)));
     if (!/^Bearer [A-Za-z0-9._~+/=-]{8,512}$/.test(headers["authorization"] ?? "")) return this.#refuse("dependency_failed");
 
     const { limits } = this.config;
-    const startedAt = this.#clock.now();
-    const timeout = new AbortController();
+    const endsAt = startedAt + limits.timeout_ms;
+    const beforeReserve = this.#clock.now();
+    if (beforeReserve >= endsAt) return this.#refuse("provider_unavailable");
     // The last step before the request, with nothing in between that could wait. The ledger decides again, because
     // another client may have used the last request since `refusal`.
     const [ledger, key] = [this.#ledger!, this.#key!];
     let reservation = 0;
     const refused = attempt(() => {
-      reservation = ledger.reserve(key, limits.requests, request.operationId, timestamp(startedAt));
+      reservation = ledger.reserve(key, limits.requests, request.operationId, timestamp(beforeReserve));
       return Number.isSafeInteger(reservation) && reservation > 0 ? null : "dependency_failed";
     });
     if (refused) return this.#refuse(refused);
-    const cancel = this.#clock.after(limits.timeout_ms, () => timeout.abort(new ConnectorError("provider_unavailable")));
-    const both = AbortSignal.any([signal, timeout.signal]);
+    let cancel = () => {};
     const note = (outcome: CanaryOutcome, status: number | null, bytes: number, response: string | null, remaining: number | null) => {
       cancel();
       this.#record(() => ledger.settle(key, reservation, {
@@ -191,13 +195,21 @@ export class RemoteReads implements TransportPort {
     };
     let response: ProviderResponse;
     // SQLite can wait for another process. A reservation still counts if the call expired or was cancelled while waiting.
-    const expired = this.#clock.now() >= Date.parse(this.config.authorization!.expires_at);
-    if (expired || both.aborted) {
+    const dispatchAt = this.#clock.now();
+    const expired = dispatchAt >= Date.parse(this.config.authorization!.expires_at);
+    if (expired || signal.aborted || dispatchAt >= endsAt) {
       note("failed", null, 0, null, null);
-      return this.#refuse(expired ? this.#expire() ?? "remote_disabled" : "cancelled");
+      return this.#refuse(expired ? this.#expire() ?? "remote_disabled" : signal.aborted ? "cancelled" : "provider_unavailable");
     }
+    const timeout = new AbortController();
+    cancel = this.#clock.after(endsAt - dispatchAt, () => timeout.abort(new ConnectorError("provider_unavailable")));
+    const both = AbortSignal.any([signal, timeout.signal]);
     try {
-      response = await abortable(this.#network.fetch(request.url, { method: request.method, headers, body: request.body, signal: both }), both);
+      const pending = this.#network.fetch(request.url, { method: request.method, headers, body: request.body, signal: both });
+      response = await abortable(pending.then((answer) => {
+        if (both.aborted) discard(answer.body[Symbol.asyncIterator]());
+        return answer;
+      }), both);
     } catch (error) {
       note("failed", null, 0, null, null);
       // The original error may quote the request with its credential, so it is not passed on.
@@ -207,6 +219,11 @@ export class RemoteReads implements TransportPort {
     const received = Object.fromEntries(Object.entries(response.headers).map(([name, value]) => [name.toLowerCase(), value]));
     const { remaining } = readRateHeaders(received, this.#clock.now());
     const drop = () => discard(response.body[Symbol.asyncIterator]());
+    if (status !== 0 && (!Number.isInteger(status) || status < 200 || status > 599)) {
+      drop();
+      note("failed", null, 0, null, remaining);
+      throw new ConnectorError("provider_schema_changed");
+    }
     if (status === 0 || (status >= 300 && status < 400)) {
       // This API has no reason to redirect. Whatever answers is not what was reviewed.
       drop();
@@ -215,7 +232,8 @@ export class RemoteReads implements TransportPort {
       throw new ConnectorError("provider_schema_changed");
     }
     if (status === 401) this.#record(() => ledger.stop(key, "provider_unauthenticated"));
-    if (Number(received["content-length"] ?? 0) > limits.response_bytes) {
+    const length = contentLength(received);
+    if (length !== null && length > limits.response_bytes) {
       drop();
       note("too_large", status, 0, null, remaining);
       throw new ConnectorError("response_too_large");
@@ -239,6 +257,10 @@ export class RemoteReads implements TransportPort {
           hash.update(next.value);
           yield next.value;
         }
+        // Fetch may already have decompressed the payload. Only enforce completeness on identity bodies.
+        if (length !== null && !received["content-encoding"] && length !== bytes) {
+          throw new ConnectorError("response_interrupted");
+        }
         outcome = "answered";
       } finally {
         if (outcome !== "answered") discard(source);
@@ -257,7 +279,7 @@ export class RemoteReads implements TransportPort {
     return {
       contract: "gefi.cloudflare.canary-evidence.v1", integration: this.integration, qualifies: false, config_digest: digest(this.config as unknown as Json),
       authorization_ref: this.config.authorization?.ref ?? null, registry: REGISTRY_DIGEST, api_version: API_VERSION,
-      requests: usage.requests, request_limit: this.config.limits.requests, refused: Object.fromEntries([...this.#refused].sort(([a], [b]) => (a < b ? -1 : 1))), stopped: failed || usage.stopped,
+      requests: usage.requests, request_limit: this.config.limits.requests, refused: Object.fromEntries([...this.#refused].sort(([a], [b]) => (a < b ? -1 : 1))), stopped: failed || usage.stopped || (this.#broken ? "audit_failed" : null),
     };
   }
 
@@ -309,12 +331,12 @@ export class RemoteReads implements TransportPort {
   }
 
   #queryInScope(request: ProviderRequest): boolean {
-    const document = DOCUMENTS[request.operationId];
+    if (!request.body || mediaType(request.headers) !== "application/json" || request.body.byteLength > 4096) return false;
     try {
-      const { query, variables, ...rest } = JSON.parse(Buffer.from(request.body ?? []).toString("utf8")) as { query: unknown; variables: { tag?: unknown } };
-      const tag = String(variables.tag);
-      return document !== undefined && query === document.text && Object.keys(rest).length === 0 &&
-        (document.scope === "zone" ? this.config.zone_ids.includes(tag) : tag === this.config.account_id);
+      const scope = reviewedGraphqlScope(request.operationId, Buffer.from(request.body));
+      return scope !== null && (scope.scope === "zone"
+        ? this.config.zone_ids.includes(scope.tag)
+        : scope.tag === this.config.account_id);
     } catch {
       return false;
     }

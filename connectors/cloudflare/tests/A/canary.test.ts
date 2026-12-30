@@ -65,6 +65,39 @@ test("a limit of three holds over two clients, retries and a restart", async (t)
   assert.equal(fetched.mock.callCount(), 0);
 });
 
+test("pagination and a restarted client share the same reservation cap", async (t) => {
+  const path = file(t);
+  const raw = config(3, { operations: ["workers.settings.get", "d1.databases.list"] });
+  const first = opened(t, path);
+  first.open(raw, "mock", yes);
+  assert.equal(await client(first, raw).run(), "ok");
+  const ledger = opened(t, path);
+  const pages: number[] = [];
+  const clock = new ManualClock();
+  const remote = new RemoteReads(raw, {
+    integration: "mock",
+    fetch: async (url) => {
+      const page = Number(new URL(url).searchParams.get("page") ?? 1);
+      pages.push(page);
+      return ok([{ uuid: `00000000-0000-4000-8000-${String(page).padStart(12, "0")}` }], { total_count: 4 });
+    },
+  }, clock, ledger);
+  const ports = demoPorts(remote, { credentials: { headersFor: async () => ({ authorization: "Bearer synthetic-token" }) } });
+  const listed = await createConnector({ clock, remote }).invoke(
+    demoContext(), { tool: "cf_list", input: { ...common(), kind: "d1_database", page: { limit: 5 } } }, ports);
+  assert.notEqual(listed.status, "error");
+  if (listed.status === "error") throw new Error(listed.error.reason);
+  assert.ok(listed.coverage.gaps.includes("later_pages_missing"));
+  assert.deepEqual(pages, [1, 2]);
+  assert.deepEqual(remote.evidence.requests.map(({ reservation, operation, status }) => [reservation, operation, status]), [
+    [1, "workers.settings.get", 200], [2, "d1.databases.list", 200], [3, "d1.databases.list", 200],
+  ]);
+  first.close();
+  ledger.close();
+  const restarted = client(opened(t, path), raw);
+  assert.deepEqual([await restarted.run(), restarted.sent(), restarted.credentials()], ["budget_exhausted", 0, 0]);
+});
+
 test("nothing is sent without an authorization that the host has confirmed", async (t) => {
   const ledger = opened(t, file(t));
   const refused = async (raw: object, expected: string) => {
@@ -129,6 +162,7 @@ test("the ledger checks the time itself, and a clock that goes back is refused",
   ledger.open(config(), "mock", yes);
   const reserve = (at: string) => ledger.reserve(keyOf(config()), 3, "workers.settings.get", at);
   for (const at of ["2025-12-31T23:59:59Z", "never"]) assert.throws(() => reserve(at), { reason: "remote_disabled" });
+  assert.throws(() => ledger.reserve(keyOf(config()), Number.NaN, "workers.settings.get", "2026-01-01T00:10:00Z"), { reason: "dependency_failed" });
   assert.equal(reserve("2026-01-01T00:30:00Z"), 1);
   assert.throws(() => reserve("2026-01-01T00:10:00Z"), { reason: "dependency_failed" });
   assert.equal(reserve("2026-01-01T00:29:58Z"), 2, "two processes may differ by seconds");
@@ -187,6 +221,7 @@ test("a client that cannot record an end sends nothing more", async (t) => {
   const settle = mock.method(ledger, "settle", () => { throw new Error("disk"); });
   const c = client(ledger);
   assert.equal(await c.run(), "audit_failed");
+  assert.deepEqual([c.look().ready, c.look().operations.allowed, c.remote.evidence.stopped], [false, [], "audit_failed"]);
   settle.mock.restore();
   assert.deepEqual([await c.run(), c.sent(), c.remote.evidence.requests[0]?.outcome], ["audit_failed", 1, "unresolved"]);
 });

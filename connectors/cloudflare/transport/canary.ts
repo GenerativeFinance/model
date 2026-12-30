@@ -57,6 +57,7 @@ export interface CanaryLedger {
 /** The one rule for whether another request may be sent. */
 export function spent({ requests, stopped }: CanaryUsage, limit: number, operation: string): Reason | null {
   if (stopped) return stopped;
+  if (!Number.isSafeInteger(limit) || limit < 0) return "dependency_failed";
   if (requests.some((each) => each.operation === operation && each.status === 403)) return "provider_forbidden";
   return requests.length >= limit ? "budget_exhausted" : null;
 }
