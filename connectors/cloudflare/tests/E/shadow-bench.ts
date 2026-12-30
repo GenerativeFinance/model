@@ -63,8 +63,12 @@ async function history(receipts: number) {
       }
       assert.equal(results[0], results[1]);
     }
-    for (const store of stores) assert.deepEqual(store.verify(), { receipts, dropped: 0 });
-    return { receipts, targets, bytes: statSync(path).size, samples: 60, coldMs: cold, warmMs: times.map(stats) };
+    const verifyMs = stores.map((store) => {
+      const start = performance.now();
+      assert.deepEqual(store.verify(), { receipts, dropped: 0 });
+      return round(performance.now() - start);
+    });
+    return { receipts, targets, bytes: statSync(path).size, samples: 60, coldMs: cold, warmMs: times.map(stats), verifyMs };
   } finally { for (const store of stores) store.close(); }
 }
 

@@ -130,7 +130,7 @@ export async function observe(scope: Scope, specs: readonly ServiceSpec[], ports
     const { policy, ref } = spec;
     const volume = await read(ref, "worker_volume", day);
     const requests = must(volume[0], "requests"), errors = must(volume[1], "errors");
-    const cpu = policy.latency ? await read(ref, "worker_cpu", window) : [];
+    const duration = policy.latency ? await read(ref, "worker_duration", window) : [];
     const queueRule = policy.queue;
     const queue = queueRule ? await once(() => queueReading(scope, queueRule.ref, ports.reads, now), missing(queueRule.ref)) : null;
     const deployment = await once(() => deploymentReading(scope, ref, ports.reads, now), missing(ref));
@@ -138,7 +138,7 @@ export async function observe(scope: Scope, specs: readonly ServiceSpec[], ports
     const samples = await once(() => ports.usage(ref), null);
     const verdict = assessHealth(policy, {
       now, requests: slice(requests, window), errors: slice(errors, window), status: null,
-      latency: cpu.find((s) => s.statistic === "p99") ?? null,
+      latency: duration.find((s) => s.statistic === "p99") ?? null,
       budgetRequests: requests, budgetErrors: errors, probe, queue, deployment, review: ports.review(ref), bindings, dependencies: states,
     });
     states.set(ref, verdict.state);

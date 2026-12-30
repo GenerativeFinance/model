@@ -153,7 +153,7 @@ function probeCheck(policy: HealthPolicy, probe: Probe | null, now: number): Che
 function latencyCheck(policy: HealthPolicy, series: Series | null): Check {
   const rule = must(policy.latency, "latency_rule");
   if (!series || series.state === "unavailable") return unknown("latency", "signal_unavailable", { reason: series?.reason ?? null });
-  if (series.statistic !== "p99" || series.unit !== rule.unit) throw new SignalError("invalid", "latency_series_mismatch");
+  if (series.metric !== "duration" || series.ref !== policy.ref || series.statistic !== "p99" || series.unit !== rule.unit) throw new SignalError("invalid", "latency_series_mismatch");
   // Percentiles of buckets are compared one by one. They are never added or averaged.
   const over = new Set(series.points.filter((p) => p.value !== null && p.value > rule.p99Max).map((p) => p.from)).size;
   const evidence = { bucketsOver: over, tolerated: rule.toleratedBuckets, limit: rule.p99Max, highestBucketP99: peak(series)?.value ?? null, coverageBps: series.coverageBps };

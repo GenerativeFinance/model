@@ -51,7 +51,7 @@ export function draftIssue(file: CaseFile, fingerprint: string, plan: Remediatio
     lead ? `\n${lead.counterfactual}` : "",
     "\nOther explanations:", list(diagnosis.alternatives.slice(0, 5).map((h) => `${words(h.cause)} at ${h.ref}: ${h.ruledOut ? "ruled out" : `${h.lowBps / 100} % to ${h.highBps / 100} %`}`)),
     "\n## Missing evidence", list(diagnosis.missing.slice(0, 20).map(words)),
-    "\n## Timeline (UTC)", list(file.timeline.slice(0, 20).map((l) => `${l.at} ${l.ref}: ${words(l.what)}`)),
+    "\n## Timeline (UTC)", list(file.timeline.slice(0, 20).map((l) => `${l.at} ${l.ref}: ${words(l.what)}${l.version ? ` (revision ${l.version})` : ""}`)),
     "\n## Next steps", list(file.nextSteps.map(words)),
     "\n## Proposed repair",
     plan.change ? `\`${JSON.stringify(plan.change)}\`` : `No change is proposed: ${words(plan.withheld ?? "unknown")}.`,
