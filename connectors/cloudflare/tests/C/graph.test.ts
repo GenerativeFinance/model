@@ -2,15 +2,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ATTRIBUTES } from "../../inventory/attributes.ts";
+import { compareSnapshots } from "../../inventory/drift.ts";
 import { isRef, refFor } from "../../inventory/identity.ts";
+import { runIncrement } from "../../inventory/increment.ts";
 import { operation, OPERATIONS } from "../../inventory/operations.ts";
 import type { PolicyPort } from "../../inventory/ports.ts";
 import { Inventory, type InventoryOptions } from "../../inventory/query.ts";
 import { graphProblems, parseSnapshot, type Snapshot } from "../../inventory/snapshot.ts";
-import { EDGE_RULES, RESOURCE_KINDS } from "../../inventory/types.ts";
+import { EDGE_RULES, RESOURCE_KINDS, type EdgeKind, type ResourceKind } from "../../inventory/types.ts";
 import { storageAdapter } from "../../storage/read/index.ts";
 import {
-  ACCOUNT_A, ACCOUNT_B, allowAll, CANARY, demoCloud, denyWhen, drawing, EPOCH, fail, fakeId, find, fixedClock, fullApprovals, ok, scan, scopeA, scopeB, seeded,
+  ACCOUNT_A, ACCOUNT_B, adaptersWith, allowAll, CANARY, demoCloud, denyWhen, drawing, EPOCH, fail, fakeId, find, fixedClock, fullApprovals, ok, scan, scopeA, scopeB, seeded,
   shuffled, ZONE_A, type Json,
 } from "./cloud.ts";
 
@@ -299,6 +301,152 @@ test("inspect and traverse hide denied neighbours and say that something is miss
   assert.ok(limited.gaps.some((gap) => gap.code === "target_hidden"));
   const blocked = await open(snapshot, { policy }).traverse({ ref: database.ref, direction: "in" });
   assert.ok(blocked.status === "partial" && blocked.data.visits.length === 0 && blocked.gaps.some((gap) => gap.code === "target_hidden"));
+});
+
+test("scoped reverse paths match exact dependency identities across adapters", async () => {
+  const { snapshot } = await scan({ scope: scopeA({ approvals: fullApprovals }) });
+  const inventory = open(snapshot);
+  const worker = find(snapshot, "worker");
+  const paths: readonly [ResourceKind, string, ResourceKind, string, readonly EdgeKind[]][] = [
+    ["d1_database", "db-a", "worker", "worker-a", ["targets", "has_binding"]],
+    ["r2_bucket", "bucket-a", "worker", "worker-a", ["targets", "has_binding"]],
+    ["kv_namespace", "cache-a", "worker", "worker-a", ["targets", "has_binding"]],
+    ["queue", "queue-a", "worker", "worker-a", ["targets", "has_binding"]],
+    ["durable_object_namespace", "worker-a_Room", "worker", "worker-a", ["targets", "has_binding"]],
+    ["ai_service", "index-a", "worker", "worker-a", ["targets", "has_binding"]],
+    ["worker", "worker-a", "route", "api.demo.example/*", ["routes_to"]],
+    ["pages_project", "site-a", "dns_record", "www.demo.example", ["points_to"]],
+    ["security_policy", "access policy", "domain", "app.demo.example", ["executes", "protected_by"]],
+  ];
+  for (const [kind, label, dependentKind, dependentLabel, via] of paths) {
+    const target = find(snapshot, kind, label);
+    const dependent = find(snapshot, dependentKind, dependentLabel);
+    const result = await inventory.traverse({ ref: target.ref, direction: "in", edges: via });
+    assert.ok(result.status !== "error");
+    const visit = result.data.visits.find(({ resource }) => resource.ref === dependent.ref);
+    assert.deepEqual(visit?.via, via, label);
+    assert.equal(visit?.depth, via.length, label);
+  }
+  const ai = find(snapshot, "ai_service", "@cf/demo/model");
+  const callers = await inventory.traverse({ ref: ai.ref, direction: "in" });
+  assert.ok(callers.status === "partial" && !callers.complete);
+  assert.deepEqual(callers.data.visits, []);
+  assert.ok(callers.gaps.some(({ code, operation }) => code === "link_missing" && operation === "ai.models"));
+  const outward = await inventory.traverse({ ref: worker.ref, direction: "out" });
+  assert.ok(outward.status !== "error" && outward.data.visits.some(({ resource }) => resource.label === "AI"));
+  assert.ok(!outward.data.visits.some(({ resource }) => resource.ref === ai.ref));
+});
+
+test("depth limits and policy gaps remain distinct during scoped traversal", async () => {
+  const { snapshot } = await scan();
+  const database = find(snapshot, "d1_database");
+  const binding = find(snapshot, "binding", "DB");
+  const worker = find(snapshot, "worker");
+  const seen: string[] = [];
+  let denied: string | null = null;
+  const inventory = open(snapshot, { policy: { authorize: async ({ ref }) => {
+    if (ref !== null) seen.push(ref);
+    return { allow: ref !== denied };
+  } } });
+  const request = { ref: database.ref, direction: "in", edges: ["targets", "has_binding"] } as const;
+
+  const bounded = await inventory.traverse({ ...request, maxDepth: 1 });
+  assert.ok(bounded.status === "partial");
+  assert.deepEqual(bounded.data.visits.map(({ resource }) => resource.ref), [binding.ref]);
+  assert.ok(bounded.gaps.some(({ code }) => code === "page_limit"));
+  assert.ok(!bounded.gaps.some(({ code }) => code === "target_hidden"));
+  assert.deepEqual(seen, [database.ref, binding.ref]);
+
+  seen.length = 0;
+  denied = binding.ref;
+  const blocked = await inventory.traverse(request);
+  assert.ok(blocked.status === "partial" && blocked.gaps.some(({ code }) => code === "target_hidden"));
+  assert.deepEqual(blocked.data.visits, []);
+  assert.deepEqual(seen, [database.ref, binding.ref], "policy does not need to ask about dependents beyond a withheld node");
+  assert.ok(!JSON.stringify(blocked).includes(worker.ref));
+
+  denied = null;
+  const allowed = await inventory.traverse(request);
+  assert.ok(allowed.status !== "error" && allowed.data.visits.some(({ resource }) => resource.ref === worker.ref));
+});
+
+test("scoped traversal bounds policy decisions even when all adjacent candidates are denied", async () => {
+  const count = 1_002;
+  const cloud = demoCloud().list("workers.settings", ACCOUNT_A,
+    Array.from({ length: count }, (_, i) => ({ type: "plain_text", name: `BINDING_${i}` })), "worker-a");
+  const { snapshot } = await scan({ cloud });
+  assert.equal(snapshot.nodes.filter(({ kind }) => kind === "binding").length, count);
+  const worker = find(snapshot, "worker");
+  const request = { ref: worker.ref, direction: "out", edges: ["has_binding"] } as const;
+  const seen = new Set<string>();
+  const inventory = open(snapshot, { policy: { authorize: ({ ref }) => {
+    assert.ok(ref !== null && !seen.has(ref));
+    seen.add(ref);
+    return { allow: ref === worker.ref };
+  } } });
+  const denied = await inventory.traverse(request);
+  assert.ok(denied.status === "partial");
+  assert.deepEqual(denied.data.visits, []);
+  assert.equal(seen.size, 1_001, "one root authorization and at most 1,000 candidate decisions");
+  assert.deepEqual(denied.gaps.map(({ code }) => code).sort(), ["page_limit", "target_hidden"]);
+
+  const allowed = await open(snapshot).traverse(request);
+  assert.ok(allowed.status === "partial" && allowed.data.visits.length === 1_000);
+  assert.deepEqual(allowed.gaps.map(({ code }) => code), ["page_limit"]);
+});
+
+test("multi-root walks skip withheld and repeated roots", async () => {
+  const { snapshot } = await scan();
+  const graph = open(snapshot).graph;
+  const database = find(snapshot, "d1_database");
+  const binding = find(snapshot, "binding", "DB");
+  const bucket = find(snapshot, "r2_bucket");
+  const checked: string[] = [];
+  const walk = graph.dependents([database.ref, database.ref, bucket.ref], { visible: (node) => {
+    checked.push(node.ref);
+    return node.ref !== database.ref;
+  } });
+  assert.equal(walk.withheld, true);
+  assert.deepEqual(walk.visits.map(({ node }) => node.ref), graph.dependents(bucket.ref).visits.map(({ node }) => node.ref));
+  assert.equal(checked.filter((ref) => ref === database.ref).length, 1);
+  assert.ok(!checked.includes(binding.ref));
+});
+
+test("a partial account refresh cannot borrow identically named binding targets from another account", async () => {
+  const scope = scopeA({ accounts: [...scopeA().accounts, ...scopeB.accounts] });
+  const cloud = demoCloud()
+    .list("d1.list", ACCOUNT_B, [{ uuid: "d1-a", name: "db-a" }])
+    .list("workers.settings", ACCOUNT_B, [{ type: "d1", name: "DB", database_id: "d1-a" }], "worker-a");
+  const base = (await scan({ scope, cloud })).snapshot;
+  const local = (snapshot: Snapshot, kind: ResourceKind, account: string, label: string) => {
+    const found = snapshot.nodes.filter((node) => node.kind === kind && node.account === account && node.label === label);
+    assert.equal(found.length, 1);
+    return found[0]!;
+  };
+  const dbA = local(base, "d1_database", "acct-a", "db-a");
+  const dbB = local(base, "d1_database", "acct-b", "db-a");
+  const workerB = local(base, "worker", "acct-b", "worker-a");
+  assert.notEqual(dbA.ref, dbB.ref);
+  assert.deepEqual(open(base).graph.dependents(dbB.ref).visits.filter(({ node }) => node.kind === "worker").map(({ node }) => node.ref), [workerB.ref]);
+
+  cloud.fault = (request) => request.operation === "d1.list" && request.path["account_id"] === ACCOUNT_A ? fail("timeout") : undefined;
+  cloud.calls.length = 0;
+  const clock = fixedClock(EPOCH + 1_000);
+  const { snapshot } = await runIncrement({ scope, provider: cloud, policy: allowAll, clock, integration: "mock", base, accounts: ["acct-a"] }, adaptersWith());
+  assert.ok(cloud.calls.every(({ path }) => path["account_id"] !== ACCOUNT_B));
+  assert.deepEqual(snapshot.nodes.filter(({ account }) => account === "acct-b"), base.nodes.filter(({ account }) => account === "acct-b"));
+  const full = (await scan({ scope, cloud, clock })).snapshot;
+  assert.equal(snapshot.contentDigest, full.contentDigest);
+  const drift = compareSnapshots(base, snapshot);
+  assert.ok(drift.unknown.some(({ ref }) => ref === dbA.ref));
+  assert.ok(!drift.removed.some(({ ref }) => ref === dbA.ref));
+
+  const inventory = open(snapshot, { clock, policy: denyWhen(({ account }) => account === "acct-b") });
+  const workerA = local(snapshot, "worker", "acct-a", "worker-a");
+  const result = await inventory.traverse({ ref: workerA.ref, direction: "out" });
+  assert.ok(result.status === "partial" && result.gaps.some(({ kind }) => kind === "d1_database"));
+  assert.ok(!result.data.visits.some(({ resource }) => resource.account === "acct-b"));
+  assert.equal((await inventory.traverse({ ref: dbB.ref, direction: "in" })).status, "error");
 });
 
 test("a stale index is marked, also when its clock is in the future", async () => {

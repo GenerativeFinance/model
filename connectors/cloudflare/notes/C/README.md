@@ -6,6 +6,7 @@ Read-only inventory of the Cloudflare resources assigned to one project. Refs #6
 
 | Note | Holds |
 | --- | --- |
+| [inventory-capabilities.md](inventory-capabilities.md) | Supported and restricted reads, scoped graph regressions, benchmark results |
 | [handoff.md](handoff.md) | Status of each criterion, interfaces for the other sessions, what was not run |
 | [provenance.md](provenance.md) | Worker source, identities, history, data provenance, specialists |
 | [transcripts.md](transcripts.md), [transcripts-provenance.md](transcripts-provenance.md) | One success and one denied control for each issue |
