@@ -29,7 +29,7 @@ from gefi_model.policy.common import (
     seconds,
     steers_tests,
 )
-from gefi_model.policy.grants import Grant, run_subject
+from gefi_model.policy.grants import RESEARCH_SCOPE_PATH, Grant, run_subject
 from gefi_model.policy.ledger import MAX_TICKET_SECONDS, CommandDigest, Ledger, Transaction
 from gefi_model.policy.source import Source
 
@@ -101,6 +101,8 @@ class Broker:
         if (caller.principal, caller.session) != (grant.principal, grant.session):
             raise Denied("principal_mismatch")
         tx.actor = caller.principal.id
+        if grant.read_paths == (RESEARCH_SCOPE_PATH,):
+            raise Denied("operation_denied")
         if _spent(tx, "calls") >= grant.budget.tool_calls:
             raise Denied("call_budget_exhausted")
         tx.charge = grant_digest  # From here on, a refusal costs the caller one call.

@@ -435,3 +435,90 @@ and independent protocol review are still required for real-study assurance.
 The `assurance()` measurement in `tests/isolation/timing.py` checks synthetic cohorts at four sizes. On the shared
 Linux host, recomputing after a withdrawal took a median 5.2 ms for 10 participants, 335 ms for 1,000 and 3.97 s
 for 10,000. These runs measure the decision code's overhead and leave protocol qualification to independent review.
+
+## Run an offline financial study
+
+[`StudyAuthority`](../src/gefi_model/policy/research.py) checks dataset rights.
+[`StudyRunner`](../src/gefi_model/runner/research.py) prepares bounded private inputs and uses the existing offline
+runner backend and journal. The authenticated host supplies the caller, a fixed command and image, a study plan, a
+current dataset-rights resolver and a bounded data reader. The environment digest binds the action, image, command
+arguments and backend. Keep the study state outside the checkout. The command can read its assigned inputs and can
+publish one `result.json` artifact. Guest logs stay out of receipts and exports.
+
+1. Choose one tenant, task, session, purpose and environment. Resolve the exact dataset generations and their content
+   digests, row counts and input or target roles. For a #258 market view, use its re-openable receipt, check current
+   rights, and calculate the exact staged bytes inside the trusted data adapter. [Point-in-time market tapes](https://github.com/GenerativeFinance/model/pull/283)
+2. Have the issuer sign and register one ordinary broker grant per parent with the corresponding
+   `gefi.model.financial-study-scope.v1` digest as its `task_digest`. Use the reserved
+   `policy/.financial-research-authority` carrier with the `repo_read` capability and empty write and command scopes.
+   The ordinary repository broker rejects the carrier. Its lifetime, revocation and epoch follow the existing ledger.
+3. Allow exactly the necessary rights from `inspect`, `derive`, `fit`, `evaluate`, `export` and `retain`.
+   Every parent must permit every requested use at the signed scope and in the current dataset-rights resolver. Fit and
+   derivation require input-role data. Exact content shared between an input and a target is rejected, even under
+   distinct dataset names. Broader alias and derived-target independence still use their separate admission checks.
+4. Instantiate the authority with the latest head and time floor from the independent operator record. A restored
+   authority must contain that head and have reached that time before any study can run. Record a fresh checkpoint
+   after a restore and epoch advance, then issue new grants. Take away a dataset's rights in the trusted data source
+   and revoke its parent grants. The read adapter must serve only the exact authorized generation.
+5. Call `run(caller, plan, attempt)`. A durable copy requires `retain` on all parents. To release saved bytes, use
+   `reuse` for the same scope or `export` with the additional export right. Neither operation selects a destination
+   or sends data to a service. The caller handles the separately authorized destination.
+
+### Withdrawal and recovery
+
+The guest runs outside the ledger's writer transaction. The stop check reads every grant in one snapshot using the
+durable authority clock. On withdrawal, expiry, halt, clock rollback or lost authority, the runner withholds results.
+Scoped rights are checked again before publication, cache access and export. If the check ends while output is staged,
+the new payload is discarded. Previously retained bytes remain private and inaccessible through the runner after a
+withdrawal. Apply the source's retention policy to any separately held files or backups.
+
+After an interruption, stop any old supervisor and reopen the same private state. Recovery reaps runs owned by a gone
+process, removes staged inputs and unpublished artifacts, and closes their receipts as `run_interrupted`. Replaying an
+interrupted attempt returns that receipt. To continue from a previously retained step, pass its
+`request_sha256` as `checkpoint` with a new attempt under the same plan. The restart point is a completed step. The cache always gets checked against current authority. The ordinary backup and
+restore tests for #132 also exercise exclusive publication, interrupted writes, and previous grants after a restore.
+
+Record denied actions without input rows, output, or guest logs. A minimal mock receipt is shaped like this
+(shortened IDs for display).
+
+```json
+{
+  "format": "gefi.model.financial-study-receipt.v1",
+  "run_id": "<opaque run ID>",
+  "request_sha256": "<request digest>",
+  "integration": "mock",
+  "state": "withheld",
+  "reason": "grant_revoked"
+}
+```
+
+Other important outcomes include `research_scope_mismatch` for the wrong scope or generation binding,
+`research_use_denied` for a missing or withdrawn right, `research_target_use_denied` for target misuse, and
+`research_input_limit` for the tightest parent input budget. The authorized command's wall time, CPU, memory, process,
+storage and output limits are sent to the offline backend. Synthetic answers show the policy and recovery paths.
+Live study qualification still requires an independently approved host, approved commands and image, and a production
+dataset-rights adapter. Revert the application to roll back this interface. The authority database schema is unchanged.
+Quarantine the study scratch and artifacts and retain opaque audit and journal records as required by policy. Restore
+authority only through the existing independent checkpoint and epoch procedure.
+
+### Synthetic authorization measurements
+
+```bash
+PYTHONPATH=tests uv run python -m isolation.benchmark_research
+```
+
+| Parents | Authorization median / p95 | Active poll p95 | Revocation to withheld result | Restart and cleanup | Resume from checkpoint |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3.115 / 5.228 ms | 1.817 ms | 11.834 ms | 8.203 ms | 16.037 ms |
+| 10 | 7.726 / 12.529 ms | 4.279 ms | 10.214 ms | 17.100 ms | 61.796 ms |
+| 100 | 27.287 / 33.657 ms | 14.339 ms | 15.259 ms | 16.681 ms | 110.859 ms |
+
+Measured on Cloud Linux x86_64 with file-backed SQLite. Authorization and active polls use 30 samples per size.
+Empty audited decisions without parent checks had median times of 2.826, 3.565 and 2.589 ms respectively. The mock guest
+sleeps for 10 ms between stop checks. Cancellation, restart and resume use one sample per size. The 100-parent
+checkpoint resume fell from 1,567.275 ms when staging rechecked every parent for every file to 110.859 ms with bounded
+interval checks during staging and a forced check before launch. The timing runs shared the host with tests. These are
+synthetic measurements and establish no production cancellation SLA.
+
+The GeFi dated-input contract separates input and target views and rechecks rights on each read. This study gate
+reuses that boundary through the host data adapter. [Read-only product reference](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/dated-input-view.md#L1-L35)

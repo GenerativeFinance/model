@@ -18,6 +18,7 @@ from gefi_model.policy.common import MAX_PATH, Denied, covers_protected, path_ke
 MAX_GRANT_SECONDS = 8 * 3600
 MAX_APPROVAL_SECONDS = 3600
 MAX_SCOPES = 128
+RESEARCH_SCOPE_PATH = "policy/.financial-research-authority"
 GRANTABLE = (Capability.REPO_READ, Capability.PATCH_PROPOSE, Capability.TEST_EXECUTE)
 
 # No signature raises these. They sit below the maxima in the shared contract.

@@ -327,7 +327,11 @@ class Ledger:
         The time that it saw is kept too, or the grant that just ended a run would work again after a restart. It leaves
         no row. When the file is busy, a poll that lets the run go on does not wait, and the next one stores the time.
         """
-        reason, late = self._poll(grant_digest)
+        return self.still_authorized_all((grant_digest,))
+
+    def still_authorized_all(self, grant_digests: tuple[str, ...]) -> str | None:
+        """Check all parents in one authority snapshot and keep time using the same poll path as a single grant."""
+        reason, late = self._poll(grant_digests)
         if late:
             with suppress(sqlite3.Error), self.connect() as conn:
                 conn.execute(f"PRAGMA busy_timeout = {10_000 if reason else 50}")
@@ -349,7 +353,7 @@ class Ledger:
                     _raise_floor(conn, seen)
         return max(floor, seen)
 
-    def _poll(self, grant_digest: str) -> tuple[str | None, bool]:
+    def _poll(self, grant_digests: tuple[str, ...]) -> tuple[str | None, bool]:
         """The reason to stop, and whether the file does not know yet how late it is."""
         with self.connect() as conn:
             conn.execute("BEGIN")
@@ -362,7 +366,8 @@ class Ledger:
                     raise Denied("emergency_halt")
                 if tx.now < max(last, seen):
                     raise Denied("clock_moved_backwards")
-                tx.live_grant(grant_digest)
+                for identity in grant_digests:
+                    tx.live_grant(identity, record=False)
             except Denied as error:
                 return error.code, late
         return None, late
@@ -445,14 +450,15 @@ class Transaction:
     def epoch(self) -> int:
         return int(self.conn.execute("SELECT epoch FROM control").fetchone()[0])
 
-    def live_grant(self, identity: str) -> Grant:
+    def live_grant(self, identity: str, *, record: bool = True) -> Grant:
         row = self.conn.execute("SELECT body, revoked FROM grants WHERE digest = ?", (identity,)).fetchone()
         if row is None:
             raise Denied("grant_unknown")
         if hashlib.sha256(row[0]).hexdigest() != identity:
             raise Denied("ledger_integrity_failed")
         grant = Grant.model_validate_json(row[0])
-        self.grant_digest, self.task = identity, grant.task_id
+        if record:
+            self.grant_digest, self.task = identity, grant.task_id
         if row[1]:
             raise Denied("grant_revoked")
         if grant.policy_epoch != self.epoch():

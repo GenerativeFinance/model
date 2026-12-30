@@ -45,7 +45,7 @@ GUARANTEES = (
 ENDED = {
     "wall_exceeded", "cpu_exceeded", "memory_exceeded", "output_exceeded", "artifact_kind_forbidden",
     "artifact_limit_exceeded", "run_cancelled", "emergency_halt", "grant_revoked", "grant_expired",
-    "grant_stale_epoch", "clock_moved_backwards",
+    "grant_stale_epoch", "clock_moved_backwards", "research_use_denied", "research_authority_unavailable",
 }  # fmt: skip
 """How a run that started can end, besides `exited`."""
 SLACK_MS = 2000  # a limit is polled, so a run may pass it a little before it is stopped
