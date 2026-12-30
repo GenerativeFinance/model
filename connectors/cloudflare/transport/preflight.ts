@@ -10,6 +10,7 @@ import { OPERATIONS, REGISTRY_DIGEST } from "../registry/registry.ts";
 import { systemClock } from "./clock.ts";
 import type { ConnectorConfig } from "./invoke.ts";
 import { CanaryConfig, RemoteReads } from "./remote.ts";
+import type { CanaryEvidence } from "./remote.ts";
 
 export type PreflightCode =
   | "config_invalid" | "operation_not_eligible" | "canary_off" | "authorization_missing" | "account_missing" | "not_started" | "expired" | "ends_soon"
@@ -82,12 +83,14 @@ export function preflight(raw: unknown, connector: ConnectorConfig = {}, ports: 
   }
   for (const name of PORTS) if (!ports[name]) add("port_missing", `ports.${name}`, "The host has to provide it.");
   const { remote } = connector;
+  let observed: CanaryEvidence | null = null;
   if (!(remote instanceof RemoteReads) || ports.transport !== remote) {
     add("transport_not_connected", "ports.transport", "Give the same `RemoteReads` to the connector as `remote` and to the call as `transport`.");
   } else {
     if (config && digest(remote.config as unknown as Json) !== digest(config as unknown as Json)) add("config_differs", "remote", "The transport was built from another configuration than this one.");
     if (remote.integration === "mock") add("network_is_mock", "network", "Nothing leaves the machine. Right for a rehearsal, and no evidence about Cloudflare.", false);
-    const { stopped, requests } = remote.evidence;
+    observed = remote.evidence;
+    const { stopped, requests } = observed;
     if (!remote.durable) {
       if (remote.integration === "mock") add("ledger_not_durable", "ledger", "The count ends with this client. Right for a rehearsal.", false);
       else add("ledger_missing", "ledger", "Give `RemoteReads` a ledger that outlives the process, such as `SqliteCanaryLedger`.");
@@ -98,7 +101,7 @@ export function preflight(raw: unknown, connector: ConnectorConfig = {}, ports: 
     else for (const id of remote.config.operations) if (remote.refusal(id) === "provider_forbidden") add("operation_forbidden", id, "The credential lacks the permission. It is not tried again.");
   }
   const connected = remote instanceof RemoteReads && !findings.some((each) => each.code === "config_differs" || each.code === "ledger_refuses") ? remote : null;
-  const known = connected && (connected.durable || connected.integration === "mock");
+  const known = connected && observed && (connected.durable || connected.integration === "mock") ? observed : null;
   const blocked = new Set(findings.filter((each) => each.blocks).map((each) => each.at));
   const listed = config?.operations ?? [];
   // A blocker that names no operation holds for all of them.
@@ -107,7 +110,7 @@ export function preflight(raw: unknown, connector: ConnectorConfig = {}, ports: 
     contract: "gefi.cloudflare.canary-preflight.v1", ready: findings.every((each) => !each.blocks), sent: false,
     config_digest: config && digest(config as unknown as Json), registry: REGISTRY_DIGEST,
     minutes_left: config?.authorization ? Math.max(0, Math.floor((Date.parse(config.authorization.expires_at) - now) / 60_000)) : null,
-    requests_left: known && connected ? Math.max(0, connected.config.limits.requests - connected.evidence.requests.length) : null,
+    requests_left: known ? Math.max(0, known.request_limit - known.requests.length) : null,
     operations: { allowed, excluded: listed.filter((id) => !allowed.includes(id)) }, findings,
   };
 }

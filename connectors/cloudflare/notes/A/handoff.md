@@ -2,9 +2,17 @@
 
 Only mocks were used. No live call, credential, deployment or qualification.
 
-## Cloudflare core follow-up
+## Canary core follow-up
 
-Refs #58, #59, #60, #61, #118 and #161. The current connector branch is `codex/cloudflare-core`.
+The [read-only readiness report](../../architecture/canary-readiness.md) records the current OpenAPI and documentation
+comparison, startup-lock reproduction, offline stress command and reservation benchmark. The stricter request checks
+apply at network dispatch while the host owns account and resource admission. Truncated replies retain an interrupted
+receipt and a call that exceeds its deadline during the ledger transaction cannot start transport. A host approval check,
+a named development account and independent review remain prerequisites to a separately authorized canary.
+
+## Cloudflare core follow-up in PR #241
+
+Refs #58, #59, #60, #61, #118 and #161. The earlier work landed from `codex/cloudflare-core`.
 The [capability audit](../../architecture/capability-audit.md) records the reviewed source revisions, public Containers
 permission change, disabled routes, concurrency and pagination behavior, and benchmark commands. The exact shared
 500-request test remains in place. The new startup control waits for the worker to report a retry after a held exclusive

@@ -13,9 +13,13 @@ export function discard(iterator: AsyncIterator<Uint8Array>): void {
   void Promise.resolve().then(() => iterator.return?.()).catch(() => undefined);
 }
 
+export function contentLength(headers: Readonly<Record<string, string>>): number | null {
+  const declared = headers["content-length"];
+  return declared !== undefined && /^\d+$/.test(declared) ? Number(declared) : null;
+}
+
 export async function readBody(response: ProviderResponse, limit: number, deadline: Deadline): Promise<Buffer> {
-  const declared = response.headers["content-length"];
-  const length = declared !== undefined && /^\d{1,15}$/.test(declared) ? Number(declared) : null;
+  const length = contentLength(response.headers);
   const iterator = response.body[Symbol.asyncIterator]();
   const chunks: Uint8Array[] = [];
   let size = 0;

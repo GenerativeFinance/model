@@ -66,11 +66,43 @@ const documentOf = (id: string): Document => {
 const isRecord = (value: unknown): value is Record<string, Json> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function axisValue(value: unknown, by: Document["by"]): value is string {
+  if (typeof value !== "string" || !(by === "date" ? DATE : TIME).test(value)) return false;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return false;
+  const canonical = new Date(ms).toISOString();
+  return value === (by === "date" ? canonical.slice(0, 10) : canonical.replace(".000Z", "Z"));
+}
+
+/** Recheck the complete variable shape at the final network boundary. The gateway still owns resource authorization. */
+export function reviewedGraphqlScope(id: string, body: Buffer): { scope: Document["scope"]; tag: string } | null {
+  const document = Object.hasOwn(DOCUMENTS, id) ? DOCUMENTS[id] : undefined;
+  if (!document || body.length > 4096) return null;
+  const input = parseJson(body);
+  if (!isRecord(input) || input["query"] !== document.text || Object.keys(input).length !== 2) return null;
+  const variables = input["variables"];
+  if (!isRecord(variables) || Object.keys(variables).length !== (document.resource ? 5 : 4)) return null;
+  const { tag, start, end, limit } = variables;
+  if (
+    typeof tag !== "string" || !/^[0-9a-f]{32}$/.test(tag) || limit !== ROW_LIMIT ||
+    !axisValue(start, document.by) || !axisValue(end, document.by) ||
+    (document.by === "date" ? start > end : start >= end)
+  ) return null;
+  if (document.resource) {
+    const resource = variables[document.resource];
+    if (typeof resource !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,254}$/.test(resource)) return null;
+  }
+  // Only accept the builder's canonical bytes, including an unambiguous single value for every key.
+  if (!Buffer.from(canonical(input)).equals(body)) return null;
+  return { scope: document.scope, tag };
+}
 
 function windowOf(body: Json | undefined): { start: string; end: string } {
   if (!isRecord(body) || Object.keys(body).sort().join() !== "end,start") throw new ConnectorError("request_malformed");
   const { start, end } = body;
-  if (typeof start !== "string" || typeof end !== "string" || !TIME.test(start) || !TIME.test(end)) {
+  if (!axisValue(start, "datetime") || !axisValue(end, "datetime") || start >= end) {
     throw new ConnectorError("request_malformed");
   }
   return { start, end };
