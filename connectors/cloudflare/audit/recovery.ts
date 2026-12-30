@@ -7,8 +7,8 @@
  * changed resources by the state check of each plan. Budgets and open attempts of that time are lost, so look at the
  * provider's own audit log before the halt is released.
  */
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { canonical, digest, sha256, strictParse } from "../policy/canonical.ts";
 import type { Keyring } from "../policy/keyring.ts";
 import { Ledger } from "../policy/ledger.ts";
@@ -16,6 +16,7 @@ import { codeOf, Denied } from "../policy/reasons.ts";
 import { closed, DIGEST, int, list, nullable, type Of, oneOf, text } from "../policy/shape.ts";
 import { type Entry, highestEpoch, withdrawalsIn } from "./register.ts";
 import { disagreements } from "./review.ts";
+import { publishFolder, publishLedger, staged } from "./publication.ts";
 
 const FILE = "authority.sqlite";
 const COUNT = int(0, Number.MAX_SAFE_INTEGER);
@@ -35,11 +36,7 @@ const headOf = (entries: readonly Entry[]): string | null => (entries.length ? d
 
 /** Returns the manifest digest. Keep it outside the backup. The copy holds no credential, but it is private. */
 export function backUp(ledger: Ledger, folder: string, register: readonly Entry[], now: number): string {
-  if (existsSync(folder)) throw new Denied("restore_target_exists");
-  const partial = join(dirname(folder), `.${basename(folder)}.partial`);
-  rmSync(partial, { recursive: true, force: true });
-  mkdirSync(partial, { recursive: true, mode: 0o700 });
-  try {
+  return staged(folder, (partial) => {
     const file = join(partial, FILE);
     ledger.copyTo(file);
     chmodSync(file, 0o600);
@@ -56,11 +53,9 @@ export function backUp(ledger: Ledger, folder: string, register: readonly Entry[
       copy.close();
     }
     writeFileSync(join(partial, "manifest.json"), canonical(manifest), { flag: "wx", mode: 0o600 });
-    renameSync(partial, folder);
+    publishFolder(partial, folder);
     return digest(manifest);
-  } finally {
-    rmSync(partial, { recursive: true, force: true });
-  }
+  });
 }
 
 /** The manifest, only if it is the one that was noted. */
@@ -99,33 +94,32 @@ export function restore(folder: string, notedDigest: string, target: string, reg
   if (sha256(raw) !== manifest.sha256) throw new Denied("backup_invalid");
   const heads = new Set<string | null>([null, ...register.map((e) => digest(e))]);
   if (register.length < manifest.register_entries || !heads.has(manifest.register_head)) throw new Denied("register_required");
-  const staging = `${target}.restoring`;
-  rmSync(staging, { force: true });
-  writeFileSync(staging, raw, { flag: "wx", mode: 0o600 });
   try {
-    const epoch = Math.max(manifest.epoch, highestEpoch(register));
-    const ledger = new Ledger(staging, keyring, clock);
-    let replayed: number;
-    let interrupted: Restored["interrupted"];
-    try {
-      ledger.engageHalt(epoch);
-      replayed = ledger.block(withdrawalsIn(register));
-      interrupted = ledger.recover(true);
-      const status = ledger.status();
-      const missing = withdrawalsIn(register).some((w) => !ledger.withdrawn(w.node, w.identity));
-      if (!status.halted || status.epoch < epoch || missing) throw new Denied("backup_invalid");
-      for (const { chain, head } of manifest.chains) ledger.journal.verify(chain, head);
-    } finally {
-      ledger.close();
-    }
-    renameSync(staging, target);
-    return {
-      manifest_digest: notedDigest, backup_age_seconds: Math.max(0, clock() - manifest.created_at), minimum_epoch: epoch, withdrawals_replayed: replayed,
-      register_entries_after_backup: register.length - manifest.register_entries, interrupted, integration: "mock",
-    }; // prettier-ignore
+    return staged(target, (directory) => {
+      const file = join(directory, FILE);
+      writeFileSync(file, raw, { flag: "wx", mode: 0o600 });
+      const epoch = Math.max(manifest.epoch, highestEpoch(register));
+      const ledger = new Ledger(file, keyring, clock);
+      let replayed: number;
+      let interrupted: Restored["interrupted"];
+      try {
+        ledger.engageHalt(epoch);
+        replayed = ledger.block(withdrawalsIn(register));
+        interrupted = ledger.recover(true);
+        const status = ledger.status();
+        const missing = withdrawalsIn(register).some((w) => !ledger.withdrawn(w.node, w.identity));
+        if (!status.halted || status.epoch < epoch || missing) throw new Denied("backup_invalid");
+        for (const { chain, head } of manifest.chains) ledger.journal.verify(chain, head);
+      } finally {
+        ledger.close();
+      }
+      publishLedger(file, target);
+      return {
+        manifest_digest: notedDigest, backup_age_seconds: Math.max(0, clock() - manifest.created_at), minimum_epoch: epoch, withdrawals_replayed: replayed,
+        register_entries_after_backup: register.length - manifest.register_entries, interrupted, integration: "mock",
+      }; // prettier-ignore
+    });
   } catch (error) {
     throw new Denied(codeOf(error) === "internal" ? "backup_invalid" : codeOf(error));
-  } finally {
-    rmSync(staging, { force: true });
   }
 }

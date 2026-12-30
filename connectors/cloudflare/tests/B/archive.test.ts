@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { checkArchive, checkArchives, continues, exportHead, makeArchive } from "../../audit/archive.ts";
 import { Checkpoints } from "../../audit/checkpoint.ts";
 import { append, dropUnfinished } from "../../audit/lines.ts";
+import { publishFolder, publishLedger, staged } from "../../audit/publication.ts";
 import { backUp, readManifest, restore } from "../../audit/recovery.ts";
 import { OperatorActions, readRegister, Register } from "../../audit/register.ts";
 import { canonical, digest, sha256, strictParse } from "../../policy/canonical.ts";
@@ -143,12 +144,39 @@ test("an archive is made whole or not at all", async (t) => {
   x.record();
   appendFileSync(x.path, "cut");
   assert.throws(() => x.make("two"), { code: "integrity_failed" });
-  assert.ok(!existsSync(join(x.w.dir, "two")) && !existsSync(join(x.w.dir, ".two.partial")));
+  assert.equal(existsSync(join(x.w.dir, "two")), false);
+  assert.ok(readdirSync(x.w.dir).every((name) => !name.startsWith(".gefi-audit-")));
   // Leftovers of a crash are not taken over.
   mkdirSync(join(x.w.dir, ".three.partial"));
   writeFileSync(join(x.w.dir, ".three.partial", "old"), "x");
   dropUnfinished(x.path, (p) => readCheckpoints(p, x.keys, undefined));
   assert.deepEqual(checkArchive(x.make("three").folder, x.keys).problems, []);
+  assert.equal(readFileSync(join(x.w.dir, ".three.partial", "old"), "utf8"), "x");
+});
+
+test("competing publishers use separate staging and preserve the first complete result", (t) => {
+  const { w } = start(t);
+  const archive = join(w.dir, "archive");
+  staged(archive, (first) => staged(archive, (second) => {
+    assert.notEqual(first, second);
+    writeFileSync(join(first, "file"), "first");
+    writeFileSync(join(second, "file"), "second");
+    publishFolder(first, archive);
+    assert.throws(() => publishFolder(second, archive), { code: "restore_target_exists" });
+  }));
+  assert.equal(readFileSync(join(archive, "file"), "utf8"), "first");
+
+  const restored = join(w.dir, "restored.sqlite");
+  staged(restored, (first) => staged(restored, (second) => {
+    const one = join(first, "state");
+    const two = join(second, "state");
+    writeFileSync(one, "first");
+    writeFileSync(two, "second");
+    publishLedger(one, restored);
+    assert.throws(() => publishLedger(two, restored), { code: "restore_target_exists" });
+  }));
+  assert.equal(readFileSync(restored, "utf8"), "first");
+  assert.ok(readdirSync(w.dir).every((name) => !name.startsWith(".gefi-audit-")));
 });
 
 test("a row of archives shows a missing one, a changed past and a restore", async (t) => {

@@ -9,7 +9,7 @@
  * It holds names, references and digests, and no body, secret or provider text. It is private all the same: it shows
  * who did what in a project.
  */
-import { closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { canonical, digest, type Json, sha256, strictParse } from "../policy/canonical.ts";
 import type { Ledger } from "../policy/ledger.ts";
@@ -19,6 +19,7 @@ import type { HostKeys, HostSigner, Statement } from "../policy/signer.ts";
 import { type Checkpoint, readCheckpoints } from "./checkpoint.ts";
 import type { StoredEvent } from "./journal.ts";
 import { exportChain, verifyExport } from "./review.ts";
+import { publishFolder, staged } from "./publication.ts";
 
 const COUNT = int(0, Number.MAX_SAFE_INTEGER);
 const POINTS = "checkpoints.jsonl";
@@ -45,11 +46,7 @@ function sync(path: string): void {
 
 /** Writes the folder and returns the digest of its manifest. Note it elsewhere, and give it to the next archive. */
 export function makeArchive(ledger: Ledger, points: { readonly path: string; readonly keys: HostKeys; readonly noted: string | null }, signer: HostSigner, folder: string, previous: string | null, integration: Archive["integration"], now: number): string {
-  if (existsSync(folder)) throw new Denied("restore_target_exists");
-  const partial = join(dirname(folder), `.${basename(folder)}.partial`);
-  rmSync(partial, { recursive: true, force: true });
-  mkdirSync(partial, { recursive: true, mode: 0o700 });
-  try {
+  return staged(folder, (partial) => {
     // First the checkpoints and then the chains. A chain only grows, so it reaches at least as far as they say.
     if (existsSync(points.path)) copyFileSync(points.path, join(partial, POINTS));
     else writeFileSync(join(partial, POINTS), "");
@@ -70,12 +67,11 @@ export function makeArchive(ledger: Ledger, points: { readonly path: string; rea
     writeFileSync(join(partial, "manifest.json"), canonical(statement), { flag: "wx", mode: 0o600, flush: true });
     const problems = checkArchive(partial, points.keys).problems;
     if (problems.length > 0) throw new Denied("integrity_failed"); // An archive that nobody can accept is not left behind.
-    renameSync(partial, folder);
+    sync(partial);
+    publishFolder(partial, folder);
     sync(dirname(folder));
     return digest(manifest);
-  } finally {
-    rmSync(partial, { recursive: true, force: true });
-  }
+  });
 }
 
 export interface Finding {
