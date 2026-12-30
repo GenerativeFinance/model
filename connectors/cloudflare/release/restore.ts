@@ -88,7 +88,7 @@ export interface Situation extends Place {
 /** These need better evidence. No person can decide them away. */
 const DENIED = [
   "journal_damaged", "journal_diverged", "approval_checkpoint_missing", "approval_ledger_behind", "epoch_not_advanced",
-  "inventory_incomplete", "inventory_older_than_checkpoint", "inventory_older_than_journal", "migration_history_unread",
+  "inventory_incomplete", "inventory_revision_mixed", "inventory_older_than_checkpoint", "inventory_older_than_journal", "migration_history_unread",
 ] as const;
 /** These need a person who looked at the provider. */
 const HELD = [
@@ -255,6 +255,9 @@ export function reconcile(now: Situation, noted: HostRecord | null, generation: 
   const before = new Map((noted?.resources ?? []).map((item) => [item.ref, item]));
   const seen = new Map(now.sights.map((item) => [item.ref, item]));
   if (seen.size !== now.sights.length || seen.size === 0) add("inventory_incomplete");
+  // An incremental inventory may retain older observation times, but all reads must describe one published snapshot.
+  const snapshots = new Set(now.sights.flatMap(({ snapshot }) => snapshot === null ? [] : [snapshot]));
+  if (snapshots.size > 1) add("inventory_revision_mixed");
   for (const ref of new Set([...before.keys(), ...confirmed.keys(), ...sent.keys()])) if (!seen.has(ref)) add("inventory_incomplete", ref);
   for (const sight of now.sights) {
     const { ref, usable, observedAt, state, versions, migration } = sight;

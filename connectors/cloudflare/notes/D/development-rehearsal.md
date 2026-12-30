@@ -80,3 +80,47 @@ its trusted ports. Receipt comparison alone cannot establish what happened while
 were unavailable. Worker rollback moves traffic and does not restore data. Keep mock evidence, CI and a separately
 authorized real trial distinct.
 [Full restoration checklist](restore.md) · [Merged PR #109 CI at `9397d82837bb9d15bf455a1cd5abb0b4331812c6`](https://github.com/GenerativeFinance/model/actions/runs/52105927182)
+
+## Follow-up at model baseline `59b3665228520b40cd794d520a2095be311fb071`
+
+| Rehearsal decision | Evidence to retain |
+| --- | --- |
+| Hold the restored environment | Record the reconciliation digest, recovery generation, authority epoch and checkpoint, release journal head and owner line, and each snapshot digest. `inventory_revision_mixed` is a denial. Request one published scoped snapshot before trying again. An approval for held findings cannot override this denial. Preserve the journal owner and pending receipts in the meantime. |
+| Consider Worker rollback | Use the exact target version and its reviewed build evidence. For each D1 binding, require a schema position and reviewed migration prefix for the resolved database. Compare it with the currently applied files. `database_undeclared` and `schema_incompatible` block the command even after the restore gate has opened. |
+| Settle a storage create | Preserve the original plan digest, its absence precondition, the dispatch intent and the readback receipt. For D1, private R2, Queues and KV, the engine simulator reconciles a lost create acknowledgement with one effect. A second plan with the original absence precondition is refused after the resource exists. |
+| Review protected changes | Keep DNS, WAF, Access, secret references and deletion under their existing operation-specific approvals. Record exact scope, desired diff, approval class and recovery or retention evidence where required. |
+
+The focused controls show that a mixed revision leaves the restored owner's journal line in place and writes no receipt or
+provider command. A coherent scan permits reconciliation and a second opening returns the same result. A separate
+post-restore drill moves traffic only when the reviewed D1 schema remains compatible. The paired incompatible case sends
+zero commands. The tests use the in-memory engine and the existing simulator.
+
+Verified the GeFi manifest fields from the read-only product pin. The manifest binds the full source SHA, run ID and attempt,
+environment, ordered component files and migration hashes. [Pinned manifest builder](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/ci/cloudflare_release.py#L102-L121)
+
+### Follow-up timing
+
+`node tests/D/bench-restore.ts 100 1000` ran seven comparisons per size at each revision on a shared Node 22.24.0 runner.
+The fixture has one snapshot and two receipts per job. It checks an accepted, repeatable reconciliation digest at each size.
+
+| Jobs | Journal reads per comparison, baseline → follow-up | Median, baseline → follow-up | p95, baseline → follow-up |
+| ---: | ---: | ---: | ---: |
+| 100 | 400 → 400 | 78.3 → 47.7 ms | 105.4 → 71.5 ms |
+| 1,000 | 4,000 → 4,000 | 2,070.7 → 1,585.9 ms | 2,872.8 → 2,420.3 ms |
+
+These timings reflect the in-memory fixture under shared load. The fixture confirms the same amount of journal reading.
+
+### Follow-up simulator matrix
+
+| Group | Cases passed | Outcomes |
+| --- | ---: | --- |
+| Release | 57 / 57 | 44 verified, 7 rate-limited, 6 unknown effects |
+| Recovery | 54 / 54 | 48 recovered, 5 refused, 1 held after a failed recovery |
+| Authorization | 346 / 346 | All expected refusals and stale-plan outcomes |
+| Interruption | 175 / 175 | 119 finished later, 45 in effect and held open, 7 with nothing sent, 4 otherwise held |
+| Restore | 216 / 216 | 25 accepted, 158 held, 33 denied |
+
+The restore group recorded four simulated reads, one command and one effect. The effect belongs to the allowed control.
+The three mixed-revision cases rejected reconciliation even with a signed decision and recovered with a coherent scan.
+The restore group's measured p95 was 58.1 ms. The focused tests exercised 72 build, state, protected-change, engine,
+evidence and restore cases.

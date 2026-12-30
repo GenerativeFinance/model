@@ -101,7 +101,10 @@ test("a rollback is refused for every missing piece of version evidence", async 
     ["a target that nobody found healthy", { good: [] }, ["rollback_version_never_verified"]],
     ["another lifecycle in between", { evidence: change("ver-2", { lifecycleDigest: digest("objects") }) }, ["lifecycle_incompatible"]],
     ["a secret that changed in between", { evidence: change("ver-3", { origin: named("ver-3") }) }, ["secret_changed_since"]],
+    ["the target omits its D1 requirement", { evidence: change("ver-1", { databases: [] }) }, ["database_undeclared"]],
+    ["the target names a different D1 requirement", { evidence: change("ver-1", { databases: [{ ...new World().database(3), ref: "ref-queue" }] }) }, ["binding_missing", "database_undeclared"]],
     ["a migration history nobody read", { ledger: null }, ["migration_state_unknown"]],
+    ["the restored history includes an incompatible migration", { ledger: 5 }, ["schema_incompatible"]],
   ];
   for (const [name, setup, expected] of cases) assert.deepEqual((await joined(setup)).rollback(), expected, name);
 });

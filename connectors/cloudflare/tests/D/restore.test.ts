@@ -12,7 +12,7 @@ import { digest, later } from "../../plans/core.ts";
 import type { JsonObject } from "../../plans/core.ts";
 import { stateDigest } from "../../plans/plan.ts";
 import type { ChangePlan } from "../../plans/plan.ts";
-import { signAs, START, World } from "../../release/certification/world.ts";
+import { signAs, SQL, START, World } from "../../release/certification/world.ts";
 import { haltJob, runJob } from "../../release/engine.ts";
 import type { Report } from "../../release/engine.ts";
 import { VERSION_EVIDENCE, usablePreflight } from "../../release/evidence.ts";
@@ -272,6 +272,68 @@ test("only a person with the right, for exactly this situation, opens what is he
   // Again, without a decision and in a world that has moved on: it stays as it was opened.
   world.cloud.meddle("ref-kv", { state: { name: "else" } });
   assert.equal(attempt(null).reconciliation!.digest, about.digest);
+});
+
+test("mixed inventory revisions cannot open a restored environment with a release holder", () => {
+  const lone = new Lone();
+  const { world, gate } = lone;
+  const plan = world.plan(KV);
+  runJob(plan, world.approve(plan), { ...world.ports(), fence: gate }, () => "next_call");
+  const owner = world.journal.ownerLine("demo-gefi dev acct-a");
+  assert.equal(world.journal.holder("demo-gefi dev acct-a"), plan.planDigest);
+  lone.note();
+  const generation = lone.putBack(lone.disk.copy());
+  const restored = lone.disk.copy();
+  const result = gate.open(generation, () => lone.now((sights) => sights.map((sight) => (
+    sight.kind === "d1_database" ? { ...sight, snapshot: digest("another inventory revision") } : sight
+  ))), world.authority, () => world.now);
+
+  assert.equal(result.reason, "evidence_insufficient");
+  assert.deepEqual(result.reconciliation?.findings, [{ code: "inventory_revision_mixed", about: null }]);
+  assert.equal(gate.closed(), "restore_not_reconciled");
+  refuses("restore_not_reconciled", () => lone.run(plan, []));
+  assert.deepEqual(lone.disk.copy(), restored);
+  assert.deepEqual(world.journal.ownerLine("demo-gefi dev acct-a"), owner);
+  assert.equal(world.cloud.commands, 0);
+
+  const first = gate.open(generation, () => lone.now(), world.authority, () => world.now);
+  const second = gate.open(generation, () => assert.fail("an opened generation needs no second scan"), world.authority, () => world.now);
+  assert.equal(first.state, "open");
+  assert.deepEqual(second, first);
+  assert.deepEqual(world.journal.ownerLine("demo-gefi dev acct-a"), owner);
+  assert.equal(world.cloud.commands, 0);
+});
+
+test("a reconciled environment still checks the current schema before a rollback", () => {
+  for (const applied of [3, 5]) {
+    const lone = new Lone();
+    const { world, gate } = lone;
+    const target = world.cloud.versions("ref-a")[0]!.version;
+    const release = world.plan(world.releaseOf([100]));
+    assert.equal(lone.run(release, world.approve(release)).state, "verified");
+    const database = world.cloud.observe("ref-db")!;
+    world.cloud.meddle("ref-db", { state: { ...database.state as JsonObject, applied: SQL.slice(0, applied).map(({ path }) => path) } });
+    world.wait(1);
+    lone.note();
+    const generation = lone.putBack(lone.disk.copy());
+    assert.equal(lone.opens(generation), null);
+    world.wait(1);
+
+    const plan = world.plan([{ ref: "ref-a", kind: "worker", action: "rollback", desired: { worker: "worker-a", version: target } }],
+      { dataRecoveryPlan: digest("reviewed synthetic recovery") });
+    const commands = world.cloud.commands;
+    const report = lone.run(plan, world.approve(plan));
+    if (applied === 3) {
+      assert.equal(report.state, "verified");
+      assert.equal(world.cloud.commands, commands + 1);
+    } else {
+      assert.equal(report.state, "failed");
+      assert.ok((world.journal.read(report.job).at(-1)?.facts["blockers"] as readonly { code: string }[] | undefined)?.some((item) => item.code === "schema_incompatible"));
+      assert.equal(world.cloud.commands, commands);
+    }
+    assert.equal(gate.closed(), null);
+    assert.equal(world.journal.read(release.planDigest).at(-1)?.to, "verified");
+  }
 });
 
 test("a held decision binds the current approval checkpoint and inventory revision", () => {

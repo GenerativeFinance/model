@@ -16,7 +16,7 @@ runs, no receipt is written and no other job gets the environment. Opening compa
 |---|---|---|
 | The journal with the last record | `journal_damaged`, `journal_diverged` | `backup_stale`, `checkpoint_missing`, `owner_changed`, `unknown_send` |
 | The approvals | `approval_checkpoint_missing`, `approval_ledger_behind`, `epoch_not_advanced` | `grant_changed` |
-| Session C's evidence | `inventory_incomplete`, `inventory_older_than_checkpoint`, `inventory_older_than_journal` | `state_unexplained`, `origin_missing`, `version_missing` |
+| Session C's evidence | `inventory_incomplete`, `inventory_revision_mixed`, `inventory_older_than_checkpoint`, `inventory_older_than_journal` | `state_unexplained`, `origin_missing`, `version_missing` |
 | The migrations | `migration_history_unread` | `migration_behind`, `migration_incompatible` |
 
 The witness is asked about the owner and about uncertain commands too. A job that the old store has never heard of is
@@ -41,8 +41,9 @@ settled by reading. Opening does not put anything back and does not free an envi
 5. Put the store back, then call `gate.begin(name, now)`. If somebody forgets this, `ReleaseBook` notices at its start
    that the store lacks receipts or an owner line that the witness knows, and closes the environment itself. It cannot notice when the
    witness has no record.
-6. Take a new scan with Session C. Give `sightOf` its `resourceEvidence` for each resource. A reading that is not
-   `usable` counts as missing.
+6. Take a new scan with Session C. Give `sightOf` its `resourceEvidence` for each resource from the same published
+   snapshot. A mixed revision gives `inventory_revision_mixed` and keeps the gate closed. Incremental scans may retain
+   older per-resource observation times, so check the existing freshness findings too.
 7. Call `gate.open(...)`. If it is held, a person looks at the provider before signing. For `unknown_send` and
    `origin_missing` that means the list of versions and deployments.
 8. Write a new record. Then make new plans.
@@ -83,9 +84,14 @@ node tests/D/matrix.ts restore
 4. A rollback is refused with `version_evidence_missing` or `rollback_version_missing` while a version on the way has no
    record. A record that was lost with the store comes back only through `reviewedEvidence`, a full comparison with a
    reviewed build.
-5. Going back to an older Worker version restores no data.
+5. Check every D1 binding on the rollback target against the target's recorded schema requirements and the current
+   migration history. `database_undeclared` requires complete reviewed version evidence. `schema_incompatible` requires a
+   compatible target or a separately authorized data recovery followed by a fresh scan and a newly reviewed plan.
+6. Going back to an older Worker version restores no data.
 
 ## Results
+
+The latest results are in the [development rehearsal report](development-rehearsal.md#follow-up-simulator-matrix). The table below records the original restore drill.
 
 | Check | Result |
 |---|---|
