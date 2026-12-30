@@ -87,6 +87,13 @@ def test_table_covers_every_policy_reason_once_per_id() -> None:
         "ledger_integrity_failed",
         "candidate_empty",
         "source_integrity_failed",
+        # Financial-study regressions exercise these against signed grants and the offline runner.
+        "research_authority_unavailable",
+        "research_cache_unavailable",
+        "research_input_limit",
+        "research_scope_mismatch",
+        "research_target_use_denied",
+        "research_use_denied",
     }
     covered = {case["expect"] for case in CASES} | elsewhere
     assert set(REASONS) - covered == RUNNER_REASONS

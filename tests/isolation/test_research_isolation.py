@@ -5,6 +5,7 @@ from __future__ import annotations
 import multiprocessing
 import os
 import shutil
+import sqlite3
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -293,3 +294,27 @@ def test_a_revocation_during_input_staging_stops_before_the_guest(tmp_path: Path
     assert outcome.receipt["reason"] == "grant_revoked"
     assert outcome.payload is None
     assert list((tmp_path / "runner" / "scratch").iterdir()) == []
+
+
+def test_unavailable_authority_during_execution_withholds_the_artifact(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    desk = ResearchDesk(tmp_path)
+    plan = desk.plan(retain=True)
+    authority = desk.authority()
+
+    def unavailable(_: StudyPlan) -> str | None:
+        raise sqlite3.OperationalError("synthetic busy authority database")
+
+    def active(spec: GuestSpec, stop: StopReason) -> GuestResult:
+        monkeypatch.setattr(authority, "stop", unavailable)
+        reason = stop()
+        assert reason == "research_authority_unavailable"
+        return GuestResult(reason, None)
+
+    with closing(desk.runner(plan, authority=authority, answer_with=active)) as runner:
+        outcome = runner.run(COMPANY, plan, "withheld")
+        assert outcome.receipt["reason"] == "research_authority_unavailable"
+        assert outcome.payload is None
+        assert list((tmp_path / "runner" / "artifacts").iterdir()) == []
