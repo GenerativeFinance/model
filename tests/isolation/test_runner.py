@@ -169,6 +169,23 @@ def test_the_manifest_must_be_the_approved_one(bench: Bench, script: Script) -> 
     assert refusal(bench, script, record) == "test_manifest_mismatch"
 
 
+@pytest.mark.parametrize("identity", ["repo", "base_sha"])
+def test_a_supervisor_only_runs_the_redeemed_sources_revision(bench: Bench, script: Script, identity: str) -> None:
+    manifest = bench.manifest()
+    ticket = bench.ticket({"app/calc.py": FIXED}, manifest)
+    repo = "example/other" if identity == "repo" else bench.source.repo
+    revision = "0" * 40 if identity == "base_sha" else bench.source.base_sha
+    files = {item.path: item.data for item in bench.source.tree(("app", "checks"), 10_000)}
+    bench.supervisor._source = MemorySource(repo, revision, files)
+
+    receipt = bench.supervisor.run(bench.key("other-source"), ticket, manifest).receipt
+
+    assert (receipt["state"], receipt["reason"]) == ("refused", "revision_mismatch")
+    assert "independence" not in receipt
+    assert script.calls == 0
+    assert bench.left_behind() == []
+
+
 def test_a_protected_test_file_must_be_the_one_at_the_base_commit(bench: Bench, script: Script) -> None:
     wrong = bench.manifest(sha256="0" * 64)
     ticket = bench.ticket({"app/calc.py": FIXED}, wrong)
@@ -341,10 +358,21 @@ def test_independence_checks_that_the_base_test_still_runs(
         return replace(result, exit_code=0) if "/in/recorder.py" in spec.argv else result
 
     monkeypatch.setattr(bench.backend, "run", completed)
-    receipt = bench.run().receipt
+    executor, request, blobs = approved(bench, {"app/calc.py": FIXED})
+    result = executor.execute(request, blobs)
+    receipt = bench.supervisor.journal.receipt_of(request.digest())
+    assert receipt is not None
     expected = "not_independent" if outcome in ("skipped", "not_run") else "independent"
     assert receipt["independence"]["verdict"] == expected
     assert receipt["independence"]["integration"] == "mock"
+    said = executor.statement(request, result, Principal(kind="service", id="independent-runner"))
+    assert said is not None
+    expected_handoff = (
+        ("not_independent", ["discovery_changed"])
+        if expected == "not_independent"
+        else ("undetermined", ["outcome_not_independently_verified"])
+    )
+    assert (said["verdict"], said["reasons"]) == expected_handoff
 
 
 def test_a_cancel_that_arrives_before_the_start_prevents_it(
