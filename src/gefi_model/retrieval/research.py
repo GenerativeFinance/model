@@ -15,7 +15,7 @@ import hashlib
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Any, Literal
@@ -182,7 +182,8 @@ class Library:
         admission: Admission | None = None,
     ):
         self.admission = admission
-        self.revisions, self.relations, self.runs = tuple(revisions), tuple(relations), tuple(runs)
+        self.relations, self.runs = tuple(relations), tuple(runs)
+        self.revisions = tuple(revisions)
         keys = [(r.source_id, r.revision) for r in self.revisions]
         if len(set(keys)) != len(keys) or len({r.run_id for r in self.runs}) != len(self.runs):
             raise ResearchError("library_duplicate_id", "two revisions or runs share an id")
@@ -202,7 +203,18 @@ class Library:
             if link.kind not in RELATIONS or link.source not in known or link.target not in known:
                 raise ResearchError("relation_unknown", f"{link.source} {link.kind} {link.target}")
         self._replaced = sorted({(r.source, r.target) for r in self.relations if r.kind == "supersedes"})
+
+    @property
+    def revisions(self) -> tuple[Revision, ...]:
+        return self._revisions
+
+    @revisions.setter
+    def revisions(self, values: tuple[Revision, ...]) -> None:
+        self._revisions = values
         self._ranked: dict[tuple[tuple[str, str], ...], _Ranking] = {}
+        self._by_source: dict[str, list[Revision]] = {}
+        for revision in values:
+            self._by_source.setdefault(revision.source_id, []).append(revision)
 
     @classmethod
     def load(cls, document: Mapping[str, Any]) -> Library:
@@ -283,7 +295,7 @@ class Library:
 
     # -- what may be seen ------------------------------------------------------------------------------------------
 
-    def visible(self, scope: Scope) -> Seen:
+    def visible(self, scope: Scope, *, source_ids: Collection[str] | None = None) -> Seen:
         """The newest revision of each source that was known then, if it may be read now.
 
         Every reader starts here, so the owner is asked here. A source that is refused ranks nothing, takes no part in
@@ -291,7 +303,10 @@ class Library:
         """
         seen, as_of, now = Seen(), parse_timestamp(scope.as_of), parse_timestamp(scope.now)
         by_source: dict[str, list[Revision]] = {}
-        for r in self.revisions:
+        revisions: Iterable[Revision] = self.revisions
+        if source_ids is not None:
+            revisions = (r for source in set(source_ids) for r in self._by_source.get(source, ()))
+        for r in revisions:
             if r.workspace not in (scope.workspace, SHARED):
                 continue
             known = parse_timestamp(r.known_at)
@@ -677,12 +692,23 @@ def _ask(admission: Admission, source_id: str, revision: str) -> tuple[Mapping[s
         problems = [str(p) for p in row["problems"]]
         if (row["source_id"], row["revision"]) != (source_id, revision):
             return None, ["terms_of_another_source"]
-        if row["read_until"] is None and not problems:
+        if problems:
+            return row, problems
+        if not isinstance(row["sha256"], str):
+            return None, ["terms_malformed"]
+        for name in ("known_at", "fresh_until"):
+            parse_timestamp(row[name])
+        for name in ("withdrawn_at", "read_until"):
+            if row[name] is not None:
+                parse_timestamp(row[name])
+        if row["read_until"] is None:
             problems = ["right_to_read_missing"]
         return row, problems
     except GefiModelError as error:
         return None, [error.code]
-    except (KeyError, TypeError):
+    except OSError:
+        return None, ["source_terms_unavailable"]
+    except (KeyError, TypeError, ValueError):
         return None, ["terms_malformed"]
 
 

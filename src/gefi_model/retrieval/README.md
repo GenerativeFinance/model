@@ -248,6 +248,88 @@ PYTHONPATH=tests:src uv run python tests/repo/bench_research.py --product "$prod
 
 [Product comparison and affected validation](../adapters/repo/financial-evidence-report.md)
 
+# Economic explanation retrieval (#269)
+
+`EconomicRetriever` takes the existing admitted `Library`, line-level `Passage` annotations from the evidence owner,
+and an `EconomicQuery`. The query names the claim, geography, original series, period, and unit. It can also pin a chart
+to a product commit and view, and narrow by issuer, sector, release or mechanism. A host-supplied language alias resolves
+within a geography. Citations always carry the original series ID. A passage binds the exact source revision and digest,
+publication time, named origin, and any parent revisions on which its reuse depends. Source text provides none of that
+metadata. The evidence owner records the full set of applicable parents for a republication.
+
+The library checks current rights and today's withdrawal decisions at each read, including for historical questions.
+An event cutoff excludes later material by default. `retrospective=True` includes evidence known by the requested as-of
+time and labels citations that became available after the event. An expired freshness review, mismatched digest, wrong
+unit or geography, withdrawn parent, wrong workspace or instruction-like quotation makes a passage ineligible.
+The economic path requires a current admission callback for non-fixture sources. Refresh a saved result through
+`refresh(report, scope)` with the current time from the host. It checks the original workspace and as-of time and rebuilds
+the evidence from the current library. It does not expose saved quotes if authorization has changed.
+
+```python
+from gefi_model.retrieval.economic import EconomicQuery, EconomicRetriever, EconomicSeries
+from gefi_model.retrieval.research import Scope
+
+retriever = EconomicRetriever(admitted_library, reviewed_passages)
+request = EconomicQuery(
+    question="Did demand explain higher inflation?",
+    series=EconomicSeries(claim="prices", geography="XA", series="XA.CPI.ALL", period="2026-01", unit="yoy-pct"),
+    mechanism="demand",
+    event_cutoff="2026-02-14T12:00:00Z",
+)
+scope = Scope("desk", "2026-03-01T12:00:00Z", host_now)
+report = retriever.retrieve(request, scope, limit=5, context_byte_limit=4096)
+wire = report.to_wire()  # gefi.model.economic-report.draft
+```
+
+The lexical path ranks exact scoped matches by directness, word overlap and publication vintage. Graph mode can discover
+related eligible passages with weaker lexical overlap. The relationship provides a retrieval hint. The passage metadata
+defines its evidence role and whether it is methodology, an official observation, model output or commentary. Identical
+quotes and repeated origins do not crowd out competing evidence. The two arms share a pool of at most 64 ranked candidates,
+at most 16 per role, and reserve room for a direct supporting passage and an opposing or alternative passage before taking
+the final top results. If the context budget cannot hold competing evidence, the result records the omission and abstains.
+The scan for one comparison is bounded to 4,096 eligible annotations and 8 MiB of source text, with at most 1 MiB per source
+and at most 1 KiB per quote. The quote budget measures UTF-8 bytes including separators. Serialization and a tokenizer's
+actual token count are outside that budget.
+
+For example, the synthetic XA inflation question returns the official 3.1 percent and a 2.8 percent survey as a dispute.
+Graph retrieval also finds the separate freight-cost explanation. The result calls for checking comparable release vintages
+and an unaffected comparison group. Before the synthetic policy minutes become available, a minutes-only query abstains
+with `no_direct_support`. A recorded model result and an observed market association can be cited with those evidence
+levels. A causal conclusion requires a separate host verifier of independent review for the exact passage, query and
+current scope. Fixtures cannot produce `verified_causal` even with an injected verifier. This matters for GeFi's recorded
+GF-M55 view, which compares paper results over synthetic events and describes a risk comparability limit.
+[Product chart at `cc38353703a7134e98afc50ff41cb3a9e31203db`](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/apps/web/src/lib/site/model-charts/gf-m55.json#L1-L38)
+
+### Paired synthetic benchmark
+
+Both arms answer the same eight public development questions at five results under a 4,096-byte quote cap, roughly 1,024
+estimated quote tokens. Labels are author-visible. The larger corpus adds 5,000 sources outside the requested comparisons.
+Cold latency includes building the retriever's metadata index over an already loaded library. Warm latency reuses the
+retriever and includes fresh authorization checks. The table records the median and 95th percentile in milliseconds over
+15 repetitions on a shared Cloud host.
+
+| Source count | Arm | Recall@5 | Exact citations | Cold p50 / p95 | Warm p50 / p95 | Max rights reads | Median context bytes |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 18 | Lexical | 8/13 | 8/8 | 1.092 / 8.536 | 0.880 / 9.099 | 9 | 60 |
+| 18 | Graph | 13/13 | 13/13 | 0.825 / 5.319 | 0.709 / 6.990 | 10 | 99 |
+| 5,018 | Lexical | 8/13 | 8/8 | 22.639 / 109.548 | 0.697 / 5.398 | 9 | 60 |
+| 5,018 | Graph | 13/13 | 13/13 | 22.496 / 119.462 | 0.835 / 4.956 | 10 | 99 |
+
+Every returned citation matched its development relevance label and its source's exact line and digest. Both arms refused
+the three expected cases, including the causal question, and emitted zero unsupported causal verdicts. The economic path
+uses in-memory metadata plus the existing admission callback. The repository retriever's separate SQL statement bound and
+below-cut ranker tests remain in `tests/repo/test_ranking.py`. [Machine-readable measurements](../../../tests/repo/data/economic-retrieval.mock.json)
+
+```bash
+PYTHONPATH=tests:src uv run python tests/repo/bench_economic.py --padding 0 5000 --repeat 15
+uv run pytest tests/repo/test_economic_retrieval.py tests/repo/test_research.py tests/repo/test_ranking.py
+```
+
+Set `mode="lexical"` to disable relational expansion, or return to `Library.brief` to remove the economic path from a
+caller. Pending work includes approved private source admission, chart and economic knowledge adapters at independently
+reviewed revisions, and independent assessments of relevance and causal identification. All comparisons here are
+`integration: mock`.
+
 # Context for a specialist
 
 ```bash
