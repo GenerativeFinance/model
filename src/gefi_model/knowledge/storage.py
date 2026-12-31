@@ -34,6 +34,7 @@ SYSTEMS = {
     "datasets": 0x47460008,
     "portfolio": 0x47460009,
     "trials": 0x4746000A,
+    "finance-trials": 0x4746000B,
 }
 
 
