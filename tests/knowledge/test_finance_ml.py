@@ -1,0 +1,208 @@
+"""Synthetic trials and failure proofs for the finance dataset and registry."""
+
+from __future__ import annotations
+
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+from adaptation.test_portfolio import BASELINE, LIMITS, candidate
+from knowledge.finance_ml_cases import ACCESS, LABEL_EXPIRY, NOW, Clock, Owner, attempts, corpus, score, trial
+from knowledge_support import H
+
+from gefi_model.adaptation.finance_data import FinanceDataset, Fit, inspect_dataset
+from gefi_model.adaptation.finance_registry import Attempt, Decision, FinanceRegistry, Review
+from gefi_model.canonical import digest
+from gefi_model.knowledge.datasets import Access
+from gefi_model.knowledge.holdout import HoldoutGuard
+from gefi_model.knowledge.policy import Refused
+
+
+def test_reorders_preserve_identity_and_development_scores_reproduce() -> None:
+    for case, expected in (("normal", (Fraction(1, 2), Fraction(0))), ("reversal", (Fraction(0), Fraction(1, 2)))):
+        manifest, guard, values = corpus(case)
+        first = FinanceDataset.model_validate_json(manifest.model_dump_json())
+        reordered = first.model_copy(update={"rows": dict(reversed(list(first.rows.items()))),
+                                              "features": dict(reversed(list(first.features.items())))})  # fmt: skip
+        assert first.identity() == reordered.identity() == manifest.identity()
+        assert score(first, values) == score(reordered, values)
+        assert score(first, values)[:2] == expected
+        audit = inspect_dataset(reordered, ACCESS, NOW, Owner(Clock()), guard)
+        assert audit.allowed
+        assert audit.integration.value == "mock"
+        assert len(audit.rights_digests) == 6
+
+
+@pytest.mark.parametrize(
+    ("problem", "expected"),
+    [
+        ("alias", "split_contamination"),
+        ("future_fit", "future_fitted_feature"),
+        ("future_target", "target_unavailable_or_leaked"),
+        ("feature_stamp", "feature_not_available_at_decision"),
+        ("adjusted_target", "target_in_feature_lineage"),
+        ("guard", "contamination_guard_unavailable"),
+    ],
+)
+def test_bad_lineage_and_split_bindings_never_pass(problem: str, expected: str) -> None:
+    manifest, guard, _ = corpus()
+    row = manifest.rows["v1"]
+    if problem == "alias":
+        manifest.rows["v1"] = row.model_copy(update={"instrument": "alternate-one"})
+    elif problem == "future_fit":
+        fit = Fit(fold="outer", fitted_at="2026-01-19T00:00:00Z", training_rows=frozenset({"r1", "r2"}))
+        manifest.features["change"] = manifest.features["change"].model_copy(update={"fit": fit})
+    elif problem == "future_target":
+        manifest.rows["v1"] = row.model_copy(
+            update={"target": row.target.model_copy(update={"available_at": "2026-02-05T00:00:00Z"})}
+        )
+    elif problem == "feature_stamp":
+        row.features["price"] = row.features["price"].model_copy(update={"available_at": NOW})
+    elif problem == "adjusted_target":
+        manifest.inputs["adjusted"] = manifest.inputs["adjusted"].model_copy(update={"parents": frozenset({"labels"})})
+    elif problem == "guard":
+        assert expected in inspect_dataset(manifest, ACCESS, NOW, Owner(Clock()), None).reasons
+        return
+    assert expected in inspect_dataset(manifest, ACCESS, NOW, Owner(Clock()), guard).reasons
+
+
+@pytest.mark.parametrize(
+    ("operation", "code"),
+    [
+        ("changed", "input_revision_changed"),
+        ("expired", "input_outside_validity"),
+        ("withdrawn", "training_rights_denied"),
+        ("licence", "redistribution_rights_denied"),
+    ],
+)
+def test_current_rights_and_source_revisions_hold_old_training_manifests(operation: str, code: str) -> None:
+    dataset, guard, _ = corpus()
+    clock = Clock()
+    reader = Owner(clock)
+    assert inspect_dataset(dataset, ACCESS, NOW, reader, guard).allowed
+    if operation == "changed":
+        reader.changed.add("plain-raw")
+    elif operation == "expired":
+        clock.now = LABEL_EXPIRY
+    elif operation == "withdrawn":
+        reader.revoked.add("plain-raw")
+    else:
+        reader.no_export = True
+    assert code in inspect_dataset(dataset, ACCESS, clock.now, reader, guard).reasons
+
+
+def finish(
+    registry: FinanceRegistry,
+    name: str,
+    holder: HoldoutGuard,
+    source: Owner,
+    recorded: tuple[Attempt, ...],
+) -> None:
+    for outcome in recorded:
+        assert registry.note_preflight(ACCESS, name, outcome.configuration, source, holder).allowed
+        registry.record(ACCESS, name, outcome)
+
+
+def test_persistent_registry_retains_failed_attempts_and_synthetic_evidence_cannot_promote(tmp_path: Path) -> None:
+    dataset, guard, values = corpus()
+    design = trial(dataset)
+    outcomes = attempts(dataset, values)
+    reviewer_candidate = candidate("small_classifier")
+    clock = Clock()
+    source = Owner(clock)
+    path = tmp_path / "finance.sqlite"
+    with FinanceRegistry(path, clock=clock) as book:
+        name = book.register(ACCESS, dataset, design)
+        finish(book, name, guard, source, outcomes)
+        with pytest.raises(Refused, match="finance_attempt_repeated"):
+            book.record(ACCESS, name, outcomes[0])
+
+    with FinanceRegistry(path, clock=clock) as book:
+        before = book.history(ACCESS, name, source, guard)
+        assert len(before) == 3
+        assert sum(row.state == "failed" for row in before) == 1
+        review = Review(
+            dataset=dataset.identity(), plan=name, custody=H("sealed-cases"), control_artifact=H("control-artifact"),
+            candidate_artifact=H("threshold:5"), baseline=digest(BASELINE.to_wire()),
+            candidate=digest(reviewer_candidate.to_wire()),
+            attempts=digest([item.to_wire() for item in before]), reviewer="outsider", evaluated_at=NOW,
+            expires_at="2026-03-20T00:00:00Z",
+        )  # fmt: skip
+
+        def decide() -> Decision:
+            return book.decide(
+                ACCESS,
+                name,
+                read=source,
+                guard=guard,
+                baseline=BASELINE,
+                candidate=reviewer_candidate,
+                limits=LIMITS,
+                read_review=lambda _: review,
+            )
+
+        decision = decide()
+        assert decision.outcome == "no_go"
+        assert not decision.effective
+        assert "evidence_is_mock" in decision.reasons
+        assert "training_disabled" in decision.reasons
+        assert "review_artifact_mismatch" not in decision.reasons
+        assert decision.rollback.keep == design.fallback_manifest
+        assert decision.rollback.retire == reviewer_candidate.manifest_digest
+
+        def retracted(_: str) -> Review:
+            source.revoked.add("plain-raw")
+            return review
+
+        retract = book.decide(
+            ACCESS,
+            name,
+            read=source,
+            guard=guard,
+            baseline=BASELINE,
+            candidate=reviewer_candidate,
+            limits=LIMITS,
+            read_review=retracted,
+        )
+        assert "training_rights_denied" in retract.data.reasons
+        assert retract.outcome == "no_go"
+        source.revoked.clear()
+        other, _, _ = corpus("reversal")
+        second = book.register(ACCESS, other, trial(other))
+        assert second != name
+        assert book.affected(ACCESS, dataset.inputs["raw"].subject) == (name,)
+        exporting = dataset.inputs["raw"].export_subject
+        assert exporting is not None
+        assert book.affected(ACCESS, exporting) == (name,)
+        with pytest.raises(Refused, match="finance_plan_unavailable"):
+            book.history(Access("writer", "foreign", ACCESS.purposes), name, source, guard)
+        clock.now = LABEL_EXPIRY
+        assert "input_outside_validity" in decide().reasons
+        with pytest.raises(Refused, match="finance_history_not_current"):
+            book.history(ACCESS, name, source, guard)
+
+
+def test_a_hidden_failure_unadmitted_attempt_and_changed_features_hold_a_trial() -> None:
+    dataset, guard, values = corpus()
+    design = trial(dataset)
+    source = Owner(Clock())
+    with FinanceRegistry(":memory:", clock=source.clock) as book:
+        changed = dataset.model_copy(update={"target_contract": H("changed")})
+        with pytest.raises(Refused, match="finance_dataset_mismatch"):
+            book.register(ACCESS, changed, design)
+        name = book.register(ACCESS, dataset, design)
+        book.record(ACCESS, name, attempts(dataset, values)[0])
+        decision = book.decide(
+            ACCESS,
+            name,
+            read=source,
+            guard=guard,
+            baseline=BASELINE,
+            candidate=candidate("small_classifier"),
+            limits=LIMITS,
+        )
+        assert {
+            "attempt_history_incomplete",
+            "attempt_admission_missing_or_stale",
+            "independent_review_missing",
+        } <= set(decision.reasons)
