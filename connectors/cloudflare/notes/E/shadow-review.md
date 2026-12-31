@@ -24,6 +24,15 @@ npm run check
 
 The replay driver repeats each committed window from clean state and compares dataset and result digests. Windows 1 and 2 cover quiet traffic, missing signals, competing signals, cost and deployment attribution. Windows 5 and 6 use the durable observer, including restarts and recurring failures. Duplicated and noisy alerts remain subject to the existing case and escalation cooldowns. The fixtures and evaluator are repository-owned synthetic evidence. The driver reports measured local elapsed time separately from the replay identity.
 
+| Window | Scenarios per pass | Agreement or detection | Elapsed first / replay |
+| --- | ---: | --- | ---: |
+| Incident 1 | 66 | 63 / 63 faults detected | 16.40 / 9.58 s |
+| Incident 2 | 66 | 63 / 63 faults detected | 10.89 / 6.69 s |
+| Durable patrol 5 | 72 | 72 / 72 matched labels over 264 rounds | 18.41 / 10.47 s |
+| Durable patrol 6 | 72 | 72 / 72 matched labels over 264 rounds | 12.82 / 19.45 s |
+
+All four replays produced identical normalized results. Across both incident windows, the evaluator matched 114 of 114 nameable causes, abstained in all 12 evidence-limited scenarios and opened zero cases in 18 quiet worlds. Durable patrol recorded zero effects in either pass. The timings are wall clock on a shared runner while other checks were active.
+
 The four new regression cases exercise a shared budget with no shadow debit, an active or unavailable maintenance calendar, a calendar change after the start receipt, replaced or withdrawn incident evidence, and a draft pinned to its independent verification procedure. Each case fails at the relevant check on the model base when run with the candidate tests.
 
 ## Review and rollback
