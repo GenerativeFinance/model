@@ -148,7 +148,12 @@ export class RemoteReads implements TransportPort {
 
   /** Inspect without writing by default. An attempt to send records expiry before any credential is fetched. */
   refusal(operationId: string, recordExpiry = false): Reason | null {
-    const { enabled, authorization, limits } = this.config;
+    return this.#localRefusal(operationId, recordExpiry) ??
+      attempt(() => spent(this.#ledger!.usage(this.#key!), this.config.limits.requests, operationId));
+  }
+
+  #localRefusal(operationId: string, recordExpiry: boolean): Reason | null {
+    const { enabled, authorization } = this.config;
     const now = this.#clock.now();
     if (!enabled || !authorization) return "remote_disabled";
     if (now < Date.parse(authorization.starts_at)) return "remote_disabled";
@@ -157,7 +162,7 @@ export class RemoteReads implements TransportPort {
     const ledger = this.#ledger;
     if (ledger === null || (this.integration !== "mock" && ledger.durable !== true)) return "dependency_missing";
     if (this.#broken) return "audit_failed";
-    return attempt(() => spent(ledger.usage(this.#key!), limits.requests, operationId));
+    return null;
   }
 
   /** Whether the record of this canary outlives the process. */
@@ -168,7 +173,7 @@ export class RemoteReads implements TransportPort {
   async send(request: ProviderRequest, signal: AbortSignal): Promise<ProviderResponse> {
     if (signal.aborted) return this.#refuse("cancelled");
     const startedAt = this.#clock.now();
-    const reason = this.refusal(request.operationId, true) ?? (this.#inScope(request) ? null : "resource_not_assigned");
+    const reason = this.#localRefusal(request.operationId, true) ?? (this.#inScope(request) ? null : "resource_not_assigned");
     if (reason) return this.#refuse(reason);
     const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => HEADERS.has(name)));
     if (!/^Bearer [A-Za-z0-9._~+/=-]{8,512}$/.test(headers["authorization"] ?? "")) return this.#refuse("dependency_failed");
@@ -177,8 +182,8 @@ export class RemoteReads implements TransportPort {
     const endsAt = startedAt + limits.timeout_ms;
     const beforeReserve = this.#clock.now();
     if (beforeReserve >= endsAt) return this.#refuse("provider_unavailable");
-    // The last step before the request, with nothing in between that could wait. The ledger decides again, because
-    // another client may have used the last request since `refusal`.
+    // Reserve is the authoritative admission check. The gateway may already have read the ledger before requesting
+    // credentials. Do not read the entire history again here; another process could change it before reservation.
     const [ledger, key] = [this.#ledger!, this.#key!];
     let reservation = 0;
     const refused = attempt(() => {

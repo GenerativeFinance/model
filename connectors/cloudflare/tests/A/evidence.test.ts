@@ -88,6 +88,7 @@ test("deployment evidence matches a plan's state, keeps its origin and never qua
 
 test("a stored document is read, newer, or not known", () => {
   assert.equal(readable(manifest), "read");
+  assert.equal(readable({ contract: "gefi.cloudflare.plan.v1" }), "read");
   assert.equal(readable({ contract: "gefi.cloudflare.plan.v2" }), "read");
   assert.equal(readable({ contract: "gefi.cloudflare.plan.v3" }), "newer");
   for (const each of [null, "x", {}, { contract: 1 }, { contract: "gefi.cloudflare.constructor.v1" }, { contract: "gefi.cloudflare.plan.v0" }, { contract: "gefi.cloudflare.plan.v1 " }]) {
@@ -99,6 +100,8 @@ test("two versions of the tools are compared, and what may break a caller is mar
   const before = manifest as ToolManifest;
   assert.deepEqual(compareManifests(before, structuredClone(before)), []);
   const [first, second, ...rest] = before.tools;
+  assert.deepEqual(compareManifests(before, { ...before, tools: [{ ...first!, paged: !first!.paged }, second!, ...rest] }),
+    [{ tool: first!.name, change: "paged", breaks: true }]);
   const after = {
     ...before, registry: "0".repeat(64),
     tools: [{ ...first!, inputDigest: "0".repeat(64), privileges: [...first!.privileges, "X"] }, ...rest, { ...second!, name: "cf_new" }],

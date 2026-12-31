@@ -2,6 +2,13 @@
 
 Only mocks were used. No live call, credential, deployment or qualification.
 
+## Connector core efficiency pass
+
+Refs #59, #60, #61 and #118. The [efficiency report](../../architecture/core-efficiency.md) records the
+repeatable offline benchmarks, version and pagination regressions, new operation identity and upgrade
+behavior. The Python MCP partial-result projection remains with Session F in PR #293. No host approval,
+provider entitlement or real canary evidence was exercised.
+
 ## Canary core follow-up
 
 The [read-only readiness report](../../architecture/canary-readiness.md) records the current OpenAPI and documentation

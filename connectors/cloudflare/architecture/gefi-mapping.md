@@ -1,19 +1,20 @@
 # Mapping to GeFi's engineering contracts
 
-The code is `contracts/v1/gefi.ts`. It maps documents and starts nothing. Compared with pull request 27 (contracts), 28
-(controller) and 86 (capability broker) in GenerativeFinance/model, at `242a036` and the branch `claude/s04-05-broker`.
+The bridge in `contracts/v1/gefi.ts` projects `gefi.model.tool-request.v1` and `gefi.model.tool-result.v1` documents.
+Python's `ToolRequest` and `ToolResult` in `src/gefi_model/contracts/tools.py` define the outer envelopes. The connector
+validates arguments with the same tool definitions used by its dispatch and generator. The bridge performs no I/O.
 
 ## Request: `gefi.model.tool-request.v1` to a tool call
 
 | Controller field | Use here |
 | --- | --- |
-| `tool`, `tool_version` | One of the 18 tools, version `"1"` |
-| `arguments` | The tool's `input`, validated again |
+| `tool`, `tool_version` | Known tool and controller version `"cloudflare.v1"`. Standalone hosts can still read legacy `"1"` |
+| `arguments` | The tool's closed v1 input, including a complete connector envelope. Python MCP hosts fill their own connector fields via `Binding` |
 | `principal.id`, `fencing_token` | Compared with the host's values. The document only claims them |
 | `issued_at`, `expires_at` | The request must be inside them |
-| `capability` | Must be one the host names. **The controller has no Cloudflare capability yet** |
-| `read_paths`, `write_paths` | Must be empty |
-| `idempotency_key` | Not used for reads. Changing tools are refused on this path: the document has no approval |
+| `capability` | The host supplies the set. Controller v1 uses `infra_read` for reads and `infra_plan` for plan, validate and incident draft |
+| `read_paths`, `write_paths` | Empty lists, or omitted to use the Python defaults. Other values are refused |
+| `idempotency_key` | A request identity for the controller. A change, job stop or incident submission is refused on this path |
 | `budget`, `task_id`, `plan_digest`, `step_id` | For the host, when it makes the context and reserves the budget |
 
 ## Result to `gefi.model.tool-result.v1`
@@ -28,8 +29,9 @@ The code is `contracts/v1/gefi.ts`. It maps documents and starts nothing. Compar
 | `unknown_effect` | `failed`, not retryable | `unavailable` would invite a second attempt at a change that may have happened |
 | `internal` | `failed` | |
 
-`integration` stays `mock` for a mock and becomes `integrated` only for `live`, which this version refuses. The complete
-result is in `output`, or only its digest when it is larger than the controller allows.
+The bridge preserves `mock` integration and maps a `live` connector result to `integrated`. A connector result stays
+inline up to 256 KiB. Larger results carry the audit reference and digest. Artifact size, output usage and digest are
+computed from the same UTF-8 bytes. Partial coverage remains a failed controller result with reviewable evidence.
 
 ## Policy decisions and receipts
 
@@ -42,8 +44,12 @@ result is in `output`, or only its digest when it is larger than the controller 
 
 ## Open decisions for people
 
-1. Add a read-only Cloudflare capability to the controller, or keep the connector separate.
-2. If it is added, decide which broker grant allows network access and to which hosts.
+1. Independently review the profile, operation allowlist and authority used by any live host.
+2. Keep the approved provider account and its network access outside the model session.
 
-Checked: the Python `ToolResult` contract accepts all 45 mapped samples, one per reason plus a success, and Python's canonical
-JSON gives the same bytes. Not checked: a real controller run, which is `not_run` because the capability is missing.
+Offline checks compare failure and success mappings, canonical JSON bytes, and generated v1 tool manifests. Session F
+owns the Python MCP projection and its partial-result parity follow-up. The bridge
+requires a trusted host to construct context and supply authorization. A live controller run is `not_run`.
+
+The product's infrastructure reference keeps the definitions, validators and dry-run planner outside the deployable
+workspace. It uses its own product contracts. [Pinned product reference](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/infrastructure/cloudflare/intelligence/README.md#L1-L42)

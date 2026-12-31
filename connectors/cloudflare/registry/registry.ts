@@ -5,12 +5,15 @@ import type { Audience } from "../contracts/v1/ports.ts";
 import type { Privilege } from "../contracts/v1/tools.ts";
 import { HOLDS, REST_ROWS } from "./operations/reviewed.ts";
 import type { Family, Method, RestOperationId } from "./operations/reviewed.ts";
+import { indexOperations, SNAPSHOT_CONTRACT } from "./spec.ts";
 import type { OperationSnapshot, Snapshot } from "./spec.ts";
 
 export const API_VERSION = "2026-12-24";
 export const API_ORIGIN = "https://api.cloudflare.com";
 export const API_BASE = `${API_ORIGIN}/client/v4`;
 export const snapshot = snapshotFile as Snapshot;
+if (snapshot.contract !== SNAPSHOT_CONTRACT) throw new Error("unsupported operation snapshot version");
+const reviewedById = indexOperations(snapshot.operations);
 
 export type State = "supported" | "gated" | "unavailable";
 export type Paging =
@@ -69,7 +72,7 @@ function paging(operation: OperationSnapshot): Paging {
 }
 
 function restOperation([id, family, privilege, method, path, permission, sdkMethod]: (typeof REST_ROWS)[number]): Operation {
-  const reviewed = snapshot.operations.find((operation) => operation.id === id);
+  const reviewed = reviewedById.get(id);
   if (!reviewed) throw new Error(`no reviewed schema for ${id}`);
   if (reviewed.method !== method || reviewed.path !== path) throw new Error(`the reviewed route differs for ${id}`);
   const mutates = method !== "GET" && privilege !== "S";
@@ -121,13 +124,23 @@ const PROTOCOLS: readonly Operation[] = [
   }),
 ];
 
-export const OPERATIONS: ReadonlyMap<string, Operation> = new Map(
-  [...REST_ROWS.map(restOperation), ...PROTOCOLS].map((operation) => [operation.id, Object.freeze(operation)]),
+export const OPERATIONS: ReadonlyMap<string, Operation> = indexOperations(
+  [...REST_ROWS.map(restOperation), ...PROTOCOLS].map((operation) => Object.freeze(operation)),
 );
 
-/** Changes when any reviewed row, state or schema digest changes. Every result names it. */
-export const REGISTRY_DIGEST: string = digest({
-  api: API_VERSION,
-  rows: [...OPERATIONS.values()].map((o) => [o.id, o.audience, o.privilege, o.method, o.path, o.permission, o.state]),
-  schemas: snapshot.operations.map((o) => [o.id, o.requestDigest, o.responseDigest, [...o.permissions]]),
-});
+/** Map the exact previously published registry to its existing wire identity. These constants describe one historical
+ * registry and must stay fixed when the registry changes. All other registries use the complete fingerprint directly. */
+const PUBLISHED_FINGERPRINT = "1416f8e1f0ed46a0fa492cf7c7a4fecf8f1e17fe6bc52351791df9834a474f8b";
+const PUBLISHED_IDENTITY = "1526a9317151614b1de1d889ad77473a1c61b4e4ced6fde240a5438027bf2636";
+
+/** Bind the reviewed schemas and the compiled runtime fields used to decide or interpret a request. */
+export function registryIdentity(operations: Iterable<Operation>, schemas: readonly OperationSnapshot[]): string {
+  const fingerprint = digest({
+    api: API_VERSION,
+    rows: [...operations].map(({ stateReason: _, query, ...operation }) => ({ ...operation, query: [...query].sort() })),
+    schemas,
+  });
+  return fingerprint === PUBLISHED_FINGERPRINT ? PUBLISHED_IDENTITY : fingerprint;
+}
+
+export const REGISTRY_DIGEST = registryIdentity(OPERATIONS.values(), snapshot.operations);

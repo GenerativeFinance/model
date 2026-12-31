@@ -326,6 +326,22 @@ test("an unpaged provider list returns each assigned resource only once", async 
   assert.equal(transport.requests.length, 1);
 });
 
+test("a cursor on an unpaged list binds the scoped values and ignores foreign changes", async () => {
+  let foreignUsage = "standard";
+  const { run, transport } = setup(() => ok([{ id: "worker-a" }, { id: "worker-second" },
+    { id: "unassigned-worker", usage_model: foreignUsage }]));
+  const second = { ...RESOURCES[2]!, ref: "ref-second", nativeId: "worker-second", label: "second" };
+  const context = demoContext({ resources: [...RESOURCES, second] });
+  const first = await run(workers({ page: { limit: 1 } }), context);
+  assert.equal(first.status, "ok");
+  assert.ok(first.coverage.nextCursor);
+  const resumed = workers({ page: { limit: 1, cursor: first.coverage.nextCursor } });
+  foreignUsage = "changed";
+  assert.equal((await run(resumed, context)).status, "ok");
+  assert.equal(reason(await run(resumed, demoContext({ resources: [...RESOURCES, { ...second, label: "changed" }] }))), "source_changed");
+  assert.equal(transport.requests.length, 3);
+});
+
 test("a fault on a later page keeps the first pages and says so", async () => {
   const { run } = setup((request, index) => (index === 0 ? pages(names)(request) : respond(503, "")));
   const result = (await run(databases({ limit: 25 }), manyContext())) as Answer<"cf_list">;

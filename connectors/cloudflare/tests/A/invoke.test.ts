@@ -1,3 +1,4 @@
+import { assertSafe } from "../../transport/guard.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createConnector, digest, invoke } from "../../index.ts";
@@ -138,4 +139,22 @@ test("results that carry a secret or a provider identifier are withheld", async 
     assert.equal(reasonOf(result), "output_unsafe");
     assert.ok(!JSON.stringify(result).includes(value));
   }
+});
+
+test("the output guard detects known identifiers embedded inside longer hexadecimal strings", () => {
+  const base = demoContext();
+  const nativeId = "00000000-0000-4000-8000-00000000abcd";
+  const combined = "prefix-00000000-0000-4000-8000-00000000ef00";
+  const trailing = `${"b".repeat(32)}\n`;
+  const context = demoContext({
+    resources: [...base.resources,
+      { ...base.resources[4]!, ref: "db-embedded", nativeId },
+      { ...base.resources[4]!, ref: "db-compound", nativeId: combined },
+      { ...base.resources[4]!, ref: "db-trailing", nativeId: trailing }],
+  });
+  for (const value of [`f${ACCOUNT_ID}0`, `a${nativeId}b`, `${combined}b`, `a${trailing}`]) {
+    assert.throws(() => assertSafe({ [value]: "label" }, context), { reason: "output_unsafe" });
+  }
+  const neutral = "e".repeat(64);
+  assert.doesNotThrow(() => assertSafe({ [neutral]: neutral }, context));
 });

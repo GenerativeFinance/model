@@ -4,7 +4,7 @@ import { digest, findDrift, OPERATIONS, quarantined, REGISTRY_DIGEST, tupleOf, T
 import type { ToolCall } from "../../index.ts";
 import { KINDS, VIEWS } from "../../contracts/v1/tools.ts";
 import { REST_ROWS } from "../../registry/operations/reviewed.ts";
-import { snapshot } from "../../registry/registry.ts";
+import { registryIdentity, snapshot } from "../../registry/registry.ts";
 import type { OperationSnapshot, Snapshot } from "../../registry/spec.ts";
 import { SpecReader } from "../../registry/spec.ts";
 import { APPLY_OPERATIONS, INSPECT, LIST, STATE_READS } from "../../registry/tuples.ts";
@@ -137,4 +137,39 @@ test("the type and the values of an argument are part of the review", () => {
   assert.equal(read({ type: "string", enum: ["a", "b"], description: "new words" }).query[0]!.schemaDigest, base.query[0]!.schemaDigest);
   assert.notEqual(read({ type: "string", enum: ["a", "b"] }, { type: "integer" }).pathDigest, base.pathDigest);
   assert.equal(read({ type: "string", enum: ["a", "b"] }, { type: "string" }, "id").pathDigest, base.pathDigest, "the name in the schema does not matter");
+});
+
+test("an operation-level argument replaces the path default before drift comparison", () => {
+  const operation = { in: "query", name: "limit", required: false, schema: { minimum: 1, maximum: 10 } };
+  const make = (maximum: number, header: boolean) => new SpecReader({
+    paths: {
+      "/things": {
+        parameters: [{ ...operation, required: true, schema: { maximum } }, { in: "header", name: "X-Test", required: header }],
+        get: { parameters: [operation, { in: "header", name: "x-test" }], responses: {} },
+      },
+    },
+  }).operation("items.list", "GET", "/things")!;
+  const before = make(100, true);
+  assert.deepEqual(before.query.map(({ required, min, max }) => [required, min, max]), [[false, 1, 10]]);
+  assert.deepEqual(before.requiredHeaders, []);
+  assert.deepEqual(before, make(200, false));
+});
+
+test("ambiguous registry snapshots cannot hide breaking drift", () => {
+  const row = snapshot.operations[0]!;
+  const duplicate = { ...snapshot, operations: [...snapshot.operations, { ...row, responseDigest: "0".repeat(64) }] };
+  assert.throws(() => findDrift(snapshot, duplicate), /duplicate operation/);
+  assert.throws(() => findDrift(duplicate, snapshot), /duplicate operation/);
+  const incompatible = { ...snapshot, contract: "gefi.cloudflare.operations.v2" } as unknown as Snapshot;
+  assert.throws(() => findDrift(snapshot, incompatible), /unsupported operation snapshot version/);
+});
+
+test("registry identity binds paging, typed queries, and the reviewed schema", () => {
+  const row = OPERATIONS.get("d1.databases.list")!;
+  const operations = [...OPERATIONS.values()];
+  const withRow = (over: Partial<typeof row>) => operations.map((each) => each === row ? { ...row, ...over } : each);
+  assert.notEqual(registryIdentity(withRow({ paging: { mode: "none" } }), snapshot.operations), REGISTRY_DIGEST);
+  assert.notEqual(registryIdentity(withRow({ query: new Set([...row.query, "extra"]) }), snapshot.operations), REGISTRY_DIGEST);
+  assert.notEqual(registryIdentity(operations, change({ requiredHeaders: ["x-review"] }).operations), REGISTRY_DIGEST);
+  assert.equal(registryIdentity(withRow({ stateReason: "different wording" }), snapshot.operations), REGISTRY_DIGEST);
 });

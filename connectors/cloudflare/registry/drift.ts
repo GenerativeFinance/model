@@ -1,4 +1,5 @@
 /** Compare two snapshots. Any change to what a call needs or returns blocks that operation until it is reviewed. */
+import { indexOperations, SNAPSHOT_CONTRACT } from "./spec.ts";
 import type { OperationSnapshot, Snapshot } from "./spec.ts";
 
 export const DRIFT_KINDS = [
@@ -51,8 +52,9 @@ function compare(before: OperationSnapshot, after: OperationSnapshot): Drift[] {
 }
 
 export function findDrift(before: Snapshot, after: Snapshot): Drift[] {
-  const now = new Map(after.operations.map((operation) => [operation.id, operation]));
-  const old = new Set(before.operations.map((operation) => operation.id));
+  if (before.contract !== SNAPSHOT_CONTRACT || after.contract !== SNAPSHOT_CONTRACT) throw new Error("unsupported operation snapshot version");
+  const now = indexOperations(after.operations);
+  const old = indexOperations(before.operations);
   return [
     ...before.operations.flatMap((operation): Drift[] => {
       const next = now.get(operation.id);

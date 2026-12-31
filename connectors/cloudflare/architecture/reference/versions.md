@@ -13,12 +13,21 @@
 | Published schema | `194ec6f335455631b89ae8d33a1ceb991831076b` | `registry/operations/snapshot.v1.json` |
 | Operation registry | `1526a9317151614b1de1d889ad77473a1c61b4e4ced6fde240a5438027bf2636` | Every result names it |
 
-| Document | Read by this version | Notes |
-| --- | --- | --- |
-| Tools, results | 1 | A digest per tool is in `contracts/v1/generated/manifest.json` |
-| `gefi.cloudflare.plan` | 1, 2 | Version 2 adds steps. Every other version is refused |
-| `gefi.cloudflare.canary` | 1 | Off in the template |
-| `source-revision`, `inventory-coverage`, `deployment-evidence` | 1 | What one observation proves. See `contracts/v1/evidence.ts` |
+| Document | Read by this version |
+| --- | --- |
+| `gefi.cloudflare.tools` | 1 |
+| `gefi.cloudflare.result` | 1 |
+| `gefi.cloudflare.plan` | 1, 2 |
+| `gefi.cloudflare.canary` | 1 |
+| `gefi.cloudflare.canary-evidence` | 1 |
+| `gefi.cloudflare.operations` | 1 |
+| `gefi.cloudflare.catalogue` | 1 |
+| `gefi.cloudflare.source-revision` | 1 |
+| `gefi.cloudflare.inventory-coverage` | 1 |
+| `gefi.cloudflare.deployment-evidence` | 1 |
 
 `readable(document)` says whether a stored document is read, newer or retired. `compareManifests(before, after)` lists what
-changed between two versions of `contracts/v1/generated/manifest.json` and what breaks a caller.
+changed between two versions of `contracts/v1/generated/manifest.json` and what breaks a caller. Accepted version names still need runtime schema validation.
+
+A changed operation identity invalidates existing continuations and canary approvals. Use a newly reviewed authorization
+after checking the old ledger's remaining budget. Its records remain available for the original approval.

@@ -470,8 +470,15 @@ export class Gateway implements GatewayPort {
         if (kept.has(each.key)) gaps.add("source_changed");
         else kept.set(each.key, each.value);
       }
-      const { items, coverage } = this.slice([...kept.values()], page, digest([...kept.keys()]), binding);
-      return { items, coverage: { ...coverage, gaps: [...gaps].sort(), complete: coverage.complete && gaps.size === 0 } };
+      const projected = [...kept.values()];
+      const foundGaps = [...gaps].sort();
+      if (page.cursor === undefined && projected.length <= page.limit) {
+        return { items: projected, coverage: { complete: foundGaps.length === 0, gaps: foundGaps, nextCursor: null } };
+      }
+      // A cursor describes the authorized projection, including values. An unrelated provider row cannot change it.
+      const revision = sha256(JSON.stringify([...kept]));
+      const { items, coverage } = this.slice(projected, page, revision, binding);
+      return { items, coverage: { ...coverage, gaps: foundGaps, complete: coverage.complete && foundGaps.length === 0 } };
     }
 
     const { sealer, clock } = this.#o;
