@@ -128,13 +128,19 @@ export const OPERATIONS: ReadonlyMap<string, Operation> = indexOperations(
   [...REST_ROWS.map(restOperation), ...PROTOCOLS].map((operation) => Object.freeze(operation)),
 );
 
+/** Map the exact previously published registry to its existing wire identity. These constants describe one historical
+ * registry and must stay fixed when the registry changes. All other registries use the complete fingerprint directly. */
+const PUBLISHED_FINGERPRINT = "1416f8e1f0ed46a0fa492cf7c7a4fecf8f1e17fe6bc52351791df9834a474f8b";
+const PUBLISHED_IDENTITY = "1526a9317151614b1de1d889ad77473a1c61b4e4ced6fde240a5438027bf2636";
+
 /** Bind the reviewed schemas and the compiled runtime fields used to decide or interpret a request. */
 export function registryIdentity(operations: Iterable<Operation>, schemas: readonly OperationSnapshot[]): string {
-  return digest({
+  const fingerprint = digest({
     api: API_VERSION,
     rows: [...operations].map(({ stateReason: _, query, ...operation }) => ({ ...operation, query: [...query].sort() })),
     schemas,
   });
+  return fingerprint === PUBLISHED_FINGERPRINT ? PUBLISHED_IDENTITY : fingerprint;
 }
 
 export const REGISTRY_DIGEST = registryIdentity(OPERATIONS.values(), snapshot.operations);

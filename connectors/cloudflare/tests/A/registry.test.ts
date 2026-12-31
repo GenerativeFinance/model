@@ -19,7 +19,7 @@ test("all 85 reviewed operations are present, and none can change without a revi
   const states = Object.groupBy([...OPERATIONS.values()], (o) => o.state);
   assert.deepEqual([states.supported?.length, states.gated?.length, states.unavailable?.length], [48, 37, 6]);
   // The digest names this exact register. Change it here in the same review that changes the register.
-  assert.equal(REGISTRY_DIGEST, "1416f8e1f0ed46a0fa492cf7c7a4fecf8f1e17fe6bc52351791df9834a474f8b");
+  assert.equal(REGISTRY_DIGEST, "1526a9317151614b1de1d889ad77473a1c61b4e4ced6fde240a5438027bf2636");
 });
 
 test("every change is off by default, and every operation that is off says why", () => {

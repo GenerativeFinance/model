@@ -1,7 +1,8 @@
 # Connector core efficiency
 
 Refs #59, #60, #61 and #118. Evidence is synthetic (`integration: mock`). Base
-`59b3665228520b40cd794d520a2095be311fb071`. Node 22.24.0, Linux x86-64 on a shared AMD EPYC
+`59b3665228520b40cd794d520a2095be311fb071`. Profiled candidate `60c1accb3878afe4e1e1e1ab6b6a0f37b60bd7de`.
+The follow-up preserves the wire register identity. Node 22.24.0, Linux x86-64 on a shared AMD EPYC
 9V74 host. No provider calls, account data or credentials were used.
 
 ## Reproduce
@@ -77,11 +78,12 @@ verification of the authorization's bounded history on every reserve.
   fail before dispatch. The current Python MCP client projection is owned by Session F. Its separate
   partial-result follow-up is [recorded in PR #293](https://github.com/GenerativeFinance/model/pull/293#issuecomment-8243828862).
 
-The identity change invalidates existing continuations and authorizations bound to the previous register.
-Open a fresh cursor. Preserve the old ledger and leave its cap spent or closed under the previous identity.
-A replacement authorization requires independent review. Roll back by reverting the connector changes and
-regenerating its references. Before using a previous connector build with a canary, reconcile the original
-file and authorization with the operator. Restoring an old file would give requests back.
+The unchanged registry retains its exact published v1 identity. The historical alias covers only the
+full fingerprint of that registry. Future schema or dispatch changes get a new identity and require a
+new cursor and independently reviewed canary authorization. A continuation issued for an unpaged list
+by an earlier connector can return `source_changed` after the upgrade. Restart that list without the
+cursor. Preserve the ledger and its spent count across upgrades and rollback. Roll back by reverting
+the connector changes and regenerating its references.
 
 A live canary requires an approved development account, trusted host approval binding and independent
 review. Qualification also needs provider entitlement and latency evidence from that authorized account.
