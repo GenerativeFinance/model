@@ -14,6 +14,19 @@
           ],
           "default": null
         },
+        "finished_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
         "limitations": {
           "default": [],
           "items": {
@@ -62,10 +75,25 @@
         },
         "scope": {
           "$ref": "#/$defs/CapabilityScope"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
         }
       },
       "required": [
         "scope",
+        "started_at",
+        "finished_at",
         "criteria",
         "package",
         "receipt",

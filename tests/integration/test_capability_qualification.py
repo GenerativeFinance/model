@@ -143,7 +143,15 @@ def assessment(target: CapabilityScope) -> Assessment:
         reviewed_at=FROM,
         expires_at=END,
     )
-    return Assessment(scope=target, criteria=criteria, package=package, receipt=receipt, review=review)
+    return Assessment(
+        scope=target,
+        started_at=FROM,
+        finished_at=FROM,
+        criteria=criteria,
+        package=package,
+        receipt=receipt,
+        review=review,
+    )
 
 
 class Registry:
@@ -202,7 +210,8 @@ def test_only_the_withdrawn_dataset_loses_readiness_and_stale_authority_holds_th
 
 
 @pytest.mark.parametrize(
-    "fault", ["mock", "criteria", "custodian", "review", "expired", "different_claim", "unknown_authority"]
+    "fault",
+    ["mock", "criteria", "custodian", "review", "expired", "different_claim", "unknown_authority", "late_criteria"],
 )
 def test_proof_cannot_be_substituted(fault: str) -> None:
     chart = scope()
@@ -217,6 +226,7 @@ def test_proof_cannot_be_substituted(fault: str) -> None:
         "review": {"review": current.review.model_copy(update={"reviewer": CUSTODIAN})},
         "expired": {"review": current.review.model_copy(update={"expires_at": NOW})},
         "different_claim": {"scope": scope("forecasting")},
+        "late_criteria": {"started_at": "2025-12-31T23:59:59Z"},
     }
     altered = current.model_copy(update=changes.get(fault, {}))
     authority = None if fault == "unknown_authority" else Registry(altered)

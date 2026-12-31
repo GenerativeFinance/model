@@ -100,6 +100,8 @@ class Measurements(Model):
 
 class Assessment(Model):
     scope: CapabilityScope
+    started_at: Timestamp | None = None
+    finished_at: Timestamp | None = None
     criteria: ScientificCriteria | None = None
     package: ReviewPackage | None = None
     receipt: QualificationReceipt | None = None
@@ -210,7 +212,12 @@ def _receipt_problems(assessment: Assessment, now: str, owner: Principal | None)
         "receipt_not_qualified": receipt.outcome != "qualified",
         "evidence_is_not_real": receipt.integration is not Integration.INTEGRATED or receipt.evidence_class not in REAL,
         "criteria_outlived": criteria is not None and receipt.valid_until > criteria.expires_at,
-        "criteria_approved_after_evaluation": criteria is not None and criteria.decided_at > receipt.valid_from,
+        "evaluation_time_unverified": assessment.started_at is None
+        or assessment.finished_at is None
+        or not assessment.started_at <= assessment.finished_at <= receipt.valid_from,
+        "criteria_approved_after_start": criteria is not None
+        and assessment.started_at is not None
+        and criteria.decided_at > assessment.started_at,
     }
     problems.extend(code for code, bad in checks.items() if bad)
     if package is None:
@@ -222,6 +229,7 @@ def _receipt_problems(assessment: Assessment, now: str, owner: Principal | None)
         or package.criteria != (criteria.digest() if criteria else None)
         or package.integration is not receipt.integration
         or package.withdrawn_checked_at > now
+        or (assessment.finished_at is not None and package.withdrawn_checked_at < assessment.finished_at)
     ):
         problems.append("review_package_binding_changed")
     if package.outcome != "qualified" or package.blockers or package.not_checked:
@@ -344,7 +352,7 @@ def _row(
         limitations=assessment.limitations if assessment else (),
         receipt=receipt.digest() if receipt else None,
         evidence_class=receipt.evidence_class if receipt else None,
-        last_evaluated_at=receipt.valid_from if receipt else None,
+        last_evaluated_at=assessment.finished_at if assessment else None,
         valid_until=valid_until,
         next="collect_or_refresh_evidence" if reasons else "owner_decision",
     )

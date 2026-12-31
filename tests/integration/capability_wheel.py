@@ -92,6 +92,7 @@ def main() -> None:
     if not Path(gefi_model.__file__ or "").resolve().is_relative_to(Path(sys.prefix).resolve()):
         raise RuntimeError("install the wheel in a separate environment before running the rehearsal")
     outputs = {}
+    normalized = {}
     timings = []
     for example in reversed(EXAMPLES) if options.reverse else EXAMPLES:
         asked = input_for(example)
@@ -115,17 +116,18 @@ def main() -> None:
             name="numeric_errors", numerator=0, denominator=1
         ):
             raise RuntimeError(f"synthetic numeric counterexample for {example.model}")
+        outputs[example.model] = report.to_wire()
         stable = report.model_dump(mode="json")
         del stable["asked_at"]
         for item in stable["rows"]:
             if item["measurements"] is not None:
                 item["measurements"]["latency_ms_p95"] = None
                 item["measurements"]["latency_cases"] = None
-        outputs[example.model] = stable
+        normalized[example.model] = stable
     print(json.dumps({
         "integration": "mock", "product_revision": PRODUCT, "cases": len(EXAMPLES),
         "arms": {"deterministic": "two_synthetic_scalar_controls", "retrieval_assisted": "not_run", "ml": "not_run"},
-        "stable_digest": digest(outputs), "cli_elapsed_ms": timings, "matrices": outputs,
+        "stable_digest": digest(normalized), "cli_elapsed_ms": timings, "matrices": outputs,
     }, indent=2))  # fmt: skip
 
 
