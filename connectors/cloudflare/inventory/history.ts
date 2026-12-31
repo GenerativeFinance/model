@@ -565,7 +565,10 @@ export class History {
       loaded = {
         node: (ref) => {
           if (graph !== undefined) return graph.node(ref);
-          byRef ??= new Map(snapshot.nodes.map((node) => [node.ref, node]));
+          if (byRef === undefined) {
+            byRef = new Map();
+            for (const node of snapshot.nodes) byRef.set(node.ref, node);
+          }
           return byRef.get(ref);
         },
         get graph() {

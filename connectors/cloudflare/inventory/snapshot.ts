@@ -75,7 +75,7 @@ export function sealSnapshot(body: SnapshotBody): Snapshot {
   const sorted: SnapshotBody = {
     ...body,
     nodes: [...body.nodes].sort((a, b) => compareText(a.ref, b.ref)),
-    edges: sortedBy(body.edges, edgeKey),
+    edges: [...body.edges].sort(compareEdges),
     unresolved: sortedBy(body.unresolved, digestOf),
     cells: [...body.cells].sort((a, b) => compareText(a.id, b.id)),
     gaps: sortedBy(body.gaps, digestOf),
@@ -204,6 +204,12 @@ function wellFormedNode(node: unknown): node is ResourceNode {
 
 function isKind(value: unknown): value is ResourceKind {
   return (RESOURCE_KINDS as readonly unknown[]).includes(value);
+}
+
+/** Order by the same fields and delimiters as edgeKey without building a key for each comparison. */
+function compareEdges(a: ResourceEdge, b: ResourceEdge): number {
+  if (a.from.length !== b.from.length) return compareText(edgeKey(a), edgeKey(b));
+  return compareText(a.from, b.from) || (a.kind === b.kind ? compareText(a.to, b.to) : compareText(`${a.kind}|`, `${b.kind}|`));
 }
 
 function sortedBy<T>(items: readonly T[], key: (item: T) => string): readonly T[] {
