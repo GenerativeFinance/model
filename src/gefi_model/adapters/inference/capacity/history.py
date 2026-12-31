@@ -40,7 +40,19 @@ KEY = b"synthetic-key-of-one-local-worker"
 MODEL = "5" * 64
 
 
-class Plain(Coordinator):
+class ScanPending(Coordinator):
+    """Indexed history with the previous full active-queue walk, for a paired local measurement."""
+
+    def _index(self) -> None:
+        for name, columns in INDEXES.items():
+            if name != "jobs_waiting_profile":
+                self.db.execute(f"CREATE INDEX IF NOT EXISTS {name} ON jobs {columns}")
+
+    def _pending(self, worker: Record) -> sqlite3.Cursor:
+        return self.db.execute("SELECT * FROM jobs WHERE state = 'queued' ORDER BY position")
+
+
+class Plain(ScanPending):
     """Reads every job for each question and keeps no index. Slow, short and easy to check."""
 
     def _index(self) -> None:
@@ -130,19 +142,37 @@ def _spread(times: list[int]) -> Record:
     return {"p50_us": p50, "p95_us": p95, "max_us": ordered[-1] // 1000}
 
 
-def measure(finished: int, plain: bool, rounds: int = ROUNDS) -> Record:
+def measure(
+    finished: int, plain: bool, rounds: int = ROUNDS, *, mixed: bool = False, scan_pending: bool = False
+) -> Record:
     """One process for one case, so that its peak memory is its own."""
     clock, decoded = [0], [0]
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder, "queue.db")
-        make: type[Coordinator] = Plain if plain else Coordinator
+        make: type[Coordinator] = Plain if plain else ScanPending if scan_pending else Coordinator
         worker = {"key": KEY, "host_id": "a", "kinds": list(KINDS), "slots": 2, "profiles": [MODEL]}
-        options: Any = {"hosts": {"a": 1 << 40}, "workers": {"w1": worker}, "now_ms": lambda: clock[0]}
+        workers = {"w1": worker}
+        if mixed:
+            workers = {
+                "w1": {**worker, "kinds": ["inference"]},
+                "unused": {**worker, "profiles": ["6" * 64]},
+            }
+        options: Any = {"hosts": {"a": 1 << 40}, "workers": workers, "now_ms": lambda: clock[0]}
         queue: Coordinator = Plain(path, **options)
         clock[0] = fill(queue, finished)
-        for number in range(finished, finished + WAITING):
+        for offset in range(500 if mixed else WAITING):
+            number = finished + offset
             clock[0] += 1
-            queue.submit(_manifest(number), tenant=f"t{number % TENANTS}", project=f"p{number % PROJECTS}")
+            manifest = _manifest(number)
+            if mixed:
+                eligible = offset % 11 == 0
+                execution = not eligible and offset % 5 == 4
+                manifest = manifest | {
+                    "kind": "execution" if execution else "inference",
+                    "profile_digest": None if execution else MODEL if eligible else "6" * 64,
+                    "weight_bytes": 0 if execution else 1 << 32,
+                }
+            queue.submit(manifest, tenant=f"t{number % TENANTS}", project=f"p{number % PROJECTS}")
         queue.db.execute("VACUUM")
         queue.close()
         before = path.stat().st_size
@@ -203,6 +233,9 @@ def measure(finished: int, plain: bool, rounds: int = ROUNDS) -> Record:
         run_ns = time.perf_counter_ns() - begun
         waits.sort()
         counts = {}
+        statements: list[str] = []
+        if mixed:
+            queue.db.set_trace_callback(statements.append)
         queue.db.set_progress_handler(step, 100)
         setattr(json, "loads", loads)  # noqa: B010 - a type checker would refuse the assignment
         try:
@@ -215,11 +248,24 @@ def measure(finished: int, plain: bool, rounds: int = ROUNDS) -> Record:
                 counts[name] = {"database_steps": steps[0], "manifests_decoded": decoded[0]}
         finally:
             setattr(json, "loads", plainly)  # noqa: B010
+            queue.db.set_trace_callback(None)
+            queue.db.set_progress_handler(None, 0)
+        pending = next(
+            (
+                sql
+                for sql in statements
+                if sql.startswith(
+                    ("SELECT jobs.* FROM json_each", "SELECT * FROM jobs WHERE state = 'queued' ORDER BY position")
+                )
+            ),
+            None,
+        )
+        query_plan = [] if pending is None else [row[3] for row in queue.db.execute("EXPLAIN QUERY PLAN " + pending)]
         damage = queue.check()
         queue.close()
     return {
         "finished_jobs": finished,
-        "way": "whole_history" if plain else "indexed",
+        "way": "whole_history" if plain else "active_scan" if scan_pending else "indexed",
         "outlook": {**_spread(cases["outlook"]), "lock": _spread(locks["outlook"]), **counts["outlook"]},
         "claim": {**_spread(cases["claim"]), "lock": _spread(locks["claim"]), **counts["claim"]},
         "queue_wait_p95_ms": waits[(rounds * 95 - 1) // 100],
@@ -234,6 +280,7 @@ def measure(finished: int, plain: bool, rounds: int = ROUNDS) -> Record:
         * (1 if platform.system() == "Darwin" else 1024),
         "answers_digest": digest(SCHEMA, {"answers": answers}),
         "damage": damage,
+        **({"pending_query_plan": query_plan} if mixed else {}),
     }
 
 

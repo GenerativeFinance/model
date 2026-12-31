@@ -95,10 +95,12 @@ _ADDED = (
 # second copy that could disagree. SQLite changes an index together with its row. Without the indexes every answer is
 # the same and only takes longer, and an earlier version of this file can go on using the queue.
 _KIND = "json_extract(manifest, '$.kind')"
+_QUEUE_PROFILE = "COALESCE(json_extract(manifest, '$.profile_digest'), '')"
 INDEXES = {
-    "jobs_history": f"{_KIND}, state, finished_ms, position, started_ms",
-    "jobs_tenant_turn": "tenant, started_ms",
-    "jobs_project_turn": "tenant, project, started_ms",
+    "jobs_history": f"({_KIND}, state, finished_ms, position, started_ms)",
+    "jobs_tenant_turn": "(tenant, started_ms)",
+    "jobs_project_turn": "(tenant, project, started_ms)",
+    "jobs_waiting_profile": f"({_QUEUE_PROFILE}, position) WHERE state = 'queued'",
 }
 MAX_SAMPLES = 1000
 
@@ -232,7 +234,7 @@ class Coordinator:
         """Each index is built whole or not at all, so an interrupted start leaves nothing half done."""
         try:
             for name, columns in INDEXES.items():
-                self.db.execute(f"CREATE INDEX IF NOT EXISTS {name} ON jobs ({columns})")
+                self.db.execute(f"CREATE INDEX IF NOT EXISTS {name} ON jobs {columns}")
         except sqlite3.OperationalError as error:
             if "malformed JSON" not in str(error):
                 raise
@@ -567,6 +569,21 @@ class Coordinator:
         self._event("registered", None, body["worker_id"], None, body["instance"])
         return {"status": "registered"}
 
+    def _pending(self, worker: Record) -> sqlite3.Cursor:
+        """List compatible profiles in submission order before decoding their manifests in Python.
+
+        A validated execution job has no profile; an inference job always has a nonempty profile digest.
+        The partial index is maintained with the job's state, and SQLite can answer the same query without it.
+        """
+        profiles = set(worker["profiles"]) if "inference" in worker["kinds"] else set()
+        if "execution" in worker["kinds"]:
+            profiles.add("")
+        return self.db.execute(
+            f"SELECT jobs.* FROM json_each(?) AS allowed CROSS JOIN jobs "  # noqa: S608 - values are bound
+            f"WHERE jobs.state = 'queued' AND {_QUEUE_PROFILE} = allowed.value ORDER BY jobs.position",
+            (canonical(sorted(profiles)).decode(),),
+        )
+
     def _claim(self, body: Record, worker: Record) -> Record:
         need_keys(body["data"], "claim", ("resident", "pressure"))
         resident = body["data"]["resident"]
@@ -604,7 +621,7 @@ class Coordinator:
             within[row["tenant"], row["project"]] = within.get((row["tenant"], row["project"]), 0) + 1
         most = self.admission.tenant_running
         queued: list[Record] = []
-        for row in self.db.execute("SELECT * FROM jobs WHERE state = 'queued' ORDER BY position"):
+        for row in self._pending(worker):
             if most is not None and running.get(row["tenant"], 0) >= most:
                 continue
             manifest = json.loads(row["manifest"])
