@@ -188,6 +188,10 @@ def test_exact_scope_and_missing_rows_never_authorize_unrelated_work() -> None:
     assert capability_matrix(request(changed, evidence=(assessed,)), NOW, authority=Registry(assessed)).rows[
         0
     ].blockers == ("assessment_missing",)
+    new_version = PROFILE.model_copy(update={"version": "2.0.0"})
+    different = chart.model_copy(update={"specialist": new_version})
+    asked = CapabilityRequest(specialist=new_version, targets=(Target(scope=different),), assessments=(assessed,))
+    assert capability_matrix(asked, NOW, authority=Registry(assessed)).rows[0].blockers == ("assessment_missing",)
 
 
 def test_only_the_withdrawn_dataset_loses_readiness_and_stale_authority_holds_the_entire_read() -> None:

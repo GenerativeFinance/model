@@ -69,7 +69,8 @@ def input_for(example: Example) -> CapabilityRequest:
         features=digest("fixture-features"),
         benchmark=digest([example.question, "synthetic-v1"]),
     )
-    target = Target(scope=scope, blockers=(example.missing,) if example.missing else ())
+    blockers = ("owner_not_verified",)
+    target = Target(scope=scope, blockers=(*blockers, example.missing) if example.missing else blockers)
     totals: tuple[Assessment, ...] = ()
     if example.values is not None:
         first, second = example.values
