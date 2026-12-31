@@ -1,0 +1,135 @@
+{
+  "run": {
+    "consumed": {
+      "engine_calls": 0,
+      "model_calls": 0,
+      "model_tokens": 0,
+      "unknown_calls": 0
+    },
+    "contract": "gefi.model.specialist-run.v1",
+    "delivered": "951ea828f04fbf9cd757be905cf03772566d786c6361452811de976db75360e7",
+    "integration": "mock",
+    "outcome": "explained",
+    "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+    "qualifies": "nothing",
+    "run_key": "saved-run-fixture",
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "model_id": "GF-M38",
+      "model_version": "fixture-1",
+      "principal": "fixture-reader",
+      "purpose": "chart_rehearsal",
+      "query_id": "query-1",
+      "tenant": "fixture-tenant"
+    },
+    "steps": [
+      {
+        "evidence": [],
+        "integration": null,
+        "refused": [],
+        "state": "held",
+        "step": "identity",
+        "unavailable": []
+      },
+      {
+        "evidence": [],
+        "integration": null,
+        "refused": [],
+        "state": "held",
+        "step": "rights",
+        "unavailable": []
+      },
+      {
+        "evidence": [],
+        "integration": null,
+        "refused": [],
+        "state": "held",
+        "step": "selection",
+        "unavailable": []
+      },
+      {
+        "evidence": [],
+        "integration": null,
+        "refused": [],
+        "state": "held",
+        "step": "calculation",
+        "unavailable": []
+      },
+      {
+        "evidence": [],
+        "integration": null,
+        "refused": [],
+        "state": "held",
+        "step": "inference",
+        "unavailable": []
+      },
+      {
+        "evidence": [],
+        "integration": null,
+        "refused": [],
+        "state": "held",
+        "step": "explanation",
+        "unavailable": []
+      },
+      {
+        "evidence": [],
+        "integration": null,
+        "refused": [],
+        "state": "held",
+        "step": "delivery",
+        "unavailable": []
+      }
+    ],
+    "task_digest": "7710702e3f615d74a45841cd9bec53e1c5f28cb15edd899a39ce0f6cd83d414c"
+  },
+  "task": {
+    "budget": {
+      "engine_calls": 1,
+      "model_calls": 1,
+      "model_tokens": 2000,
+      "output_bytes": 262144,
+      "wall_ms": 60000
+    },
+    "contract": "gefi.model.specialist-task.v1",
+    "currency": "USD",
+    "entity": "demo-company",
+    "evidence": [
+      {
+        "digest": "8bd237efce928523538c25952438ddceb0007237311761e0cf31adb6aa9f896e",
+        "name": "note"
+      }
+    ],
+    "period": "2026",
+    "pins": [
+      {
+        "digest": "d8fa4877e50e68878207aae5b3865ca9b570291b8275aaa1f3d76ab66d4ae46b",
+        "name": "engine"
+      },
+      {
+        "digest": "c6b756ae70c7a54d6f0e49589ae8e968bca5dea37e8f4353b2e50743e8b5dd80",
+        "name": "model"
+      },
+      {
+        "digest": "7354dfc7bb625c40df3f7a48c460f3bfa851249095025ae9df68490bdefece68",
+        "name": "policy"
+      },
+      {
+        "digest": "6fadad97981dbda393dabd5b1f9364ce79b0e9513868502f2f984e809e0c8bef",
+        "name": "profile"
+      }
+    ],
+    "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+    "question": "How long is our runway?",
+    "run_key": "saved-run-fixture",
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "model_id": "GF-M38",
+      "model_version": "fixture-1",
+      "principal": "fixture-reader",
+      "purpose": "chart_rehearsal",
+      "query_id": "query-1",
+      "tenant": "fixture-tenant"
+    },
+    "specialist": "gf-m38-rehearsal"
+  }
+}

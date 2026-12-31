@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Annotated, Literal, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Annotated, Literal, Protocol, runtime_checkable
 
 from pydantic import Field
 
@@ -29,7 +29,13 @@ from gefi_model.contracts import (
     ToolRequest,
     ToolResult,
 )
-from gefi_model.contracts.common import Digest, Model, RepoPath, ShortText
+from gefi_model.contracts.chart import ChartEvidence, ChartOrigin, ChartQuestion, ChartScope, ChartView, PinnedRecord
+from gefi_model.contracts.chart_explanation import ChartExplanation, Clarification, Refusal
+from gefi_model.contracts.common import Digest, Model, RepoPath, ShortText, Timestamp
+
+if TYPE_CHECKING:
+    from gefi_model.controller.chart_workflow import ChartRequest
+    from gefi_model.controller.specialist_run import SpecialistRun, SpecialistTask
 
 
 @runtime_checkable
@@ -390,3 +396,77 @@ class Forge(Component, Protocol):
         ...
 
     def comment(self, repo: str, number: int, body: str) -> None: ...
+
+
+ChartIntent = Literal["describe", "compare", "interpret", "scenario", "forecast", "other"]
+
+
+@dataclass(frozen=True)
+class ChartActor:
+    """Authenticated session identity supplied by the host, separate from the request body."""
+
+    tenant: str
+    principal: str
+    purpose: str
+
+
+@dataclass(frozen=True)
+class ChartAccess:
+    scope: ChartScope
+    origin: ChartOrigin
+    view: PinnedRecord
+    expires_at: Timestamp
+
+
+@dataclass(frozen=True)
+class ChartGrant(ChartAccess):
+    evidence_digest: str
+
+
+@dataclass(frozen=True)
+class NoChart(ChartAccess):
+    """The source explicitly records no chart for this authorized model and view."""
+
+
+@dataclass(frozen=True)
+class ChartInput:
+    view: ChartView
+    evidence: ChartEvidence
+    saved_run: tuple[SpecialistTask, SpecialistRun] | None = None
+
+
+@dataclass(frozen=True)
+class ChartPlan:
+    """A read-only proposal to be checked by the independent verification adapter."""
+
+    question_digest: str
+    intent: ChartIntent
+    proposal: bytes
+
+
+@dataclass(frozen=True)
+class ChartProof:
+    explanation: ChartExplanation
+    calculations: frozenset[str] = frozenset()
+
+
+class ChartPorts(Protocol):
+    """Trusted adapters. Use the same deadline for all calls, including current-authority reads."""
+
+    def authorize(self, actor: ChartActor, request: ChartRequest, *, deadline: float) -> ChartGrant | NoChart | None:
+        """Resolve current rights and revision pins. None is a denial with no accessible resource identity."""
+        ...
+
+    def read(self, grant: ChartGrant, *, deadline: float) -> ChartInput:
+        """Resolve an authorized recording or exact saved run. Never substitute another source."""
+        ...
+
+    def route(
+        self, question: ChartQuestion, source: ChartInput, *, deadline: float
+    ) -> ChartPlan | Clarification | Refusal:
+        """Route inside the selected window; never grant a calculation or a forecast."""
+        ...
+
+    def verify(self, question: ChartQuestion, source: ChartInput, plan: ChartPlan, *, deadline: float) -> ChartProof:
+        """Produce independently checked claims and receipt subjects. No unverified model prose."""
+        ...

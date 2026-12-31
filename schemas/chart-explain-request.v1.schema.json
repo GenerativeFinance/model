@@ -1,0 +1,152 @@
+{
+  "$defs": {
+    "ChartOrigin": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "recorded_view",
+            "specialist_run"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "digest",
+        "kind"
+      ],
+      "title": "ChartOrigin",
+      "type": "object"
+    },
+    "PinnedRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "digest"
+      ],
+      "title": "PinnedRecord",
+      "type": "object"
+    },
+    "RowRange": {
+      "additionalProperties": false,
+      "description": "Absolute row ordinals in the recorded view, zero-based and half-open.",
+      "properties": {
+        "start": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "stop": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Stop",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "stop"
+      ],
+      "title": "RowRange",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:chart-explain-request:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "budget_ms": {
+      "default": 2000,
+      "maximum": 10000,
+      "minimum": 1,
+      "title": "Budget Ms",
+      "type": "integer"
+    },
+    "contract": {
+      "const": "gefi.model.chart-explain-request.v1",
+      "default": "gefi.model.chart-explain-request.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "model_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "model_version": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Model Version",
+      "type": "string"
+    },
+    "origin": {
+      "$ref": "#/$defs/ChartOrigin"
+    },
+    "question": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+    },
+    "request_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "rows": {
+      "$ref": "#/$defs/RowRange"
+    },
+    "series": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+        "type": "string"
+      },
+      "maxItems": 12,
+      "title": "Series",
+      "type": "array"
+    },
+    "view": {
+      "$ref": "#/$defs/PinnedRecord"
+    }
+  },
+  "required": [
+    "contract",
+    "request_id",
+    "model_id",
+    "model_version",
+    "origin",
+    "view",
+    "series",
+    "rows",
+    "question",
+    "budget_ms"
+  ],
+  "title": "ChartRequest",
+  "type": "object"
+}

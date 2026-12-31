@@ -1,0 +1,227 @@
+{
+  "calculation_subjects": [
+    "07a4e31eaf9f7e15f7f87325c6d560c17004da47ec28af49a00e71937686a520"
+  ],
+  "evidence": {
+    "contract": "gefi.model.chart-evidence.v1",
+    "records": [
+      {
+        "cells": [
+          {
+            "locator": "rows/0/values/0",
+            "row": 0,
+            "series": "valuation"
+          },
+          {
+            "locator": "rows/1/values/0",
+            "row": 1,
+            "series": "valuation"
+          }
+        ],
+        "id": "record.1",
+        "known_at": "2026-03-01T00:00:00Z",
+        "source": {
+          "digest": "878cd2ca15d7dcac9516305c4e65433c3576719b5fa25f4a18be878504de00ff",
+          "id": "gf-m55-example"
+        }
+      }
+    ],
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "1a7652e5492c53581158d0774ae88662f04e0c08b82204348c5cdbb3494dbac8",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "cae88823e0a63cef684f76337b341c4dd913863c045c87444583d6bc78e16617",
+        "id": "gf-m55-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M55",
+        "register_digest": "52e796ff583054545522b6ec0e0d1ab7453837a5b28223f105b44f09859ccb42",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "view_digest": "3252174ab018e0b28220ba7b354b4d9283d0d939372271f5b14123f5d3eef7d9"
+  },
+  "explanation": {
+    "contract": "gefi.model.chart-explanation.v1",
+    "outcome": {
+      "claims": [
+        {
+          "engine_digest": "8c124023d8fce9a3a47caa14dac2ba46b9823da2a7800be737fd151bd806ecab",
+          "id": "difference",
+          "kind": "calculated",
+          "limitations": [
+            "The comparison applies to the two cited chart values."
+          ],
+          "operation": "difference",
+          "quantity": {
+            "unit": {
+              "code": "currency",
+              "currency": "USD",
+              "minor_digits": 2
+            },
+            "value": "75"
+          },
+          "receipt_digest": "31a509117470d02d0b8fe1b80867e79e2085559f16bf3576907deab45648cf8c",
+          "support": [
+            {
+              "cell": {
+                "row": 0,
+                "series": "valuation"
+              },
+              "evidence_id": "record.1"
+            },
+            {
+              "cell": {
+                "row": 1,
+                "series": "valuation"
+              },
+              "evidence_id": "record.1"
+            }
+          ]
+        }
+      ],
+      "status": "answered"
+    },
+    "qualifies": "nothing",
+    "question_digest": "f4de0948157edee0c38d5eeb6a0fe04d754921bb659d88102f56240353113a9f",
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "1a7652e5492c53581158d0774ae88662f04e0c08b82204348c5cdbb3494dbac8",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "cae88823e0a63cef684f76337b341c4dd913863c045c87444583d6bc78e16617",
+        "id": "gf-m55-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M55",
+        "register_digest": "52e796ff583054545522b6ec0e0d1ab7453837a5b28223f105b44f09859ccb42",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    }
+  },
+  "question": {
+    "contract": "gefi.model.chart-question.v1",
+    "intent": "compare",
+    "question": "How much larger is the first method's displayed value?",
+    "rows": {
+      "start": 0,
+      "stop": 2
+    },
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "1a7652e5492c53581158d0774ae88662f04e0c08b82204348c5cdbb3494dbac8",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "cae88823e0a63cef684f76337b341c4dd913863c045c87444583d6bc78e16617",
+        "id": "gf-m55-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M55",
+        "register_digest": "52e796ff583054545522b6ec0e0d1ab7453837a5b28223f105b44f09859ccb42",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "series": [
+      "valuation"
+    ],
+    "view": {
+      "digest": "3252174ab018e0b28220ba7b354b4d9283d0d939372271f5b14123f5d3eef7d9",
+      "id": "gf-m55-chart"
+    }
+  },
+  "view": {
+    "axis": {
+      "kind": "category",
+      "labels": [
+        "Method A",
+        "Method B"
+      ]
+    },
+    "contract": "gefi.model.chart-view.v1",
+    "origin": {
+      "digest": "3931d72d3fdcdf2266030299d37289ddea043bb1ac777302d1181dab3521d012",
+      "id": "gf-m55-chart",
+      "kind": "recorded_view"
+    },
+    "row_range": {
+      "start": 0,
+      "stop": 2
+    },
+    "rows": [
+      {
+        "axis": "Method A",
+        "values": [
+          "11025"
+        ]
+      },
+      {
+        "axis": "Method B",
+        "values": [
+          "10950"
+        ]
+      }
+    ],
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "1a7652e5492c53581158d0774ae88662f04e0c08b82204348c5cdbb3494dbac8",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "cae88823e0a63cef684f76337b341c4dd913863c045c87444583d6bc78e16617",
+        "id": "gf-m55-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M55",
+        "register_digest": "52e796ff583054545522b6ec0e0d1ab7453837a5b28223f105b44f09859ccb42",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "series": [
+      {
+        "id": "valuation",
+        "label": "Valuation",
+        "role": "result",
+        "scenario": null,
+        "unit": {
+          "code": "currency",
+          "currency": "USD",
+          "minor_digits": 2
+        },
+        "visible": true
+      }
+    ],
+    "sources": [
+      {
+        "digest": "878cd2ca15d7dcac9516305c4e65433c3576719b5fa25f4a18be878504de00ff",
+        "id": "gf-m55-example"
+      }
+    ],
+    "transformations": [
+      {
+        "kind": "subset",
+        "receipt_digest": "b86f80e12cae75d4f1bcad24355966e43c1d1daf68c131883ed034468d772524"
+      }
+    ],
+    "view_id": "gf-m55-chart"
+  }
+}
