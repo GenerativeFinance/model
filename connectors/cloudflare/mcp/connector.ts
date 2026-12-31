@@ -8,9 +8,10 @@ import { API_VERSION, CONTRACT, ConnectorError, isToolName, REASONS, REGISTRY_DI
 import type { AuditRecord, Clock, FailureResult, HostContext, Invoke, Json, Ports, Reason, ToolName } from '../index.ts';
 import { LIMITS, type CallContext, type FailureCode, type Grant, type Host, type JsonRecord, type Limits, type LogEntry, type ToolDefinition } from './server.ts';
 
-const GENERATED = new URL('../contracts/v1/generated/', import.meta.url);
 const document = (name: string): JsonRecord => {
-  const { $schema: _, ...schema } = JSON.parse(readFileSync(new URL(name, GENERATED), 'utf8')) as JsonRecord;
+  // The package ships these files next to dist/ and exposes them through the same export used by SDK consumers.
+  const file = new URL(import.meta.resolve(`@generativefinance/cloudflare-connector/schemas/${name}`));
+  const { $schema: _, ...schema } = JSON.parse(readFileSync(file, 'utf8')) as JsonRecord;
   return schema;
 };
 

@@ -21,3 +21,7 @@
 ## Repeat the rehearsal
 
 From `connectors/cloudflare`, run `node docs/runbooks/drill.ts` and the Session F client and HTTP checks. The scripted drill and process interruptions use local synthetic data. A second operator must still run this independently. Give them a lost-response case and a rollback whose schema has changed. Record the time to reconcile the job, the decision to hold or decline the rollback, and the role of the next person who can decide.
+
+For a failure limited to the packaged stdio client, use the [installed-file rehearsal](../reference/setup.md#verify-the-installed-files).
+It starts a fresh child and intentionally interrupts it after read-only requests. The operator should see a closed
+session, repeat discovery on a new connection, and read successfully. It supplies no recovery evidence for any change.

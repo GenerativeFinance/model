@@ -13,7 +13,8 @@ import { ACCOUNT, ZONE } from '../simulator/world.ts';
 
 /** Loaded by name, so that this file also type-checks where a session is absent. */
 async function optional(path: string): Promise<any> {
-  const url = new URL(`../${path}`, import.meta.url).href;
+  const extension = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
+  const url = new URL(`../${path}${extension}`, import.meta.url).href;
   try { return await import(url); } catch (error) {
     if ((error as { code?: string }).code === 'ERR_MODULE_NOT_FOUND' && (error as { url?: string }).url === url) return null;
     throw error;
@@ -28,7 +29,7 @@ const CODES: Readonly<Record<number, string>> = { 400: 'internal', 401: 'denied'
 /** Session C's scan through the smallest possible HTTP adapter. Null while Session C is absent. */
 export async function simulatedScan({ project, profile, env, side }: Assignment, scenario: Scenario, revoked = false): Promise<any> {
   const [scanner, operations, workers, storage, compute, edge] = await Promise.all(
-    ['inventory/scan.ts', 'inventory/operations.ts', 'workers/read/index.ts', 'storage/read/index.ts', 'compute/read/index.ts', 'edge/read/index.ts'].map(optional));
+    ['inventory/scan', 'inventory/operations', 'workers/read/index', 'storage/read/index', 'compute/read/index', 'edge/read/index'].map(optional));
   if (!scanner) return null;
   const provider = new SimulatedProvider(scenario);
   const asked: string[] = [];
@@ -60,7 +61,7 @@ export async function simulatedScan({ project, profile, env, side }: Assignment,
 export async function peerHandlers(assignment: Assignment, scenario: Scenario, checks: ReadonlyMap<string, object> = new Map(), cases: CaseStore | null = null): Promise<ToolHandlers> {
   const { ConnectorError } = await import('../contracts/v1/errors.ts');
   const failure = (reason: Reason): Error => new ConnectorError(reason);
-  const [inventory, monitoring] = await Promise.all(['inventory/handlers.ts', 'metrics/connector.ts'].map(optional));
+  const [inventory, monitoring] = await Promise.all(['inventory/handlers', 'metrics/connector'].map(optional));
   const handlers: Record<string, unknown> = monitoring ? { ...monitoring.createHandlers({ fail: failure, checks, ...(cases ? { draft: cases.find } : {}) }) } : {};
   // Without drafts it could only refuse, so it is not offered at all.
   if (!cases) delete handlers['cf_incident'];

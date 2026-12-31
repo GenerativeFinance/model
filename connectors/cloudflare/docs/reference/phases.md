@@ -5,6 +5,26 @@
 
 An answer is not a permission. `authorizes` is always `false`, and a person decides about each operation elsewhere.
 
+## Offline readiness report
+
+From a clean checkout in `connectors/cloudflare`, run:
+
+```bash
+node evaluation/report.ts --subject=stack --revision="$(git rev-parse HEAD)"
+```
+
+Read `readiness.phases` for the five ordered rows. Each row lists the predecessor, review and qualification blockers,
+plus the required sample size, threshold, offline counts and qualification status for each requirement. Inventory,
+permission refusals, audit receipts, deployment readback, recovery and duplicate effects have offline controls. A
+`mock_only` result is a passing simulation against that requirement. `incomplete` has observations below the required
+denominator or missing critical-miss counts. `not_run` has no observations for that requirement. The offline report
+cannot assess CI or record a trusted human decision. Read exact hosted evidence separately using the
+[CI evidence procedure](evidence.md).
+
+The suite does not use a count of supervised workflows as a count of approved production actions. It leaves live
+canaries, an approved deployment lab, separately labelled security cases and adjudication, owner approvals, and
+independent capped shadow windows open. The phase thresholds and independent review requirements remain those in #48.
+
 ## Order
 
 | Phase | Needs first | Then needs, with live evidence where #48 asks for it |
