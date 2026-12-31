@@ -90,8 +90,33 @@ test("a controller request becomes a tool call only inside its lease and capabil
     [{ contract: "gefi.model.tool-request.v2" }, "unsupported_version"], [{ tool_version: "2" }, "unsupported_version"], [{ tool: "node-test" }, "unknown_tool"],
     [{ capability: "test_execute" }, "capability_missing"], [{ principal: { kind: "human", id: "owner" } }, "context_untrusted"],
     [{ fencing_token: 2 }, "context_expired"], [{ expires_at: "2025-12-31T00:00:00Z" }, "context_expired"], [{ issued_at: "later" }, "context_expired"],
-    [{ write_paths: ["a.ts"] }, "request_malformed"], [{ tool: "cf_apply" }, "approval_required"],
+    [{ write_paths: ["a.ts"] }, "request_malformed"], [{ read_paths: {} }, "request_malformed"],
+    [{ write_paths: "a.ts" }, "request_malformed"], [{ read_paths: null }, "request_malformed"],
+    [{ arguments: { ...common(), ref: "ref-a", view: "summary", operationId: "dns.records.delete" } }, "request_malformed"],
+    [{ arguments: { ...common(), version: 2, ref: "ref-a", view: "summary" } }, "unsupported_version"],
+    [{ arguments: { ...common(), ref: "ref-a", view: "unregistered" } }, "request_malformed"],
+    [{ tool: "cf_apply" }, "approval_required"],
   ] as const) assert.throws(() => callFromGefi(request(over), rules), refused(reason), JSON.stringify(over));
+});
+
+test("the namespaced controller version accepts only its authorized read and planning forms", () => {
+  const controller = { tool_version: "cloudflare.v1", capability: "infra_read" };
+  const host = { ...rules, capabilities: new Set(["infra_read", "infra_plan"]) };
+  const call = callFromGefi(request(controller), host);
+  assert.equal(call.tool, "cf_inspect");
+  assert.equal(call.requestDigest, digest(request(controller)));
+  assert.throws(() => callFromGefi(request({ ...controller, capability: "infra_plan" }), host), refused("capability_missing"));
+  assert.throws(() => callFromGefi(request({ ...controller, tool_version: "cloudflare.v2" }), host), refused("unsupported_version"));
+  assert.equal(callFromGefi(request({ ...controller, tool: "cf_job", arguments: { ...common(), jobRef: "job-1", action: "status" } }), host).tool, "cf_job");
+  for (const [tool, capability, args] of [
+    ["cf_job", "infra_read", { jobRef: "job-1", action: "stop" }],
+    ["cf_incident", "infra_plan", { findingRefs: ["finding-1"], timelineDigest: D, approvalRef: "approval-1", mode: "submit" }],
+  ] as const) {
+    for (const tool_version of ["1", "cloudflare.v1"]) {
+      assert.throws(() => callFromGefi(request({ tool, capability, tool_version, arguments: { ...common(), ...args } }), host),
+        refused("approval_required"));
+    }
+  }
 });
 
 test("results keep their meaning for the controller", async () => {
@@ -101,6 +126,9 @@ test("results keep their meaning for the controller", async () => {
   const good = await connector.invoke(demoContext(), { tool, input }, demoPorts(new MockTransport([ok(WORKER_SETTINGS)])));
   const mapped = resultToGefi(good, facts) as Record<string, Json>;
   assert.deepEqual([mapped["status"], mapped["failure"], mapped["integration"]], ["succeeded", null, "mock"]);
+  assert.deepEqual(mapped["output"], JSON.parse(canonical(good)));
+  assert.deepEqual(mapped["artifacts"], [{ media_type: "application/json", name: "cloudflare-result.json",
+    sha256: digest(good), size_bytes: Buffer.byteLength(canonical(good)) }]);
   const fail = (reason: Reason): Result => ({
     ...good, tool: null, status: "error", error: { code: REASONS[reason][0], reason, message: REASONS[reason][1], retryable: true, retryAfterMs: null },
   } as unknown as Result);

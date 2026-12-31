@@ -124,8 +124,9 @@ export class SqliteCanaryLedger implements CanaryLedger {
       }
       if (!(now >= row.starts_ms)) throw new ConnectorError("remote_disabled");
       const usage = this.#usage(key, row);
-      const last = Math.max(0, ...usage.requests.map((each) => Date.parse(each.at)));
-      if (now < last - DRIFT_MS) throw new ConnectorError("dependency_failed");
+      for (const request of usage.requests) {
+        if (now < Date.parse(request.at) - DRIFT_MS) throw new ConnectorError("dependency_failed");
+      }
       const reason = spent(usage, Math.min(limit, row.request_limit), operation);
       if (reason) throw new ConnectorError(reason);
       const reservation = usage.requests.length + 1;

@@ -1,7 +1,7 @@
 /** Write the reference in `architecture/reference/` from the code: `node architecture/generate.ts [--check]`. */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
-import { API_VERSION, CanaryConfig, ELIGIBLE, OPERATIONS, REASONS, REGISTRY_DIGEST, TOOL_NAMES, TOOLS } from "../index.ts";
+import { API_VERSION, CanaryConfig, ELIGIBLE, OPERATIONS, READS, REASONS, REGISTRY_DIGEST, TOOL_NAMES, TOOLS } from "../index.ts";
 import { ChangePlan, StepPlan } from "../contracts/v1/change.ts";
 import { snapshot } from "../registry/registry.ts";
 import { PROPOSALS } from "../registry/proposals.ts";
@@ -70,14 +70,13 @@ ${table(["Part", "Version", "Where it is pinned"], [
   ["Operation registry", `\`${REGISTRY_DIGEST}\``, "Every result names it"],
 ])}
 
-${table(["Document", "Read by this version", "Notes"], [
-  ["Tools, results", "1", "A digest per tool is in `contracts/v1/generated/manifest.json`"], ["`gefi.cloudflare.plan`", "1, 2", "Version 2 adds steps. Every other version is refused"],
-  ["`gefi.cloudflare.canary`", "1", "Off in the template"],
-  ["`source-revision`, `inventory-coverage`, `deployment-evidence`", "1", "What one observation proves. See `contracts/v1/evidence.ts`"],
-])}
+${table(["Document", "Read by this version"], Object.entries(READS).map(([name, versions]) => [`\`${name}\``, versions.join(", ")]))}
 
 \`readable(document)\` says whether a stored document is read, newer or retired. \`compareManifests(before, after)\` lists what
-changed between two versions of \`contracts/v1/generated/manifest.json\` and what breaks a caller.
+changed between two versions of \`contracts/v1/generated/manifest.json\` and what breaks a caller. Accepted version names still need runtime schema validation.
+
+A changed operation identity invalidates existing continuations and canary approvals. Use a newly reviewed authorization
+after checking the old ledger's remaining budget. Its records remain available for the original approval.
 `,
   "sdk.md": `${note}# TypeScript SDK
 
@@ -145,7 +144,7 @@ ${table(["Tool", "Purpose", "Privileges", "Changes"], TOOL_NAMES.map((name) => [
 
 ${table(["Command", "What it does"], [
   ["`npm run check`", "Types, generated files, all tests, build. CI runs this"], ["`npm run test:clients`", "Session F's Python client tests against the build"],
-  ["`npm run generate`", "Schemas and this reference"], ["`npm run registry:drift -- <clone of cloudflare/api-schemas>`", "Compare the registry with a newer schema"],
+  ["`npm run generate`", "Schemas and this reference"], ["`npm run registry:drift -- <clone of cloudflare/api-schemas> [revision]`", "Compare the registry with a newer schema"],
 ])}
 `,
 };

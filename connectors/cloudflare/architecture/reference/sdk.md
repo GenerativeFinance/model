@@ -116,4 +116,4 @@ steps: see [change-contract.md](../change-contract.md).
 | `npm run check` | Types, generated files, all tests, build. CI runs this |
 | `npm run test:clients` | Session F's Python client tests against the build |
 | `npm run generate` | Schemas and this reference |
-| `npm run registry:drift -- <clone of cloudflare/api-schemas>` | Compare the registry with a newer schema |
+| `npm run registry:drift -- <clone of cloudflare/api-schemas> [revision]` | Compare the registry with a newer schema |

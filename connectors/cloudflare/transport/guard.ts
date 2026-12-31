@@ -10,24 +10,43 @@ const PROVIDER_ID = /(?<![0-9a-f])(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-
 
 /** Any identifier has a run like this, so most text needs no further look. */
 const MAY_HOLD_ID = /[0-9a-f]{8}-?[0-9a-f]{4}/i;
-const idsOf = new WeakMap<HostContext, readonly string[]>();
+// A known identifier can also occur inside a longer token. The lookahead finds overlapping candidates.
+const EMBEDDED_ID = /(?=([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))/gi;
+const WHOLE_ID = /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$(?![\s\S])/i;
+interface Identifiers {
+  readonly exact: ReadonlySet<string>;
+  readonly compound: readonly string[];
+}
+const idsOf = new WeakMap<HostContext, Identifiers>();
 
 /** Names such as a script name are labels as well, so only identifiers that look like one are collected. */
-function identifiers(context: HostContext): readonly string[] {
-  let ids = idsOf.get(context);
-  if (!ids) {
-    const all = context.resources.flatMap((r) => [r.accountId, r.zoneId, r.nativeId, ...Object.values(r.otherIds ?? {})]);
-    ids = [...new Set(all.filter((id): id is string => id !== null && PROVIDER_ID.test(id)))];
-    idsOf.set(context, ids);
+function identifiers(context: HostContext): Identifiers {
+  const cached = idsOf.get(context);
+  if (cached) return cached;
+  const exact = new Set<string>();
+  const compound = new Set<string>();
+  for (const resource of context.resources) {
+    for (const id of [resource.accountId, resource.zoneId, resource.nativeId, ...Object.values(resource.otherIds ?? {})]) {
+      if (id !== null && PROVIDER_ID.test(id)) (WHOLE_ID.test(id) ? exact : compound).add(id);
+    }
   }
+  const ids = { exact, compound: [...compound] };
+  idsOf.set(context, ids);
   return ids;
+}
+
+function holdsIdentifier(value: string, context: HostContext): boolean {
+  if (!MAY_HOLD_ID.test(value)) return false;
+  if (PROVIDER_ID.test(value)) return true;
+  const { exact, compound } = identifiers(context);
+  for (const [, candidate] of value.matchAll(EMBEDDED_ID)) if (exact.has(candidate!)) return true;
+  return compound.some((id) => value.includes(id));
 }
 
 export function assertSafe(data: Json, context: HostContext): void {
   const visit = (value: Json): void => {
     if (typeof value === "string") {
-      const id = MAY_HOLD_ID.test(value) && (PROVIDER_ID.test(value) || identifiers(context).some((each) => value.includes(each)));
-      if (id || SECRETS.test(value)) throw new ConnectorError("output_unsafe");
+      if (holdsIdentifier(value, context) || SECRETS.test(value)) throw new ConnectorError("output_unsafe");
     } else if (Array.isArray(value)) value.forEach(visit);
     else if (typeof value === "object" && value !== null) {
       for (const [key, item] of Object.entries(value)) {

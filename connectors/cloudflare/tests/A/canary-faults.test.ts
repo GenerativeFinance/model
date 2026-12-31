@@ -231,6 +231,30 @@ test("cancellation before reservation spends nothing; expiry during reservation 
   assert.deepEqual([sent, remote.evidence.stopped, remote.evidence.requests.map((each) => each.outcome)], [0, "remote_disabled", ["failed"]]);
 });
 
+test("dispatch consumes only the atomic reservation and keeps the preflight read independent", async (t) => {
+  const raw = config(1);
+  let inspections = 0;
+  let sent = 0;
+  class MeasuredLedger extends SqliteCanaryLedger {
+    override usage(key: CanaryKey) {
+      inspections += 1;
+      return super.usage(key);
+    }
+  }
+  const ledger = new MeasuredLedger(place(t));
+  t.after(() => ledger.close());
+  ledger.open(raw, "mock", () => true);
+  const remote = new RemoteReads(raw, {
+    integration: "mock", fetch: async () => { sent += 1; return respond(200, "{}"); },
+  }, new ManualClock(), ledger);
+  assert.equal(remote.refusal(OPERATION), null);
+  const answer = await remote.send(request, new AbortController().signal);
+  for await (const _ of answer.body) { /* settle */ }
+  await assert.rejects(remote.send(request, new AbortController().signal), { reason: "budget_exhausted" });
+  assert.deepEqual([inspections, sent], [1, 1]);
+  assert.equal(remote.evidence.requests.length, 1);
+});
+
 test("the checklist for the owner names exactly what the template asks for", () => {
   const read = (name: string) => readFileSync(new URL(`../../architecture/${name}`, import.meta.url), "utf8");
   const template = CanaryConfig.parse(JSON.parse(read("canary.template.json")));

@@ -1,20 +1,17 @@
-/**
- * How this connector fits GeFi's engineering contracts (`gefi.model.tool-request.v1` and `gefi.model.tool-result.v1`,
- * proposed in GenerativeFinance/model pull requests 27 and 28). Pure functions; no controller code is copied here.
- *
- * The controller has the capabilities `infra_read` and `infra_plan`, and on purpose none for a change (decision record 0004).
- * The host must still name the capability it accepts for each tool, and without that every request is refused.
- */
+/** Map the model repository's ToolRequest and ToolResult contracts without importing controller code. */
 import { canonical, digest, plainCopy, sha256 } from "./canonical.ts";
 import type { Json } from "./canonical.ts";
 import type { Result } from "./envelope.ts";
 import { ConnectorError } from "./errors.ts";
 import type { ErrorCode, Reason } from "./errors.ts";
 import { isToolName, TOOLS } from "./tools.ts";
+import type { ToolName } from "./tools.ts";
 
 export const GEFI_REQUEST = "gefi.model.tool-request.v1";
 export const GEFI_RESULT = "gefi.model.tool-result.v1";
+/** Legacy version used by standalone hosts. The Python controller uses its namespaced spelling. */
 export const GEFI_TOOL_VERSION = "1";
+export const GEFI_CONTROLLER_TOOL_VERSION = "cloudflare.v1";
 
 export type GefiStatus = "succeeded" | "failed" | "refused" | "timed_out" | "cancelled" | "unavailable";
 /**
@@ -41,7 +38,7 @@ export interface GefiRequestRules {
  * Take the connector call out of an approved controller request. Identity is only compared with the host's: the
  * document claims it and does not prove it. Changing tools are refused, because the controller's request has no approval.
  */
-export function callFromGefi(document: unknown, rules: GefiRequestRules): { readonly tool: string; readonly input: Json; readonly requestDigest: string } {
+export function callFromGefi(document: unknown, rules: GefiRequestRules): { readonly tool: ToolName; readonly input: Readonly<Record<string, Json>>; readonly requestDigest: string } {
   let request: Json;
   let requestDigest: string;
   try {
@@ -52,16 +49,24 @@ export function callFromGefi(document: unknown, rules: GefiRequestRules): { read
   }
   if (!isRecord(request) || request["contract"] !== GEFI_REQUEST) throw new ConnectorError("unsupported_version");
   const { tool, tool_version: version, capability, principal, arguments: input } = request;
-  if (version !== GEFI_TOOL_VERSION) throw new ConnectorError("unsupported_version");
+  if (version !== GEFI_TOOL_VERSION && version !== GEFI_CONTROLLER_TOOL_VERSION) throw new ConnectorError("unsupported_version");
   if (!isToolName(tool)) throw new ConnectorError("unknown_tool");
   if (typeof capability !== "string" || !rules.capabilities.has(capability)) throw new ConnectorError("capability_missing");
+  const required = tool === "cf_plan" || tool === "cf_validate" || tool === "cf_incident" ? "infra_plan" : "infra_read";
+  if (version === GEFI_CONTROLLER_TOOL_VERSION && capability !== required) throw new ConnectorError("capability_missing");
   if (!isRecord(principal) || principal["id"] !== rules.principal) throw new ConnectorError("context_untrusted");
   if (request["fencing_token"] !== rules.fencingToken) throw new ConnectorError("context_expired");
   const [issued, expires] = [request["issued_at"], request["expires_at"]].map((at) => (typeof at === "string" ? Date.parse(at) : Number.NaN));
   if (!(issued! <= rules.nowMs && rules.nowMs < expires!)) throw new ConnectorError("context_expired");
   const paths = [request["read_paths"], request["write_paths"]];
-  if (paths.some((each) => Array.isArray(each) && each.length > 0) || !isRecord(input)) throw new ConnectorError("request_malformed");
-  if (TOOLS[tool].mutates) throw new ConnectorError("approval_required");
+  if (paths.some((each) => each !== undefined && (!Array.isArray(each) || each.length !== 0)) || !isRecord(input)) {
+    throw new ConnectorError("request_malformed");
+  }
+  if (TOOLS[tool].mutates || (tool === "cf_job" && input["action"] === "stop") || (tool === "cf_incident" && input["mode"] === "submit")) {
+    throw new ConnectorError("approval_required");
+  }
+  if (input["version"] !== 1) throw new ConnectorError("unsupported_version");
+  if (!TOOLS[tool].input.safeParse(input).success) throw new ConnectorError("request_malformed");
   return { tool, input, requestDigest };
 }
 
@@ -78,7 +83,9 @@ const MAX_OUTPUT_BYTES = 256 * 1024;
 /** The controller's result document. `integration` is carried over, so a mock can never look like more than a mock. */
 export function resultToGefi(result: Result, facts: GefiResultFacts): Json {
   const text = canonical(result);
-  const inline = Buffer.byteLength(text) <= MAX_OUTPUT_BYTES;
+  const bytes = Buffer.byteLength(text);
+  const inline = bytes <= MAX_OUTPUT_BYTES;
+  const resultDigest = sha256(text);
   let status: GefiStatus = "succeeded";
   let failure: Json = null;
   if (result.status === "error") {
@@ -91,12 +98,12 @@ export function resultToGefi(result: Result, facts: GefiResultFacts): Json {
   }
   return {
     contract: GEFI_RESULT, request_id: facts.requestId, request_digest: facts.requestDigest, status, failure, exit_code: null,
-    output: inline ? (JSON.parse(text) as Json) : { audit_id: result.auditId, result_digest: sha256(text) },
+    output: inline ? (JSON.parse(text) as Json) : { audit_id: result.auditId, result_digest: resultDigest },
     truncated: !inline,
-    artifacts: [{ media_type: "application/json", name: "cloudflare-result.json", sha256: sha256(text), size_bytes: Buffer.byteLength(text) }],
+    artifacts: [{ media_type: "application/json", name: "cloudflare-result.json", sha256: resultDigest, size_bytes: bytes }],
     evidence: [],
     usage: {
-      cost_microusd: null, cpu_ms: null, model_tokens: null, output_bytes: Buffer.byteLength(text), peak_memory_mb: null, wall_ms: facts.wallMs,
+      cost_microusd: null, cpu_ms: null, model_tokens: null, output_bytes: bytes, peak_memory_mb: null, wall_ms: facts.wallMs,
     },
     integration: result.integration === "live" ? "integrated" : "mock", started_at: facts.startedAt, finished_at: facts.finishedAt,
   };

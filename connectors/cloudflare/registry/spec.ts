@@ -35,8 +35,10 @@ export interface OperationSnapshot {
   readonly availability: string | null;
   readonly envelope: "v4" | "result_only" | "no_result";
 }
+export const SNAPSHOT_CONTRACT = "gefi.cloudflare.operations.v1";
+
 export interface Snapshot {
-  readonly contract: "gefi.cloudflare.operations.v1";
+  readonly contract: typeof SNAPSHOT_CONTRACT;
   readonly source: {
     readonly repository: string;
     readonly commit: string;
@@ -45,6 +47,16 @@ export interface Snapshot {
     readonly reviewedOn: string;
   };
   readonly operations: readonly OperationSnapshot[];
+}
+
+/** Index reviewed rows without allowing two definitions to claim the same operation. */
+export function indexOperations<T extends { readonly id: string }>(entries: readonly T[]): ReadonlyMap<string, T> {
+  const indexed = new Map<string, T>();
+  for (const entry of entries) {
+    if (indexed.has(entry.id)) throw new Error(`duplicate operation ${entry.id}`);
+    indexed.set(entry.id, entry);
+  }
+  return indexed;
 }
 
 /** JSON with sorted keys. Unlike the canonical form it allows fractions, which schemas may contain. */
@@ -121,9 +133,15 @@ export class SpecReader {
     const [original, item] = this.#paths.get(path.replace(/\{[^}]*\}/g, "{}")) ?? ["", undefined];
     const operation = item?.[method.toLowerCase()] as Any | undefined;
     if (!item || !operation) return null;
-    const parameters = [...((item["parameters"] as unknown[]) ?? []), ...((operation["parameters"] as unknown[]) ?? [])].map(
-      (parameter) => this.#resolve(parameter),
-    );
+    // OpenAPI gives the operation-level parameter precedence over a path-level parameter of the same (in, name).
+    const effective = new Map<string, Any>();
+    for (const value of [...((item["parameters"] as unknown[]) ?? []), ...((operation["parameters"] as unknown[]) ?? [])]) {
+      const parameter = this.#resolve(value);
+      const where = String(parameter["in"]);
+      const name = String(parameter["name"]);
+      effective.set(`${where}:${where === "header" ? name.toLowerCase() : name}`, parameter);
+    }
+    const parameters = [...effective.values()];
     const bound = (schema: Any, key: string) => (typeof schema[key] === "number" ? (schema[key] as number) : null);
     const query = parameters
       .filter((parameter) => parameter["in"] === "query")
@@ -182,6 +200,6 @@ export class SpecReader {
       return found ? [found] : [];
     });
     const documentVersion = String((this.#document["info"] as Any | undefined)?.["version"]);
-    return { snapshot: { contract: "gefi.cloudflare.operations.v1", source: { ...source, documentVersion }, operations }, missing };
+    return { snapshot: { contract: SNAPSHOT_CONTRACT, source: { ...source, documentVersion }, operations }, missing };
   }
 }

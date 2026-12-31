@@ -34,12 +34,13 @@ export interface ToolManifest {
   readonly registry: string;
   readonly apiVersion: string;
   readonly tools: readonly {
-    readonly name: string; readonly privileges: readonly string[]; readonly mutates: boolean; readonly inputDigest: string; readonly resultDigest: string;
+    readonly name: string; readonly privileges: readonly string[]; readonly mutates: boolean; readonly paged?: boolean;
+    readonly inputDigest: string; readonly resultDigest: string;
   }[];
 }
 export interface ManifestChange {
   readonly tool: string | null;
-  readonly change: "contract" | "registry" | "api_version" | "added" | "removed" | "input" | "result" | "privileges" | "mutates";
+  readonly change: "contract" | "registry" | "api_version" | "added" | "removed" | "input" | "result" | "privileges" | "mutates" | "paged";
   /** A caller of the older version may fail or be allowed something else. The others need a look, or nothing. */
   readonly breaks: boolean;
 }
@@ -65,6 +66,7 @@ export function compareManifests(before: ToolManifest, after: ToolManifest): Man
     if (tool.resultDigest !== next.resultDigest) add(tool.name, "result", true);
     if ([...tool.privileges].sort().join() !== [...next.privileges].sort().join()) add(tool.name, "privileges", true);
     if (tool.mutates !== next.mutates) add(tool.name, "mutates", true);
+    if (tool.paged !== next.paged) add(tool.name, "paged", true);
   }
   for (const name of now.keys()) add(name, "added", false);
   return found;

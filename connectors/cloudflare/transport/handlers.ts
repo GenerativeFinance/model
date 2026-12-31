@@ -73,10 +73,12 @@ const list: ToolHandler<"cf_list"> = async (input, scope) => {
   });
   // An assigned resource that a full list does not show is either gone or out of the list's sight.
   const blindSpot = OPERATIONS.get(operationId!)?.blindSpot;
-  const assigned = scope.context.resources.filter((r) =>
-    r.kind === input.kind && r.accountId === target.accountId && r.profile === input.profile && r.env === input.env).length;
-  if (blindSpot && coverage.complete && input.page.cursor === undefined && items.length < assigned) {
-    return { data: { resources: [...items] }, coverage: { ...coverage, complete: false, gaps: [blindSpot] } };
+  if (blindSpot && coverage.complete && input.page.cursor === undefined) {
+    const assigned = scope.context.resources.filter((r) =>
+      r.kind === input.kind && r.accountId === target.accountId && r.profile === input.profile && r.env === input.env).length;
+    if (items.length < assigned) {
+      return { data: { resources: [...items] }, coverage: { ...coverage, complete: false, gaps: [blindSpot] } };
+    }
   }
   return { data: { resources: [...items] }, coverage };
 };
