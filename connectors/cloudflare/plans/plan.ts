@@ -87,6 +87,12 @@ export interface PlanRequest {
   readonly changes: readonly ChangeRequest[];
 }
 
+export interface BindingPrecondition {
+  readonly kind: string;
+  readonly name: string;
+  readonly expected: { readonly ref: string; readonly digest: string; readonly revision: number } | null;
+}
+
 export interface PlannedChange {
   readonly ref: string;
   readonly kind: string;
@@ -94,6 +100,9 @@ export interface PlannedChange {
   readonly operation: string;
   readonly region: string | null;
   readonly dependsOn: readonly string[];
+  /** Captured in new Worker plans. Earlier plans carry only their explicit dependencies. */
+  readonly bindingPreconditions?: readonly BindingPrecondition[];
+  readonly rollbackVersionDigest?: string;
   readonly owner: string | null;
   readonly expected: { readonly identity: string; readonly revision: number; readonly state: Json; readonly digest: string } | null;
   readonly desired: Json;
@@ -155,7 +164,8 @@ export function compilePlan(input: unknown, inventory: Inventory): ChangePlan {
   refuseSecrets(input);
   const request = sealed(input as PlanRequest);
   if (request.expiresAt <= request.createdAt) throw new Refusal("invalid", "the plan expires before it is made");
-  const changes = inOrder(request.changes).map((change) => compileChange(change, request, inventory));
+  if (new Set(request.changes.map(({ ref }) => ref)).size !== request.changes.length) throw new Refusal("duplicate_target", "one plan changes a resource at most once");
+  const changes = inOrder(request.changes.map((change) => compileChange(change, request, inventory)));
   if (changes.length > 1) {
     // One deletion, one migration or one lifecycle change at a time, so that each has its own approval and its own readback.
     for (const change of changes) {
@@ -207,15 +217,41 @@ function compileChange(change: ChangeRequest, request: PlanRequest, inventory: I
     throw new Refusal("nothing_to_change", "the resource is already in this state");
   }
   const { risk, reasons } = classify(item, request.environment, before, change.desired);
+  const grant = capabilityFor(item, request.environment);
+  const previous = change.kind === "worker" && change.action === "rollback"
+    ? inventory.versions(change.ref).find((version) => version.version === (change.desired as { version: string }).version) : undefined;
+  const pinned = captureBindings(change, request, inventory, previous);
   return {
     ref: change.ref, kind: change.kind, action: change.action, operation: item.operation,
-    region: change.region ?? seen?.region ?? null, dependsOn: [...change.dependsOn].sort(byCodePoint), owner: seen?.manager ?? null,
+    region: change.region ?? seen?.region ?? null, dependsOn: change.dependsOn, owner: seen?.manager ?? null,
+    ...(pinned === undefined ? {} : { bindingPreconditions: pinned }),
+    ...(previous === undefined ? {} : { rollbackVersionDigest: digest(previous) }),
     expected: seen === null ? null : { identity: seen.identity, revision: seen.revision, state: seen.state, digest: stateDigest(seen) },
     desired: change.desired, desiredDigest: digest(change.desired), diff: comparableDiff(before, change.desired),
-    capability: capabilityFor(item, request.environment), risk, reasons, estimate: change.estimate,
+    capability: grant === "D" && risk === "critical" ? "H" : grant, risk, reasons, estimate: change.estimate,
     restore: change.restore, retention: change.retention,
     recovery: { strategy: item.recovery, beforeDigest: before === null ? null : digest(before) },
   };
+}
+
+function captureBindings(change: ChangeRequest, scope: Pick<PlanRequest, "project" | "environment">, inventory: Inventory, previous: Version | undefined): readonly BindingPrecondition[] | undefined {
+  if (change.kind !== "worker") return undefined;
+  const bindings = change.action === "deploy"
+    ? (change.desired as unknown as { bindings: Version["bindings"] }).bindings
+    : previous?.bindings;
+  if (bindings === undefined) return undefined;
+  const pinned = new Map<string, BindingPrecondition>();
+  for (const binding of bindings) {
+    if (binding.type === "durable_object") continue;
+    const kind = binding.type === "service" ? "worker" : binding.type;
+    const name = binding.target;
+    const seen = inventory.named(kind, name);
+    if (seen?.ref === change.ref) continue;
+    const expected = seen !== null && seen.kind === kind && seen.project === scope.project && seen.environment === scope.environment
+      ? { ref: seen.ref, digest: stateDigest(seen), revision: seen.revision } : null;
+    pinned.set(`${kind}:${name}`, { kind, name, expected });
+  }
+  return [...pinned.entries()].sort(([a], [b]) => byCodePoint(a, b)).map(([, item]) => item);
 }
 
 /** Fields that the change does not mention stay as they are, so the diff leaves them out. */
@@ -232,15 +268,15 @@ function mentioned(desired: Json): string[] {
 }
 
 /** Dependencies first, then by reference, so the order never depends on how the request was written. */
-function inOrder(changes: readonly ChangeRequest[]): ChangeRequest[] {
+function inOrder(changes: readonly PlannedChange[]): PlannedChange[] {
   const waiting = new Map(changes.map((change) => [change.ref, change]));
-  if (waiting.size !== changes.length) throw new Refusal("duplicate_target", "one plan changes a resource at most once");
   const needs = new Map(changes.map((change) => {
     const listed = change.dependsOn.filter((item) => !waiting.has(item));
     if (listed.length > 0 || change.dependsOn.includes(change.ref)) throw new Refusal("dependency_unknown", "a dependency is not part of this plan");
-    return [change.ref, [...new Set([...change.dependsOn, ...mentioned(change.desired)])].filter((item) => waiting.has(item) && item !== change.ref)];
+    const named = change.action === "deploy" ? change.bindingPreconditions?.flatMap((binding) => binding.expected === null ? [] : [binding.expected.ref]) ?? [] : [];
+    return [change.ref, [...new Set([...change.dependsOn, ...mentioned(change.desired), ...named])].filter((item) => waiting.has(item) && item !== change.ref).sort(byCodePoint)];
   }));
-  const done: ChangeRequest[] = [];
+  const done: PlannedChange[] = [];
   while (waiting.size > 0) {
     const ready = [...waiting.keys()].filter((item) => needs.get(item)!.every((need) => !waiting.has(need))).sort(byCodePoint)[0];
     if (ready === undefined) throw new Refusal("dependency_cycle", "the changes depend on each other in a circle");
