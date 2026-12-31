@@ -28,8 +28,8 @@ const revision = process.argv.find((a) => a.startsWith('--revision='))?.slice('-
 if (revision !== null) {
   const cwd = new URL('../../../', import.meta.url);
   const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
-  if (!/^[0-9a-f]{40}$/.test(revision) || git('rev-parse', 'HEAD') !== revision || git('status', '--porcelain', '--untracked-files=no')) {
-    throw new Error('revision must match the clean tracked checkout');
+  if (!/^[0-9a-f]{40}$/.test(revision) || git('rev-parse', 'HEAD') !== revision || git('status', '--porcelain')) {
+    throw new Error('revision must match the clean checkout');
   }
 }
 const guard = blockNetwork();
