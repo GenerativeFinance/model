@@ -104,7 +104,11 @@ export function proposeRecovery(plan: ChangePlan, report: Report, inventory: Inv
     manual.push({ change: change.ref, reason: "dependent_recovery_unresolved" });
     return false;
   });
-  // The compiler sorts independent changes by ref. Encode reverse edges explicitly, even through a change that needs no recovery.
+  return { changes: withRecoveryDependencies(plan, available), leftInPlace: leftInPlace.reverse(), manual, restoresData: false };
+}
+
+/** Preserve reverse edges through recompilation, even through a change that needs no recovery. */
+export function withRecoveryDependencies<T extends { readonly ref: string }>(plan: ChangePlan, changes: readonly T[]): readonly (T & Pick<ChangeRequest, "dependsOn">)[] {
   const forwards = new Map<string, Set<string>>();
   for (const change of [...plan.changes].reverse()) {
     const above = forwards.get(change.ref) ?? [];
@@ -115,11 +119,8 @@ export function proposeRecovery(plan: ChangePlan, report: Report, inventory: Inv
       forwards.set(ref, children);
     }
   }
-  const refs = new Set(available.map((change) => change.ref));
-  return {
-    changes: available.map((change) => ({ ...change, dependsOn: [...(forwards.get(change.ref) ?? [])].filter((ref) => refs.has(ref)).sort() })),
-    leftInPlace: leftInPlace.reverse(), manual, restoresData: false,
-  };
+  const refs = new Set(changes.map((change) => change.ref));
+  return changes.map((change) => ({ ...change, dependsOn: [...(forwards.get(change.ref) ?? [])].filter((ref) => refs.has(ref)).sort() }));
 }
 
 export interface RecoveryReview {
