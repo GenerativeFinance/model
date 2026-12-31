@@ -72,11 +72,7 @@ export function releasePreflight(context: ReleaseContext): Preflight {
     // Only `wrangler deploy` applies a lifecycle change, and the provider register has no such row.
     if (wanted.lifecycleDigest !== state.lifecycleDigest) found.push("lifecycle_deploy_not_registered");
     found.push(...bindingProblems(wanted.bindings, change, plan.project, plan.environment, plan.changes, inventory));
-    for (const binding of wanted.bindings.filter((item) => item.type === "d1_database")) {
-      const target = inventory.named("d1_database", binding.target);
-      if (target !== null && !wanted.databases.some((item) => item.ref === target.ref)) found.push("database_undeclared");
-    }
-    found.push(...schemaProblems(wanted.databases, inventory, context.journals, plan));
+    found.push(...schemaProblems(wanted, inventory, context.journals, plan));
     return found;
   };
 }
@@ -100,9 +96,16 @@ function bindingProblems(
 }
 
 function schemaProblems(
-  databases: Version["databases"], inventory: Inventory, journals: ReleaseContext["journals"], scope: Pick<ChangePlan, "project" | "environment">,
+  { bindings, databases }: Pick<Version, "bindings" | "databases">, inventory: Inventory,
+  journals: ReleaseContext["journals"], scope: Pick<ChangePlan, "project" | "environment">,
 ): string[] {
-  return databases.flatMap((need) => {
+  const found: string[] = [];
+  for (const binding of bindings) {
+    if (binding.type !== "d1_database") continue;
+    const target = inventory.named("d1_database", binding.target);
+    if (target !== null && !databases.some((need) => need.ref === target.ref)) found.push("database_undeclared");
+  }
+  return [...found, ...databases.flatMap((need) => {
     const seen = inventory.observe(need.ref);
     const journal = journals[need.ref];
     if (seen === null || seen.kind !== "d1_database") return ["binding_missing"];
@@ -115,7 +118,7 @@ function schemaProblems(
     if (applied.some((item, index) => item !== journal.migrations[index]?.name)) return ["migration_history_diverged"];
     const fit = schemaFit(journal, need.position, applied.length);
     return fit === "fits" ? [] : [fit];
-  });
+  })];
 }
 
 /** Moving traffic back is safe only when everything the old code needs is still there. It restores no data either way. */
@@ -141,7 +144,7 @@ function rollbackProblems(change: PlannedChange, state: WorkerState, inventory: 
   if (between.some((item) => item.secretRevision !== target.secretRevision)) found.push("secret_changed_since");
   // These are existing bindings to resources that stay in place during a traffic rollback.
   found.push(...bindingProblems(target.bindings, change, plan.project, plan.environment, [], inventory));
-  found.push(...schemaProblems(target.databases, inventory, context.journals, plan));
+  found.push(...schemaProblems(target, inventory, context.journals, plan));
   const moved = target.databases.some((need) => appliedNames(inventory.observe(need.ref)?.state ?? null).length !== need.position);
   if (moved && plan.recovery.dataRecoveryPlan === null) found.push("data_recovery_plan_missing");
   return found;

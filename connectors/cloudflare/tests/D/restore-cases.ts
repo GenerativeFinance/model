@@ -241,6 +241,9 @@ export function restores(): Case[] {
 
   const scans: Readonly<Record<string, readonly [string, (at: string) => (sight: Sight) => Sight]>> = {
     "an older scan": ["inventory_older_than_journal", (at) => (sight) => ({ ...sight, observedAt: at })],
+    "a scan mixed with another inventory revision": ["inventory_revision_mixed", () => (sight) => (
+      sight.kind === "d1_database" ? { ...sight, snapshot: digest("another inventory revision") } : sight
+    )],
     "a scan that saw no versions": ["inventory_incomplete", () => (sight) => (sight.kind === "worker" ? { ...sight, versions: null } : sight)],
     "a scan that cannot be used": ["inventory_incomplete", () => (sight) => ({ ...sight, usable: false })],
     "a scan without migration history": ["migration_history_unread", () => (sight) => (sight.kind === "d1_database" ? { ...sight, migration: null } : sight)],

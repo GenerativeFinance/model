@@ -65,6 +65,40 @@ test("a process that stops after `dispatched` finds out by reading, and never se
   assert.deepEqual([report.state, report.reason, world.cloud.commands], ["failed", "effect_not_observed", 0]);
 });
 
+test("storage creates reconcile a lost reply once and reject a separate plan with the old precondition", () => {
+  const cases = [
+    { ref: "ref-new-db", kind: "d1_database", action: "create", region: "eu", desired: { name: "db-new", region: "eu", readReplication: "disabled" } },
+    { ref: "ref-new-bucket", kind: "r2_bucket", action: "create", region: "eu", desired: { name: "bucket-new", region: "eu", storageClass: "Standard", publicAccess: false } },
+    { ref: "ref-new-queue", kind: "queue", action: "create", desired: { name: "queue-new", retentionSeconds: 345_600, deliveryDelaySeconds: 0 } },
+    KV,
+  ] as const;
+  for (const change of cases) {
+    const world = new World();
+    const competing = world.plan([change]);
+    const oldApproval = world.approve(competing);
+    world.wait(1);
+    const plan = world.plan([change]);
+    assert.notEqual(plan.planDigest, competing.planDigest);
+    assert.equal(plan.changes[0]?.expected, null);
+
+    world.cloud.faults.set(1, "lost_after");
+    const approval = world.approve(plan);
+    const first = world.run(plan, approval);
+    assert.equal(first.state, "verified", change.kind);
+    const created = world.cloud.observe(change.ref);
+    assert.ok(created, change.kind);
+    const repeat = world.run(plan, approval);
+    assert.equal(repeat.state, "verified");
+    assert.equal(repeat.receipts, first.receipts);
+
+    const blocked = world.run(competing, oldApproval);
+    assert.ok((world.journal.read(blocked.job).at(-1)?.facts["blockers"] as readonly { code: string }[] | undefined)?.some((item) => item.code === "already_exists"), change.kind);
+    assert.equal(blocked.state, "failed");
+    assert.deepEqual(world.cloud.observe(change.ref), created);
+    assert.deepEqual([world.cloud.commands, [...world.cloud.effects.values()]], [1, [1]], change.kind);
+  }
+});
+
 test("the journal on disk continues in a new process and shows every kind of damage", () => onDisk((root) => {
   const world = new World({ store: new FileStore(root) });
   const { plan, report } = world.approved([KV]);
