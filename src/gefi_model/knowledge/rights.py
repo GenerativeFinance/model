@@ -106,9 +106,11 @@ class Rights:
         if now < known.evaluated_at or (known.next_change is not None and now >= known.next_change):
             return False
         try:
-            return self._heads() == (known.catalogue_sha256, known.research_head, known.data_head)
+            settled = self._heads() == (known.catalogue_sha256, known.research_head, known.data_head)
         except sqlite3.Error:
             return False
+        later = self._data.now
+        return settled and now <= later and (known.next_change is None or later < known.next_change)
 
     def affected(self, access: Access, dataset_id: str) -> tuple[Subject, ...]:
         """What stands on a dataset: views, everything built on them, and the specialists that need such data."""
