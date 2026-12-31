@@ -47,11 +47,13 @@ test("a shadow security surge opens a read-only case only with complete matched 
 });
 
 test("a release is the leading explanation, and it is never called proven", async () => {
-  const { file } = await open();
+  const { file, draft } = await open();
   const { diagnosis } = file;
   assert.deepEqual([diagnosis.leading?.cause, diagnosis.leading?.ref, diagnosis.relation, diagnosis.established], ["release", "worker-c", "consistent_with", false]);
   assert.ok(diagnosis.alternatives.length >= 2 && diagnosis.leading!.counterfactual.startsWith("If "));
   assert.ok(file.timeline.every((l, i, all) => i === 0 || all[i - 1]!.at <= l.at));
+  const revision = file.timeline.find((line) => line.ref === "worker-c" && line.what.startsWith("log_"))?.version;
+  assert.ok(revision && draft.body.includes(`(revision ${revision})`));
 });
 
 test("old logs and unrelated permission changes do not become release evidence", async () => {
@@ -72,12 +74,82 @@ test("old logs and unrelated permission changes do not become release evidence",
   assert.equal(permission?.predictions.find((p) => p.name === "permission_changed_before_onset")?.holds, false);
 });
 
+test("logs after a superseding deployment do not support the previous revision or a rollback of the current one", async () => {
+  const { snapshot } = await open();
+  const facts = snapshot.services.get("worker-c")!;
+  assert.ok(facts.deployment && "deployments" in facts.deployment);
+  const old = facts.deployment.deployments[0]!;
+  // This is outside the onset tolerance, but before all the retained error logs.
+  const newer = { at: old.at + 12 * MINUTE, versions: [{ version: "v3", shareBps: 10_000 }] };
+  const replaced = {
+    ...snapshot,
+    services: new Map([...snapshot.services, ["worker-c", {
+      ...facts, deployment: { ...facts.deployment, deployments: [newer, ...facts.deployment.deployments] },
+    }]]),
+    timeline: { ...snapshot.timeline, entries: snapshot.timeline.entries.filter((e) => e.category !== "log" || e.eventTime >= newer.at) },
+  };
+  const file = review(replaced).cases[0]!;
+  const release = [file.diagnosis.leading, ...file.diagnosis.alternatives].find((h) => h?.cause === "release")!;
+  assert.equal(release.predictions.find((p) => p.name === "errors_mostly_on_new_version")?.holds, null);
+  const plan = planRemediation(file, file.fingerprint, replaced, declaredOf(spec()), "operations");
+  assert.deepEqual([plan.change, plan.executed], [null, false]);
+});
+
+test("evidence for a historical error cohort does not support rolling back a superseding revision", async () => {
+  const { snapshot } = await open();
+  const facts = snapshot.services.get("worker-c")!;
+  assert.ok(facts.deployment && "deployments" in facts.deployment);
+  const updated = {
+    ...snapshot,
+    services: new Map([...snapshot.services, ["worker-c", { ...facts, deployment: {
+      ...facts.deployment, deployments: [{ at: snapshot.at - MINUTE, versions: [{ version: "v3", shareBps: 10_000 }] }, ...facts.deployment.deployments],
+    } }]]),
+  };
+  const file = review(updated).cases[0]!;
+  assert.equal(file.diagnosis.leading?.cause, "release");
+  const plan = planRemediation(file, file.fingerprint, updated, declaredOf(spec()), "operations");
+  assert.deepEqual([plan.change, plan.withheld], [null, "release_revision_unconfirmed"]);
+});
+
+test("split traffic and an incomplete log interval hold version attribution", async () => {
+  const { snapshot } = await open();
+  const facts = snapshot.services.get("worker-c")!;
+  assert.ok(facts.deployment && "deployments" in facts.deployment);
+  const [active, ...history] = facts.deployment.deployments;
+  assert.ok(active);
+  const split = { ...active, versions: [{ version: active.versions[0]!.version, shareBps: 1_000 }, { version: "v1", shareBps: 9_000 }] };
+  const mixed = { ...snapshot, services: new Map([...snapshot.services, ["worker-c", {
+    ...facts, deployment: { ...facts.deployment, deployments: [split, ...history] },
+  }]]) };
+  const gap = { from: active.at, to: active.at + MINUTE, category: "log", reason: "rows_rejected", next: null } as const;
+  const partial = { ...snapshot, timeline: { ...snapshot.timeline, gaps: [...snapshot.timeline.gaps, gap] } };
+  for (const seen of [mixed, partial]) {
+    const file = review(seen).cases[0]!;
+    assert.notEqual(file.diagnosis.leading?.cause, "release");
+    assert.equal(file.diagnosis.alternatives.find((h) => h.cause === "release")?.predictions.find((p) => p.name === "errors_mostly_on_new_version")?.holds, null);
+    assert.equal(planRemediation(file, file.fingerprint, seen, declaredOf(spec()), "operations").change, null);
+  }
+});
+
 test("a deployment at the right time alone does not make a cause", async () => {
   // The dependency fails, and a harmless release of the same service happened just before.
   const { file } = await open(spec({ faults: [{ kind: "dependency", ref: "bank-a", ago: 60, share: 3_000 }], deployments: [["worker-a", 62]] }));
   assert.notEqual(file.diagnosis.leading?.cause, "release");
   const release = file.diagnosis.alternatives.find((h) => h.cause === "release")!;
   assert.equal(release.predictions.find((p) => p.name === "deployment_shortly_before_onset")!.holds, true);
+});
+
+test("a scoped cost anomaly near a harmless deployment stays a usage investigation without a rollback", async () => {
+  const request = spec({
+    faults: [{ kind: "usage", ref: "worker-c", ago: 180 }],
+    deployments: [["worker-c", 185]], harmlessVersion: "v2",
+  });
+  const { file, plan } = await open(request);
+  assert.deepEqual([file.diagnosis.leading?.cause, plan.change, plan.withheld, plan.executed],
+    ["usage_growth", null, "owner_decides_on_limits", false]);
+  const dark = await look(new World({ ...request, missing: ["usage"] }));
+  assert.equal(dark.services.get("worker-c")?.usageAnomalies, null);
+  assert.ok(!review(dark).cases.some((found) => found.symptoms.some((symptom) => symptom.kind === "usage_spike")));
 });
 
 test("a release long before the trouble is ruled out", async () => {

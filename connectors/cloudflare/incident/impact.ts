@@ -66,7 +66,12 @@ export function deploymentImpact(snapshot: Snapshot, ref: string): Impact[] {
   const facts = snapshot.services.get(ref), affected = dependents(snapshot, ref);
   if (!facts || facts.spec.kind !== "worker") return [];
   const needs = facts.spec.policy.dependencies.map((d) => d.ref);
-  return (deploymentOf(facts)?.deployments ?? []).filter((d) => d.at >= snapshot.at - RECENT).map((d): Impact => {
+  const deployments = (deploymentOf(facts)?.deployments ?? []).filter((d) => d.at <= snapshot.at);
+  return deployments.filter((d) => d.at >= snapshot.at - RECENT).map((d): Impact => {
+    const version = d.versions.length === 1 && d.versions[0]?.shareBps === 10_000 ? d.versions[0].version : null;
+    if (version === null || deployments.some((other) => other !== d && Math.abs(other.at - d.at) < SPAN)) {
+      return { ref, at: d.at, version, finding: "undetermined", elsewhere: [], established: false };
+    }
     const here = rise(facts, d.at), allowed = 10_000 - (facts.spec.kind === "worker" ? facts.spec.policy.availability.targetBps : 0);
     const before = share(facts, d.at - SPAN, d.at);
     const others = [...snapshot.services].filter(([name]) => !affected.has(name)), workers = others.filter(([, o]) => o.spec.kind === "worker").map(([name, o]) => [name, rise(o, d.at)] as const);
@@ -75,6 +80,6 @@ export function deploymentImpact(snapshot: Snapshot, ref: string): Impact[] {
     const compared = workers.some(([, rose]) => rose === false) && workers.every(([, rose]) => rose !== null) && services.every(([, o]) => o.verdict.state !== "unknown");
     const finding: ImpactFinding = here === null || here === "idle" ? "undetermined" : before !== null && before !== "idle" && before.low > allowed ? "rose_before"
       : !here ? "no_rise" : elsewhere.length ? "rose_elsewhere_too" : compared ? "rose_only_here" : "not_compared";
-    return { ref, at: d.at, version: d.versions[0]?.version ?? null, finding, elsewhere, established: false };
+    return { ref, at: d.at, version, finding, elsewhere, established: false };
   });
 }

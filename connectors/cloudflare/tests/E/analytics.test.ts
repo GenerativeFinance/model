@@ -101,6 +101,19 @@ test("a shared bill is divided only when every project was measured", () => {
 const spec = (faults: readonly Fault[], change: Partial<CaseSpec> = {}): CaseSpec => ({ id: "i", category: "i", seed: 77, traffic: 20_000, sample: 1, faults, ...change });
 const impact = async (ref: string, s: CaseSpec): Promise<unknown[]> => deploymentImpact(await look(new World(s)), ref).map((i) => [i.finding, i.elsewhere]);
 
+test("wall-clock saturation degrades latency despite low CPU time", async () => {
+  const snapshot = await look(new World(spec([], { wallP99Us: 80_000 })));
+  const facts = snapshot.services.get("worker-c")!;
+  const latency = facts.verdict.checks.find((check) => check.name === "latency")!;
+  assert.deepEqual([latency.result, latency.reason, latency.evidence["highestBucketP99"]], ["degraded", "p99_above_target", 80_000]);
+  assert.equal(facts.verdict.state, "degraded");
+
+  const outage = await look(new World(spec([], { wallP99Us: 80_000, missing: ["duration"] })));
+  const dark = outage.services.get("worker-c")!.verdict;
+  const unchecked = dark.checks.find((check) => check.name === "latency")!;
+  assert.deepEqual([unchecked.result, unchecked.reason, dark.state], ["unknown", "signal_unavailable", "unknown"]);
+});
+
 test("a rise after a deployment is compared with services it cannot have touched", async () => {
   assert.deepEqual(await impact("worker-c", spec([{ kind: "release", ref: "worker-c", ago: 50, share: 3_000 }])), [["rose_only_here", []]]);
   // worker-a depends on worker-b, so its errors are a consequence.
@@ -110,6 +123,8 @@ test("a rise after a deployment is compared with services it cannot have touched
   assert.deepEqual(await impact("worker-c", spec([], { deployments: [["worker-c", 50]] })), [["no_rise", []]]);
   assert.deepEqual(await impact("worker-c", spec([{ kind: "permission", ref: "worker-c", ago: 100, share: 3_000 }], { deployments: [["worker-c", 50]] })), [["rose_before", []]]);
   assert.deepEqual(await impact("worker-c", spec([], { deployments: [["worker-c", 6]] })), [["undetermined", []]]);
+  assert.deepEqual(await impact("worker-c", spec([{ kind: "release", ref: "worker-c", ago: 50, share: 3_000 }],
+    { deployments: [["worker-c", 55]] })), [["undetermined", []], ["undetermined", []]]);
   assert.deepEqual(await impact("bank-a", spec([])), []);
 });
 

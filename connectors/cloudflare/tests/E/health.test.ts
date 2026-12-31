@@ -107,9 +107,11 @@ test("queue, latency and error budget limits", () => {
   assert.deepEqual(state({ queue }, reading(5, 1, NOW - HOUR)), ["unknown", ["queue:reading_stale"]]);
   assert.equal(state({ queue }, {})[0], "unknown");
   const latency = { p99Max: 50, unit: "microseconds", toleratedBuckets: 1 } as const;
-  const cpu = (values: (number | null)[]) => ({ latency: series("cpu_time", values, { statistic: "p99", unit: "microseconds" }) });
-  assert.equal(state({ latency }, cpu([51, 1, 1, 1, 1, 1]))[0], "healthy");
-  assert.equal(state({ latency }, cpu([51, 51, 1, 1, 1, 1]))[0], "degraded");
+  const duration = (values: (number | null)[]) => ({ latency: series("duration", values, { statistic: "p99", unit: "microseconds" }) });
+  assert.equal(state({ latency }, duration([51, 1, 1, 1, 1, 1]))[0], "healthy");
+  assert.equal(state({ latency }, duration([51, 51, 1, 1, 1, 1]))[0], "degraded");
+  assert.throws(() => state({ latency }, { latency: { ...duration([1, 1, 1, 1, 1, 1]).latency, metric: "cpu_time" } }),
+    (error) => error instanceof SignalError && error.reason === "latency_series_mismatch");
   const errorBudget = { usedMaxBps: 8_000 };
   const spent = (errors: number) => ({ budgetRequests: series("requests", flat(1_000)), budgetErrors: series("errors", flat(errors)) });
   assert.equal(state({ errorBudget }, spent(8))[0], "healthy");

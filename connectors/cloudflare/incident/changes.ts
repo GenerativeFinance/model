@@ -9,7 +9,7 @@ import { HOUR, MINUTE, byText, digest, instant } from "../metrics/basics.ts";
 import type { Receipt, State } from "../release/journal.ts";
 import type { CaseFile } from "./case.ts";
 import type { Deployment } from "../metrics/readings.ts";
-import type { Cause, Hypothesis } from "./causes.ts";
+import { releaseVersion, type Cause, type Hypothesis } from "./causes.ts";
 import { deploymentOf, type Snapshot } from "./observe.ts";
 import type { RemediationPlan } from "./remediation.ts";
 
@@ -220,6 +220,7 @@ export function reviewProposal(plan: RemediationPlan, file: CaseFile, fingerprin
   }
   if (change.kind === "set_version") {
     const list = deploymentOf(snapshot.services.get(change.ref))?.deployments ?? [];
+    if (leading?.cause === "release" && releaseVersion(snapshot, change.ref, file.symptoms) !== change.from) problems.add("essential_evidence_open");
     if (list[0]?.versions.length !== 1 || list[0].versions[0]?.version !== change.from) problems.add("active_version_differs");
     // Proven means that it once served all traffic here before the trouble, or that a job read it back.
     const served = list.some((d) => d.versions.length === 1 && d.versions[0]?.version === change.to && (correlation.onset === null || d.at < correlation.onset));

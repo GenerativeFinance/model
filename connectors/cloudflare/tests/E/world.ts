@@ -26,6 +26,7 @@ export interface Fault {
 }
 
 export interface CaseSpec {
+  readonly wallP99Us?: number;
   readonly id: string;
   readonly category: string;
   readonly seed: number;
@@ -36,7 +37,7 @@ export interface CaseSpec {
   /** Harmless deployments, as `[service, minutes ago]`. */
   readonly deployments?: readonly (readonly [string, number])[];
   readonly alerts?: readonly { readonly ref: string; readonly kind: "errors" | "latency" | "backlog"; readonly ago: number }[];
-  readonly missing?: readonly ("logs" | "audit" | "deployments" | "bindings" | "probe" | "usage")[];
+  readonly missing?: readonly ("logs" | "audit" | "deployments" | "bindings" | "probe" | "usage" | "duration")[];
   readonly poison?: boolean;
   /** Name that the release job gave the faulty version. */
   readonly badVersion?: string;
@@ -185,6 +186,9 @@ export class World implements Ports {
   #send(request: SignalRequest): Promise<SignalResponse> {
     this.calls += 1;
     const { template, variables } = request;
+    if (template === "worker_duration" && this.spec.missing?.includes("duration")) {
+      return Promise.resolve({ status: 503, retryAfterSeconds: null, bytes: 0, body: null });
+    }
     const ref = Object.keys(PROVIDER).find((name) => PROVIDER[name] === variables.target) ?? "";
     const from = Date.parse(variables.from), to = Date.parse(variables.to), avg = { sampleInterval: this.spec.sample };
     const rows: unknown[] = [];
@@ -195,6 +199,8 @@ export class World implements Ports {
       }
     } else if (template === "worker_cpu") {
       for (const { at } of this.#rows(ref, from, to)) rows.push({ quantiles: { cpuTimeP50: 3_000, cpuTimeP99: 12_000 + (hash(`${at}${ref}`) % 4_000) }, avg, dimensions: { datetimeFiveMinutes: iso(at) } });
+    } else if (template === "worker_duration") {
+      for (const { at } of this.#rows(ref, from, to)) rows.push({ quantiles: { wallTimeP50: 8_000, wallTimeP99: this.spec.wallP99Us ?? 20_000 }, avg, dimensions: { datetimeFiveMinutes: iso(at) } });
     }
     const body = { data: { viewer: { accounts: [{ workersInvocationsAdaptive: rows }] } }, errors: null };
     return Promise.resolve({ status: 200, retryAfterSeconds: null, bytes: JSON.stringify(body).length, body });

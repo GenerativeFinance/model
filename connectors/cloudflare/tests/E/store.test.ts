@@ -187,7 +187,7 @@ test("the last round is stored before anyone hears of it, and a person can close
 
 test("a memory that cannot be written halts the patrol, and so does one of an unknown form", async () => {
   const full = start({ load: () => null, save: () => { throw new Error("disk"); } }), round = await full.round(0);
-  assert.deepEqual([round.state, round.cause, round.cases.length, full.autonomy.mode], ["halted", "ledger", 1, "halted"]);
+  assert.deepEqual([round.state, round.cause, round.cases.length, full.autonomy.mode], ["halted", "ledger", 0, "halted"]);
   const saved: string[] = [], odd = start({ load: () => pack({ contract: "other" }), save: (body) => { saved.push(body); } });
   assert.deepEqual([odd.autonomy.haltedBy, (await odd.round(0)).state, saved.length], ["ledger", "halted", 0]);
   const store = new MonitorStore(":memory:", OWNER);

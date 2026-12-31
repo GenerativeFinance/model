@@ -1,7 +1,7 @@
 import { SignalError, digest } from "../metrics/basics.ts";
 import type { HealthVerdict } from "../metrics/health.ts";
 import type { CaseFile } from "./case.ts";
-import type { Cause } from "./causes.ts";
+import { releaseVersion, type Cause } from "./causes.ts";
 import { deploymentOf, type Snapshot } from "./observe.ts";
 import { symptoms } from "./symptoms.ts";
 
@@ -51,15 +51,14 @@ const LADDER: Readonly<Record<Cause | "undetermined", { readonly steps: readonly
   undetermined: { steps: ["collect_missing_evidence", "review_competing_explanations"], withheld: "cause_not_determined" },
 };
 
-function proposeChange(file: CaseFile, snapshot: Snapshot, declared: DeclaredService | undefined): Change | null {
+function proposeChange(file: CaseFile, snapshot: Snapshot, declared: DeclaredService | undefined, release: string | null): Change | null {
   const leading = file.diagnosis.leading;
   if (!leading || !declared || declared.ref !== leading.ref) return null;
   const { ref } = declared;
   const facts = snapshot.services.get(ref);
   if (leading.cause === "release") {
-    const active = deploymentOf(facts)?.deployments[0]?.versions[0]?.version;
-    if (!active || !declared.previousVersion || declared.previousVersion === active) return null;
-    return { kind: "set_version", ref, from: active, to: declared.previousVersion };
+    if (!release || !declared.previousVersion || declared.previousVersion === release) return null;
+    return { kind: "set_version", ref, from: release, to: declared.previousVersion };
   }
   if (leading.cause === "configuration_mismatch") {
     const checks = facts?.verdict.checks ?? [];
@@ -85,10 +84,11 @@ export function planRemediation(file: CaseFile, fingerprint: string, snapshot: S
   const leading = file.diagnosis.leading;
   const cause = leading?.cause ?? "undetermined";
   const mine = leading ? declared.get(leading.ref) : undefined;
-  const change = proposeChange(file, snapshot, mine);
+  const release = leading?.cause === "release" ? releaseVersion(snapshot, leading.ref, file.symptoms) : null;
+  const change = proposeChange(file, snapshot, mine, release);
   const { steps, withheld } = LADDER[cause];
   const body = {
-    case: fingerprint, cause, change, withheld: change ? null : withheld,
+    case: fingerprint, cause, change, withheld: change ? null : cause === "release" && release === null ? "release_revision_unconfirmed" : withheld,
     baseline: digest(mine ?? null), steps,
     tests: change ? ["declared_state_validates", "fixture_reproduces_symptom", "simulation_removes_symptom", "no_other_service_changes"] : [],
     rollback: change ? [`restore_${change.kind.slice(4)}_to_recorded_value`, "observe_two_windows"] : [],

@@ -1,7 +1,7 @@
 import { MINUTE, byText } from "../metrics/basics.ts";
 import type { Category, EventRecord } from "../events/normalize.ts";
 import { deploymentOf, type Snapshot } from "./observe.ts";
-import type { Group, SymptomKind } from "./symptoms.ts";
+import type { Group, Symptom, SymptomKind } from "./symptoms.ts";
 
 export type Cause =
   | "release" | "configuration_mismatch" | "permission_failure" | "dependency_outage" | "queue_congestion" | "database_errors" | "usage_growth" | "security_activity" | "telemetry_delay";
@@ -64,11 +64,49 @@ const NEXT: Readonly<Record<Cause, string>> = {
   telemetry_delay: "read_same_window_again_later",
 };
 
+function onsetFor(symptoms: readonly Symptom[]): number | null {
+  const dated = symptoms.flatMap((s) => s.onset === null ? [] : [s.onset]);
+  return dated.length ? Math.min(...dated) : null;
+}
+
+function releaseSignal(snapshot: Snapshot, ref: string, onset: number | null): { timely: Answer; matches: Answer; active: string | null } {
+  const blank = { timely: null, matches: null, active: null };
+  const deployments = deploymentOf(snapshot.services.get(ref))?.deployments;
+  if (onset === null || !deployments || deployments.some((d) => d.at > snapshot.at)) return blank;
+  const nearby = deployments.filter((d) => d.at >= onset - BEFORE && d.at <= onset + SLACK);
+  if (nearby.length === 0) return { ...blank, timely: false };
+  if (nearby.length !== 1) return blank;
+
+  const candidate = nearby[0]!;
+  const result = { ...blank, timely: true };
+  const [sole] = candidate.versions;
+  if (candidate.versions.length !== 1 || sole?.shareBps !== 10_000) return result;
+
+  const { timeline } = snapshot;
+  // Later rollouts end the cohort. The ingest tail can shorten it, while an interior gap leaves the comparison open.
+  const next = Math.min(...deployments.filter((d) => d.at > candidate.at).map((d) => d.at));
+  const observedTo = Math.min(snapshot.at, timeline.window.to);
+  const from = Math.max(candidate.at, onset - BEFORE);
+  const to = Math.min(next, observedTo, ...timeline.gaps
+    .filter((g) => g.category === "log" && g.reason === "not_yet_ingested" && g.to >= observedTo).map((g) => g.from));
+  if (timeline.window.from > from || from >= to || timeline.gaps.some((g) => g.category === "log" && g.from < to && g.to > from)) return result;
+  const failing = timeline.entries.filter((e) => e.category === "log" && e.ref === ref && e.eventTime >= from && e.eventTime < to &&
+    !e.skewed && e.observedTime <= snapshot.at && e.code !== "ok" && e.code !== "unclassified");
+  if (failing.length < 3 || failing.some((e) => e.version === null)) return result;
+  const matches = failing.filter((e) => e.version === sole.version).length * 10 >= failing.length * 8;
+  return { timely: true, matches, active: matches && next === Infinity ? sole.version : null };
+}
+
+/** A rollback proposal needs a version that the scoped logs support and that still serves all traffic. */
+export function releaseVersion(snapshot: Snapshot, ref: string, symptoms: readonly Symptom[]): string | null {
+  return releaseSignal(snapshot, ref, onsetFor(symptoms.filter((s) => s.ref === ref))).active;
+}
+
 export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
   const { timeline, services } = snapshot;
   const byCategory = new Map<Category, EventRecord[]>();
   for (const event of timeline.entries) {
-    if (event.skewed) continue;
+    if (event.skewed || event.observedTime > snapshot.at) continue;
     const rows = byCategory.get(event.category) ?? [];
     rows.push(event);
     byCategory.set(event.category, rows);
@@ -87,8 +125,7 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
     const { spec, verdict } = facts;
     const mine = group.symptoms.filter((s) => s.ref === ref);
     const has = (...kinds: SymptomKind[]): boolean => mine.some((s) => kinds.includes(s.kind));
-    const dated = mine.flatMap((s) => (s.onset === null ? [] : [s.onset]));
-    const onset = dated.length ? Math.min(...dated) : null;
+    const onset = onsetFor(mine);
     const near = (at: number): Answer => (onset === null ? null : at <= onset + SLACK && at >= onset - BEFORE);
     const during = (e: EventRecord): boolean => e.eventTime < timeline.window.to && (onset === null || e.eventTime >= onset - BEFORE);
     const check = (name: string): string => verdict.checks.find((c) => c.name === name)?.result ?? "none";
@@ -112,12 +149,7 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
       ]);
     }
     if (spec.kind === "worker") {
-      const deployments = deploymentOf(facts);
-      const recent = deployments?.deployments.find((d) => near(d.at) === true) ?? null;
-      const released: Answer = deployments === null ? null : onset === null ? null : recent !== null;
-      const version = recent?.versions[0]?.version ?? null;
-      const failing = byCategory.get("log")?.filter((e) => e.ref === ref && during(e) && recent !== null && e.eventTime >= recent.at && e.version !== null && e.code !== "ok" && e.code !== "unclassified") ?? [];
-      const onNew: Answer = version === null || failing.length < 3 ? null : failing.filter((e) => e.version === version).length * 10 >= failing.length * 8;
+      const { timely: released, matches: onNew } = releaseSignal(snapshot, ref, onset);
       const unhealthy = spec.policy.dependencies.map(({ ref: dep }) => ({ dep, state: services.get(dep)?.verdict.state }));
       const broken = unhealthy.filter(({ state }) => state === "unavailable" || state === "degraded" || state === "configuration_mismatch");
       const upstreamFine: Answer = unhealthy.some(({ state }) => state === undefined || state === "unknown") ? null : broken.length === 0;
@@ -131,7 +163,7 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
       const troubled = has("errors", "latency", "not_ready", "unavailable");
       if (troubled) {
         add("release", ref, [
-          p("deployment_shortly_before_onset", 4, released, true), p("errors_mostly_on_new_version", 3, onNew),
+          p("deployment_shortly_before_onset", 4, released, true), p("errors_mostly_on_new_version", 3, onNew, true),
           p("dependencies_healthy", 2, upstreamFine), p("configuration_matches", 2, mismatch === null ? null : !mismatch),
           p("no_permission_errors", 1, denied === null ? null : !denied),
         ]);

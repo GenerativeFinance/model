@@ -161,6 +161,25 @@ export class Patrol {
     this.#text = text;
   }
 
+  #reload(text: string | null): void {
+    for (const entry of this.#parts.register.entries()) this.#parts.register.forget(entry.fingerprint);
+    this.#tracks.clear();
+    this.#told.clear();
+    this.#at = -Infinity;
+    this.#blind = 0;
+    this.#last = null;
+    this.#recall(text);
+  }
+
+  #catchUp(memory: PatrolMemory): boolean {
+    try {
+      const current = memory.load();
+      if (current === null) return false;
+      this.#reload(current);
+      return true;
+    } catch { return false; }
+  }
+
   #store(round: PatrolRound): void {
     const { memory } = this.#parts;
     this.#last = round;
@@ -193,8 +212,20 @@ export class Patrol {
     return oldest !== undefined;
   }
 
+  #roundInProgress = false;
+
   async round(ask: PatrolRequest): Promise<PatrolRound> {
-    const { autonomy } = this.#parts;
+    if (this.#roundInProgress) throw new SignalError("conflict", "round_in_progress");
+    this.#roundInProgress = true;
+    try {
+      return await this.#round(ask);
+    } finally {
+      this.#roundInProgress = false;
+    }
+  }
+
+  async #round(ask: PatrolRequest): Promise<PatrolRound> {
+    const { autonomy, memory } = this.#parts;
     if (ask.at <= this.#at) throw new SignalError("invalid", "round_not_later");
     const pause = ask.at - this.#at;
     this.#at = ask.at;
@@ -213,15 +244,15 @@ export class Patrol {
       const round = conclude(services, cases, indicators);
       try { this.#store(round); return round; } catch (error) {
         // Another observer was faster. It has told people, so this round is dropped and the next goes on from the shared memory.
-        if (error instanceof SignalError && error.code === "conflict" && this.#parts.memory) {
-          for (const entry of this.#parts.register.entries()) this.#parts.register.forget(entry.fingerprint);
-          this.#tracks.clear(); this.#told.clear();
-          this.#recall(this.#parts.memory.load());
+        if (error instanceof SignalError && error.code === "conflict" && memory && this.#catchUp(memory)) {
           throw new SignalError("conflict", "another_observer_was_faster");
         }
-        // Without a memory the next process would tell everything again, or miss a relapse.
+        // Only report the halt. Another process can publish the case after a durable commit.
         autonomy.halt("ledger", ask.at);
-        return (this.#last = conclude(services, cases, indicators));
+        if (this.#text !== undefined) this.#reload(this.#text);
+        this.#lost = true;
+        escalations.length = 0;
+        return (this.#last = conclude(services, [], indicators));
       }
     };
     const conclude = (services: PatrolRound["services"], cases: readonly PatrolCase[], indicators: Indicators | null): PatrolRound => {
@@ -285,8 +316,9 @@ export class Patrol {
     const plan = ask.proposals ? ask.proposals(fingerprint, own) : own;
     const problems = new Set<PatrolProblem>(reviewProposal(plan, file, fingerprint, snapshot, correlate(snapshot, file, ask.jobs), ask.jobs));
     const impacts = file.refs.flatMap((ref) => deploymentImpact(snapshot, ref));
-    const target = plan.change?.kind === "set_version" ? plan.change.ref : null;
-    if (target !== null && plan.cause === "release" && !impacts.some((i) => i.ref === target && i.finding === "rose_only_here")) problems.add("rise_not_tied_to_deployment");
+    const { change } = plan;
+    if (change?.kind === "set_version" && plan.cause === "release" &&
+      !impacts.some((i) => i.ref === change.ref && i.version === change.from && i.finding === "rose_only_here")) problems.add("rise_not_tied_to_deployment");
     if (problems.has("claims_execution")) this.#parts.autonomy.halt("false_action", ask.at);
     const state = problems.size ? "refused" : plan.change ? "for_a_reviewer" : "none";
     const subject = fingerprint;

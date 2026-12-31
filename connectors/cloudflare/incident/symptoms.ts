@@ -1,5 +1,5 @@
 import { DAY, HOUR, MINUTE, byText, digest } from "../metrics/basics.ts";
-import { shareInterval, type Check } from "../metrics/health.ts";
+import { pairedCountsProblem, shareInterval, type Check } from "../metrics/health.ts";
 import { effectiveCount } from "../metrics/query.ts";
 import type { ServiceFacts, Snapshot } from "./observe.ts";
 
@@ -28,7 +28,7 @@ const LONGEST_HOLE = 1;
 /** Start of the bad stretch that reaches the end of the data. One good or missing bucket does not end it. */
 export function onsetOf(facts: ServiceFacts): number | null {
   const { requests, errors, spec } = facts;
-  if (!requests || !errors || spec.kind !== "worker") return null;
+  if (!requests || !errors || spec.kind !== "worker" || requests.state === "unavailable" || errors.state === "unavailable" || pairedCountsProblem(requests, errors)) return null;
   const allowed = 10_000 - spec.policy.availability.targetBps;
   const asked = new Map<number, number>(), rows = new Map<number, { value: number; interval: number }[]>(), failed = new Map<number, number>();
   for (const p of requests.points) {

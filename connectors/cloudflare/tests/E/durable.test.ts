@@ -357,3 +357,41 @@ test("of two observers one tells people, and the other goes on from there", () =
   assert.equal(stores[0].halted(), null);
   for (const store of stores) { store.verify(); store.close(); }
 }));
+
+test("an overlapping round on the same observer leaves one durable handoff", () => inFolder(async (folder) => {
+  const path = join(folder, "m.db"), store = new MonitorStore(path, OWNER);
+  const { patrol, round } = observer(store);
+  const snapshot = await look(new World(RELEASE));
+  let finish: (value: { snapshot: typeof snapshot; refused: [] }) => void = () => undefined;
+  const pending = new Promise<{ snapshot: typeof snapshot; refused: [] }>((resolve) => { finish = resolve; });
+  const first = patrol.round({ at: NOW, look: () => pending, jobs: null });
+  const overlap = round(1, "sick").then(() => null, (error: unknown) => error);
+  finish({ snapshot, refused: [] });
+  assert.equal((await first).cases.filter((c) => c.handoff).length, 1);
+  assert.ok(reason("round_in_progress")(await overlap));
+  store.close();
+
+  const reopened = new MonitorStore(path, OWNER);
+  const resumed = await observer(reopened).round(2, "sick");
+  assert.equal(resumed.cases.filter((c) => c.handoff).length, 0);
+  assert.deepEqual(reopened.verify(), { receipts: 0, dropped: 0 });
+  reopened.close();
+}));
+
+test("a failed patrol write returns only the halt, and a restarted observer keeps it", () => inFolder(async (folder) => {
+  const path = join(folder, "m.db"), store = new MonitorStore(path, OWNER);
+  const interrupted = observer(store);
+  await interrupted.round(0, "well");
+  const kept = store.load();
+  store.save = () => { throw new Error("synthetic disk failure"); };
+  const halted = await interrupted.round(1, "sick");
+  assert.deepEqual([halted.state, halted.cause, halted.cases.length, halted.effects], ["halted", "ledger", 0, 0]);
+  assert.deepEqual(halted.escalations, [{ to: "operations", subject: "automation", reason: "halted_ledger" }]);
+  assert.equal(store.load(), kept);
+  store.close();
+
+  const reopened = new MonitorStore(path, OWNER);
+  const after = await observer(reopened).round(2, "sick");
+  assert.deepEqual([after.state, after.cause, after.cases.length, after.effects], ["halted", "ledger", 0, 0]);
+  reopened.close();
+}));

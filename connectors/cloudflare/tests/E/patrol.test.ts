@@ -50,9 +50,11 @@ test("the same news is told once, and again after some hours", async () => {
   const told = async (minutes: number): Promise<string[]> => (await patrol.round(at(minutes))).escalations.map((e) => e.reason);
   assert.ok((await told(0)).includes("cause_release"));
   assert.deepEqual(await told(10), []);
-  assert.deepEqual(await told(121), ["open_too_long"]);
-  // By now the deployment is too long ago to be compared, so the cause is no longer named with the same words.
-  assert.ok((await told(5 * 60)).length > 0);
+  // The log window has moved past the deployment, so losing attribution is new evidence.
+  assert.deepEqual(await told(121), ["cause_not_determined", "open_too_long"]);
+  assert.deepEqual(await told(4 * 60), []);
+  assert.deepEqual(await told(5 * 60), []);
+  assert.deepEqual(await told(361), ["cause_not_determined", "open_too_long"]);
 });
 
 test("two windows that overlap count once, and missing data starts the count again", async () => {
