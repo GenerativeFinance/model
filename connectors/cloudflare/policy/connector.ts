@@ -28,6 +28,8 @@ import { isChange, type Kind, type Operation, riskIn, type Rule, RULES } from ".
 import { codeOf, Denied, type Reason } from "./reasons.ts";
 import { type Env, NAME, seconds } from "./shape.ts";
 import { assess } from "../posture/assess.ts";
+import { SNAPSHOT } from "../posture/model.ts";
+import { unavailable } from "../posture/unavailable.ts";
 import { besideOf, bodyDigest, CHANGES, DEPLOYMENT, deploymentBody, entryOf, leftOut, newestOf, outgoingOf, readBack, resourceDigest, SCHEMA_QUERIES, SERVING, servingDigest, servingOf, stateFrom, stateReadOf, trafficOf, UPLOAD, versionRef } from "./state.ts";
 
 /** Session A's kinds that this policy knows. Any other kind is refused. */
@@ -193,7 +195,8 @@ export class ConnectorAuthority {
       verify: f.verification.join(" "),
     })); // prettier-ignore
     const page = scope.slice(findings, input.page, digest([a.snapshot_digest, a.policy_digest]));
-    const gaps = a.judgments.filter((j) => j.coverage !== "complete" || j.unknown.length > 0).map((j) => `not_assessed_${j.rule.replaceAll("-", "_")}`);
+    const gaps = [...a.judgments.filter((j) => j.coverage !== "complete" || j.unknown.length > 0).map((j) => j.rule),
+      ...unavailable(SNAPSHOT(snapshot)).flatMap((gap) => gap.rules)].map((rule) => `not_assessed_${rule.replaceAll("-", "_")}`);
     const coverage = { ...page.coverage, complete: page.coverage.complete && gaps.length === 0, gaps: [...new Set([...page.coverage.gaps, ...gaps])].sort() };
     return { data: { findings: [...page.items] }, coverage, revision: a.snapshot_digest };
   }

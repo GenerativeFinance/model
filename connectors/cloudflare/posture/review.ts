@@ -6,7 +6,10 @@ import { canonical, digest } from "../policy/canonical.ts";
 import type { Profile, References } from "../identity/profile.ts";
 import { Denied } from "../policy/reasons.ts";
 import { seconds } from "../policy/shape.ts";
-import { type Assessment, assess, type Finding } from "./assess.ts";
+import type { Caller, Ledger } from "../policy/ledger.ts";
+import type { Env } from "../policy/shape.ts";
+import { type Assessment, assess, type Finding, isCurrent } from "./assess.ts";
+import { SNAPSHOT } from "./model.ts";
 
 /**
  * Check an assessment that somebody else stored or sent. The rules are deterministic, so they are run again on the same
@@ -22,6 +25,62 @@ export function validate(profile: Profile, references: References, stored: Asses
     throw new Denied("integrity_failed");
   }
   return again;
+}
+
+export interface ProposalRequest {
+  readonly finding: string;
+  readonly resource: string;
+  readonly proposal_digest: string;
+}
+
+export interface ReviewProposal extends ProposalRequest {
+  readonly project: string;
+  readonly environment: Env;
+  readonly snapshot_digest: string;
+  readonly policy_digest: string;
+  readonly expires_at: string;
+  readonly instructions: string;
+  readonly prerequisites: readonly string[];
+  readonly verification: readonly string[];
+  readonly requires: "human_approval";
+}
+
+/** Prepare review material for an exact update. The authenticated host supplies the current snapshot and policy.
+ * Read-only, inferential, scope-level and multi-resource findings remain available for manual investigation.
+ * The returned document grants no authorization. The normal plan and approval path must still check live state.
+ */
+export function reviewProposal(
+  ledger: Pick<Ledger, "permitted">, references: References, caller: Caller,
+  project: string, environment: Env, request: ProposalRequest,
+  evidence: { readonly assessment: Assessment; readonly snapshot: unknown; readonly expected: unknown }, now: number,
+): ReviewProposal {
+  const { profile, rules } = ledger.permitted(caller, project, environment);
+  const target = references.resolve(profile, request.resource);
+  const sensitive = profile.principals.some((p) => p.id === caller.principal.id && p.kind === caller.principal.kind && p.sensitive);
+  if (!sensitive || target.type !== "resource" || target.resource.access !== "modify" ||
+      !rules.some((r) => r.operation === "update" && r.kind === target.kind)) throw new Denied("operation_denied");
+
+  const assessment = validate(profile, references, evidence.assessment, evidence.snapshot, evidence.expected);
+  if (!isCurrent(assessment, now)) throw new Denied("snapshot_stale");
+  const matches = assessment.findings.filter((f) => f.id === request.finding && f.resource === target.ref &&
+    f.remediation.proposal_digest === request.proposal_digest);
+  if (matches.length !== 1) throw new Denied("plan_mismatch");
+  const finding = matches[0]!;
+  // The effective Access session may come from an attached policy, whose identity is absent in this assessment.
+  const supported = (target.kind === "dns_record" && finding.rule === "dns-exposure") ||
+    (target.kind === "worker" && finding.rule === "worker-bindings" && ["workers_dev#public", "preview_urls#public"].includes(finding.subject));
+  if (!supported || finding.coverage !== "complete" || finding.confidence !== "high" || finding.exception.state === "active") {
+    throw new Denied("operation_denied");
+  }
+  const { sections } = SNAPSHOT(evidence.snapshot);
+  const observations = target.kind === "dns_record" ? sections.dns.items : sections.workers.items;
+  if (observations.filter((item) => item.ref === target.ref).length !== 1) throw new Denied("plan_mismatch");
+  return {
+    finding: finding.id, resource: target.ref, proposal_digest: finding.remediation.proposal_digest,
+    project, environment, snapshot_digest: assessment.snapshot_digest, policy_digest: assessment.policy_digest,
+    expires_at: assessment.expires_at, instructions: finding.remediation.proposal, prerequisites: finding.remediation.prerequisites,
+    verification: finding.verification, requires: finding.remediation.requires,
+  };
 }
 
 export interface Problem {
@@ -48,8 +107,16 @@ function causeOf(f: Finding): string {
 
 /** Group findings by cause, worst first. `earlier` is an assessment of an older snapshot of the same project. */
 export function problems(now: Assessment, earlier: Assessment | null = null): Problem[] {
-  if (earlier && (earlier.project !== now.project || earlier.environment !== now.environment || earlier.snapshot_digest === now.snapshot_digest || earlier.assessed_at > now.assessed_at)) throw new Denied("profile_conflict");
-  const before = new Set(earlier?.findings.map((f) => f.id));
+  if (earlier && (earlier.project !== now.project || earlier.environment !== now.environment ||
+      earlier.snapshot_digest === now.snapshot_digest || earlier.assessed_at > now.assessed_at ||
+      (earlier.profile_digest !== undefined && now.profile_digest !== undefined && earlier.profile_digest !== now.profile_digest))) throw new Denied("profile_conflict");
+  const before = new Map(earlier && now.profile_digest !== undefined && now.profile_digest === earlier.profile_digest &&
+    now.policy_digest === earlier.policy_digest ? earlier.findings.map((f) => [f.id, f]) : []);
+  const repeated = (f: Finding) => {
+    const old = before.get(f.id);
+    return old?.rule_version === f.rule_version && old.evidence[0] !== undefined && f.evidence[0] !== undefined &&
+      old.evidence[0].taken_at < f.evidence[0].taken_at;
+  };
   const worse = (a: Finding, b: Finding): number => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity) || (a.id < b.id ? -1 : 1);
   const groups = Map.groupBy(now.findings, causeOf);
   return [...groups].map(([cause, all]): Problem => {
@@ -58,7 +125,7 @@ export function problems(now: Assessment, earlier: Assessment | null = null): Pr
     const [lead] = (open.length > 0 ? open : all).toSorted(worse) as [Finding];
     return {
       id: digest([now.project, now.environment, cause]), cause, lead, also: all.filter((f) => f !== lead).sort(worse), excepted: open.length === 0,
-      certainty: all.some((f) => f.confidence === "high" || before.has(f.id)) ? "confirmed" : "once",
+      certainty: all.some((f) => f.confidence === "high" || repeated(f)) ? "confirmed" : "once",
     }; // prettier-ignore
   }).sort((a, b) => Number(a.excepted) - Number(b.excepted) || worse(a.lead, b.lead));
 }

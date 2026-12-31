@@ -66,7 +66,11 @@ export const VALUES: { readonly [S in Section]: Optional<Items[S]> } = {
   environments: {}, dependencies: { version: entry("critical", "dependency-advisory") },
 }; // prettier-ignore
 /** Whether the rules ask for this value of this item at all. */
-const asked = (item: Readonly<Record<string, unknown>>, name: string): boolean => (["dev_url", "custom_domains", "cors"].includes(name) ? item["kind"] === "r2" : name !== "jurisdiction" || item["kind"] !== "kv");
+const asked = (section: Section, item: Readonly<Record<string, unknown>>, name: string): boolean => {
+  if (section === "dns") return ["A", "AAAA", "CNAME"].includes(String(item["type"]));
+  if (["dev_url", "custom_domains", "cors"].includes(name)) return item["kind"] === "r2";
+  return name !== "jurisdiction" || item["kind"] !== "kv";
+};
 /** The same for values inside a list of an item. */
 const NESTED: Partial<Record<Section, Readonly<Record<string, readonly [list: string, entry: Entry]>>>> = {
   access: { require_mfa: ["policies", entry("medium", "access-policy", "withheld", "/accounts/{account_id}/access/policies")] },
@@ -92,7 +96,7 @@ export function unavailable(snapshot: Snapshot, source: Converted["source"] | nu
     if (coverage !== "complete" && (left === 0 || coverage !== "partial")) out.push({ section, evidence: "*", why: "coverage", coverage, count: 0, may_hide: SECTION_HIDES[section], rules: rulesOf(section), source: SECTION_READS[section] ?? null });
     const count = (evidence: string, e: Entry, n: number): void => void (n > 0 && out.push({ section, evidence, why: "unknown_value", coverage, count: n, may_hide: e.may_hide, rules: e.rules, source: e.source }));
     const seen = items as readonly Readonly<Record<string, unknown>>[];
-    for (const [name, e] of Object.entries(VALUES[section] as Readonly<Record<string, Entry | null>>)) if (e) count(name, e, seen.filter((i) => i[name] === null && asked(i, name)).length);
+    for (const [name, e] of Object.entries(VALUES[section] as Readonly<Record<string, Entry | null>>)) if (e) count(name, e, seen.filter((i) => i[name] === null && asked(section, i, name)).length);
     if (section === "dns") count("target", entry("critical", "dns-dangling"), seen.filter((i) => POINTS.includes(String(i["type"])) && i["target"] === "unknown").length);
     for (const [name, [list, e]] of Object.entries(NESTED[section] ?? {})) count(`${list}.${name}`, e, seen.flatMap((i) => i[list] as readonly Readonly<Record<string, unknown>>[]).filter((i) => i[name] === null && !NO_TARGET.has(String(i["type"]))).length);
   }
@@ -105,6 +109,14 @@ export function unavailable(snapshot: Snapshot, source: Converted["source"] | nu
  */
 export function conclusion(assessment: Assessment, missing: readonly Unavailable[]): { readonly state: "findings" | "clean" | "not_established"; readonly may_hide: Severity | null } {
   const open = assessment.findings.some((f) => f.exception.state !== "active");
-  const known = assessment.judgments.every((j) => j.state === "pass" || j.state === "excepted");
-  return { state: open ? "findings" : known ? "clean" : "not_established", may_hide: missing.length > 0 ? worst(missing.map((m) => m.may_hide)) : null };
+  const byRule = new Map(assessment.judgments.map((j) => [j.rule, j]));
+  const known = assessment.judgments.length === RULESET.length && byRule.size === RULESET.length &&
+    SECTIONS.every((section) => assessment.coverage.sections[section] === "complete") &&
+    RULESET.every((rule) => {
+      const row = byRule.get(rule.id);
+      return row?.rule_version === rule.version && row.section === rule.section && row.coverage === "complete" &&
+        row.unknown.length === 0 && (row.state === "pass" || row.state === "excepted");
+    });
+  const clean = known && missing.length === 0;
+  return { state: open ? "findings" : clean ? "clean" : "not_established", may_hide: missing.length > 0 ? worst(missing.map((m) => m.may_hide)) : null };
 }

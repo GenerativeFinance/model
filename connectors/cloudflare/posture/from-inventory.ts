@@ -46,9 +46,9 @@ export interface Converted {
 const LOGS: Readonly<Record<string, boolean>> = { logs_only: true, acts: false };
 const SKIPS = { http_ratelimit: "ratelimit", http_request_firewall_managed: "managed", current: "remaining" } as const;
 /** What a skip leaves out. One that is unknown, or that names anything that the rules cannot express, may leave out all. */
-function skips(effect: string | undefined): Item<"waf">["skips"] {
+function skips(effect: string | undefined): Item<"waf">["skips"] | null {
   const named = effect?.startsWith("skips:") ? effect.slice(6).split(",").map((phase) => pick(phase, SKIPS)) : [null];
-  return named.every((s) => s !== null) ? [...new Set(named)].sort() : ["managed", "ratelimit", "remaining"];
+  return named.every((s) => s !== null) ? [...new Set(named)].sort() : null;
 }
 
 /** Whether browsers are told to stay on HTTPS. An age of zero tells them to forget it. */
@@ -104,6 +104,18 @@ const SELECTORS = {
 const BINDINGS = { d1: "d1", r2_bucket: "r2", kv_namespace: "kv", queue: "queue", service: "service", secret_text: "secret_text", plain_text: "plain_text", json: "plain_text" } as const;
 const REGIONS = { eu: "eu", us: "us", fedramp: "fedramp", "fedramp-high": "fedramp", default: "none" } as const;
 
+/** Conflicting observations of one setting keep that setting unknown, regardless of record order. */
+function tlsSettings(rows: readonly string[] | null): ReadonlyMap<string, string | null> {
+  const values = new Map<string, string | null>();
+  for (const row of rows ?? []) {
+    const [name, value, ...extra] = row.split("=");
+    if (!name) continue;
+    const previously = values.get(name);
+    values.set(name, value === undefined || extra.length > 0 || (previously !== undefined && previously !== value) ? null : value);
+  }
+  return values;
+}
+
 /** Whole hours of a duration such as `24h` or `1h30m`, rounded up. Null when it is written in another way. */
 export function hoursOf(duration: string | null): number | null {
   const m = duration === null ? null : /^(?:(\d{1,5})h)?(?:(\d{1,6})m)?(?:(\d{1,7})s)?$/.exec(duration);
@@ -144,6 +156,10 @@ export function fromInventory(profile: Profile, references: References, names: I
   const zoneRef = new Map(profile.zones.map((z) => [zones.get(z.alias)!, references.all(profile).find((t) => t.type === "scope" && t.kind === "zone" && t.alias === z.alias)!.ref]));
 
   const mine = inventory.nodes.filter((n) => n.account === names.account && n.identity === "provider" && (n.zone === null || zoneRef.has(n.zone)));
+  if (mine.some((n) => (n.kind === "account" && ours.get(n.ref) !== accountRef) ||
+      (n.kind === "zone" && (n.zone === null || ours.get(n.ref) !== zoneRef.get(n.zone))))) {
+    throw new Denied("profile_conflict");
+  }
   const byRef = new Map(mine.map((n) => [n.ref, n]));
   const out = new Map<Ref, { kind: string; to: ResourceNode; precedence: number | null }[]>();
   const into = new Map<Ref, ResourceNode[]>();
@@ -185,9 +201,9 @@ export function fromInventory(profile: Profile, references: References, names: I
     return fits("dns", item) ? [item] : "not_representable";
   });
   put("tls", mine.filter((n) => n.kind === "zone"), (n) => {
-    const set = new Map((words(n, "tls_settings") ?? []).map((s) => s.split("=", 2) as [string, string]));
+    const set = tlsSettings(words(n, "tls_settings"));
     const https = set.get("always_use_https");
-    return [{ ref: zoneRef.get(n.zone!)!, mode: pick(set.get("ssl"), MODES), min_version: pick(set.get("min_tls_version"), VERSIONS), always_https: https !== undefined && Object.hasOwn(SWITCH, https) ? SWITCH[https]! : null, hsts: strict(words(n, "hsts")), certificate_days: null, dns_only_enforced: null }];
+    return [{ ref: zoneRef.get(n.zone!)!, mode: pick(set.get("ssl"), MODES), min_version: pick(set.get("min_tls_version"), VERSIONS), always_https: https != null && Object.hasOwn(SWITCH, https) ? SWITCH[https]! : null, hsts: strict(words(n, "hsts")), certificate_days: null, dns_only_enforced: null }];
   });
   // Only the entry point of a phase acts by itself. Rulesets that it executes are seen through that rule.
   put("waf", policies("ruleset").filter((n) => ["root", "zone"].includes(word(n, "ruleset_kind") ?? "")), (n) => {
@@ -204,7 +220,8 @@ export function fromInventory(profile: Profile, references: References, names: I
       const effect = effects[i];
       const enabled = !text.endsWith(" (disabled)");
       const action = pick(text.replace(/ \(disabled\)$/, ""), ACTIONS);
-      return action && { ref: ours.get(n.ref) ?? (n.zone === null ? accountRef : zoneRef.get(n.zone)!), level: n.zone === null ? "account" : "zone", phase, order: i + 1, action, enabled, log_only: action !== "execute" ? false : effect !== undefined && Object.hasOwn(LOGS, effect) ? LOGS[effect]! : null, skips: action === "skip" ? skips(effect) : [], hosts: scopes?.length === actions.length ? hostsOf(scopes[i]) : null };
+      const phases = action === "skip" ? skips(effect) : [];
+      return action && { ref: ours.get(n.ref) ?? (n.zone === null ? accountRef : zoneRef.get(n.zone)!), level: n.zone === null ? "account" : "zone", phase, order: i + 1, action, enabled, log_only: action !== "execute" ? false : effect !== undefined && Object.hasOwn(LOGS, effect) ? LOGS[effect]! : null, skips: phases ?? ["managed", "ratelimit", "remaining"], hosts: phases !== null && scopes?.length === actions.length ? hostsOf(scopes[i]) : null };
     });
     return made.every((r) => r !== null) ? made : "not_representable";
   });
@@ -220,7 +237,7 @@ export function fromInventory(profile: Profile, references: References, names: I
       const factor = selectors!.some((s) => ["require:auth_method", "require:auth_context", "require:external_evaluation"].includes(s)) ? null : false;
       return { order: precedence, decision, include: reach(include as Include[], selectors!), require_mfa: factor };
     });
-    if (list.includes(null)) return "not_representable";
+    if (list.includes(null) || new Set(list.map((p) => p?.order)).size !== list.length) return "not_representable";
     // The duration of a policy comes before that of its application. The longest one that lets somebody in counts.
     const own = attached.filter(({ to }) => ["allow", "non_identity"].includes(word(to, "decision")!)).map(({ to }) => word(to, "session_duration") ?? word(app, "session_duration"));
     const sessions = (own.length > 0 ? own : [word(app, "session_duration")]).map(hoursOf);

@@ -239,7 +239,7 @@ test("one mistake is one problem, and nothing is hidden behind another finding",
   assert.ok(list.every((p, i) => i === 0 || ["critical", "high", "medium", "low"].indexOf(list[i - 1]!.lead.severity) <= ["critical", "high", "medium", "low"].indexOf(p.lead.severity)));
 
   // Accepting one finding does not hide the other one of the same cause.
-  const exception = (rule: string, subject: string) => ({ rule, ref: assessment.findings.find((f) => f.rule === rule && f.subject === subject)!.resource, subject, approved_by: "demo-owner", reason: "moves next week", expires_at: "2026-01-10T00:00:00Z" });
+  const exception = (rule: string, subject: string) => ({ rule, ref: assessment.findings.find((f) => f.rule === rule && f.subject === subject)!.resource, subject, approved_by: "reviewer-one", reason: "moves next week", expires_at: "2026-01-10T00:00:00Z" });
   const half = problems((await run(open, (e) => { more(e); e.exceptions = [exception("dns-exposure", "app.example.com#CNAME")]; })).assessment).find((p) => p.id === proxy.id)!;
   assert.deepEqual([half.lead.rule, half.excepted], ["waf-reach", false]);
   const both = problems((await run(open, (e) => { more(e); e.exceptions = [exception("dns-exposure", "app.example.com#CNAME"), exception("waf-reach", "app.example.com")]; })).assessment);
@@ -353,11 +353,11 @@ test("the list of missing reads follows the connector's own registry", () => {
   }
 });
 
-test("only a complete check without open findings is clean", async () => {
+test("changing the judgment label cannot promote incomplete inventory to clean", async () => {
   const { assessment } = await run();
   const all = (state: Assessment["judgments"][number]["state"]): Assessment => ({ ...assessment, judgments: assessment.judgments.map((j) => ({ ...j, state })) });
-  assert.equal(conclusion(all("pass"), []).state, "clean");
-  assert.equal(conclusion(all("excepted"), []).state, "clean");
+  assert.equal(conclusion(all("pass"), []).state, "not_established");
+  assert.equal(conclusion(all("excepted"), []).state, "not_established");
   assert.equal(conclusion(all("not_assessed"), []).state, "not_established");
   const bad = (await run((c) => void (policy(c)["require"] = []))).assessment;
   assert.equal(conclusion(bad, []).state, "findings");
@@ -436,4 +436,41 @@ test("values that a later reader adds are used, and one that is unclear stays op
   for (const [status, shown] of [["missing", "missing"], ["unknown", "unknown"], ["hidden", "unknown"], ["ambiguous", "unknown"]]) assert.equal(record((from, c) => { c.unresolved = [{ from, edge: "points_to", targetKind: "dns_record", status }]; }), shown);
   assert.equal(record((from, c) => { c.unresolved = [{ from, edge: "resolved_by", targetKind: "worker", status: "missing" }]; }), "unknown", "another link that is missing says nothing about the target");
   assert.equal(record((from, c) => { c.unresolved = []; c.edges.push({ from, kind: "points_to", to: c.nodes.find((n: any) => n.kind === "dns_record" && n.ref !== from).ref, attrs: {}, provenance: c.nodes[0].provenance }); }), "owned");
+});
+
+test("an account or zone with the same inventory alias cannot be substituted", async () => {
+  const inventory = await read(good());
+  for (const other of [
+    profileOf("demo-gefi", "dev", (p) => { p.account.id = "9".repeat(32); }),
+    profileOf("demo-gefi", "dev", (p) => { p.zones = [{ alias: "zone-a", id: "9".repeat(32) }]; }),
+  ]) {
+    assert.throws(() => fromInventory(other, references, names, inventory, rules), { code: "profile_conflict" });
+  }
+});
+
+test("conflicting inventory rows leave the affected TLS setting unassessed in either order", async () => {
+  const inventory = await read(good());
+  const trusting = { ...rules, verifySnapshot: (v: unknown) => v as Inventory };
+  for (const values of [["strict", "flexible"], ["flexible", "strict"]]) {
+    const changed = {
+      ...inventory,
+      nodes: inventory.nodes.map((node) => node.kind === "zone" ? {
+        ...node, attrs: { ...node.attrs, tls_settings: values.map((value) => `ssl=${value}`) },
+      } : node),
+    };
+    const { assessment, snapshot } = assessInventory(profile, references, names, changed, trusting, expectFor(), NOW);
+    assert.equal(snapshot.sections.tls.items[0]!.mode, null);
+    assert.equal(state(assessment, "tls-policy"), "not_assessed");
+    assert.equal(conclusion(assessment, unavailable(snapshot)).state, "not_established");
+  }
+});
+
+test("an unresolved WAF skip never proves either protection or a missing control", async () => {
+  const unknownSkip = ruleset("http_request_firewall_custom", [
+    { id: "skip-one", action: "skip", enabled: true, expression: "true" },
+    { id: "block-one", action: "block", enabled: true, expression: "true" },
+  ]);
+  const { assessment } = await run(unknownSkip, (e) => { e.waf_hosts = ["app.example.com"]; e.waf_phases = ["custom"]; });
+  assert.equal(state(assessment, "waf-coverage"), "not_assessed");
+  assert.ok(!found(assessment).includes("waf-coverage app.example.com#custom"));
 });

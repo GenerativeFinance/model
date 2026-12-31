@@ -169,3 +169,6 @@ harness files have new digests. A run journal opened by this version has one mor
 
 Refs #62, #63, #64, #70, #119 and #120. The [operator and regression guide](defensive-assessment.md) describes the
 credential deadline checks, provider observation boundary, scoped posture comparison and commit-bound offline matrix.
+
+The [posture evidence and independent-review checklist](posture-evidence.md) records the current
+unknown-state regressions, exact-resource advisory handoff and 180-case offline evaluation for #70 and #119.
