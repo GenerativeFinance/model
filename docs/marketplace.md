@@ -130,3 +130,33 @@ a test fails if it differs. It holds no available version, because a mock cannot
 - The value of `DataUse` for a supervised run.
 - Prices and payment. No document here has a price.
 - Approved thresholds. Without them every version keeps the reason `thresholds_not_approved`.
+## Per-capability qualification
+
+The [capability request](../schemas/capability-request.v1.schema.json) and [capability matrix](../schemas/capability-matrix.v1.schema.json) give a platform consumer one answer for each exact scope. The eight categories are structured chart reading, visual interpretation, deterministic calculation, market pattern recognition, market regime classification, forecasting, economic reasoning, and scenario analysis. Missing categories remain visible as disabled rows. A null market or horizon is an exact scope value and grants no wildcard coverage.
+
+A scope binds the tenant, project, purpose, specialist ID and version, model configuration, GeFi revision, market, horizon, question class, sorted dataset snapshots and rights decisions, features and benchmark. Pass `scope.claim` to the existing criteria and S0–S5 scientific evaluator, and use `scope.identity` as the qualification receipt subject. Thresholds, case sets and custody come from the existing owner and custodian records. The package and receipt must agree on every stage and the current data. An approved human review must name that receipt, package digest, product revision, scope and benchmark. Authenticated publication, current dataset permissions, hardware evidence and withdrawal checks come from the host’s `CapabilityAuthority`. Documents passed through the CLI are read as proposals for review.
+
+The marketplace reads its current standing, checks the exact released configuration and licence, and rechecks the revision after preparing a matrix. It withholds another tenant’s rows and holds results during a concurrent rights change. The authority port also checks its revision on each read. A withdrawn source holds its affected scopes on the next read. An unaffected row has its own evidence and lifetime. A ready row says `ready_for_owner`. The matrix carries `authorizes: false` and supplies no run, trade, deployment or tool permission. Continue to require separate operator and release decisions through the existing supervised path.
+
+### Readiness and validation
+
+Each row gives a scope digest, status, blockers, an escalation step, exact receipt and last evaluation time when present, and the earliest verified expiry. Optional measurements include safe-answer coverage, numerical and semantic errors, calibration, worst-group results, uncertainty bounds, cost and latency with denominators. Missing measurements remain null. Comparison requires the same case set and budget. An absent authority, threshold, scope, custodian, reviewer, rights record or verified hardware evidence keeps the row disabled.
+
+The current branch uses synthetic observations. It has no authenticated live authority or protected labels. The end-to-end harness exercises two scalar checks and shows blocked rows for evidence that is missing or unresolved. It leaves retrieval-assisted and ML evaluation unmeasured. To use the installed CLI, run `gefi-model science capability-matrix FILE` with a capability request. The command accepts `-` for stdin and emits a matrix without contacting any service.
+
+Run the clean-wheel demonstration with the locked tools and warmed package cache. Repeat installation into another empty directory, then add `--reverse` to check order-independent results.
+
+```bash
+stage=$(mktemp -d)
+uv build --offline --wheel --out-dir "$stage/dist"
+uv venv --offline "$stage/clean"
+uv export --offline --locked --no-dev --no-emit-project --output-file "$stage/requirements.txt"
+uv pip sync --offline --python "$stage/clean/bin/python" "$stage/requirements.txt"
+uv pip install --offline --no-deps --python "$stage/clean/bin/python" "$stage"/dist/*.whl
+checkout=$(pwd)
+(cd "$stage" && clean/bin/python -I "$checkout/tests/integration/capability_wheel.py" "$stage/clean/bin/gefi-model")
+```
+
+The pinned product register has 92 model rows, with 90 empty owner fields and 10 rows with disagreements. GF-M01 has no admitted evidence, GF-M55 has an unresolved comparison, and GF-M64 has failed experimental evidence and disagreements. The register is a product source, and capability eligibility still requires its own current evidence. [GeFi register at `cc38353703a7134e98afc50ff41cb3a9e31203db`](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/model-evidence-register.json#L1-L36)
+
+For rollout, review the exact capability scope, approved thresholds, custodian controls, comparable case coverage, hardware, current rights and human review independently. Bind the execution broker to the exact approved operation before any live use. Missing or changed evidence sends the consumer back to disabled. An operator may separately decide whether to use a simpler verified capability. For rollback, stop serving new matrices, keep published evidence and run history, and point clients to the previous read-only status interface. Preserve the current rights and review state when doing so.

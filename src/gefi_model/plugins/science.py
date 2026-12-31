@@ -3,27 +3,38 @@
 from __future__ import annotations
 
 import argparse
+from datetime import UTC, datetime
 
 from gefi_model.canonical import strict_loads
 from gefi_model.cli import emit, read_document
 from gefi_model.config import Settings
 from gefi_model.contracts import ContractRegistry
+from gefi_model.contracts.common import format_timestamp
 from gefi_model.errors import ContractError, ReasonCode
 from gefi_model.plugins import Command, Plugin
 from gefi_model.science import CustodyEntry, ReviewPackage, ScientificCriteria, read_book
+from gefi_model.science.capabilities import CapabilityMatrix, CapabilityRequest, capability_matrix
 
-CONTRACTS = (ScientificCriteria, CustodyEntry, ReviewPackage)
+CONTRACTS = (ScientificCriteria, CustodyEntry, ReviewPackage, CapabilityRequest, CapabilityMatrix)
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     kinds = parser.add_subparsers(dest="kind", required=True)
     for name, about in (("criteria", "one criteria document"), ("custody", "a JSON list of custody entries")):
         kinds.add_parser(name, help=about).add_argument("file", help="path, or - for stdin")
+    matrix = kinds.add_parser("capability-matrix", help="inspect a capability request without granting authority")
+    matrix.add_argument("file", help="path, or - for stdin")
 
 
 def _run(args: argparse.Namespace, _settings: Settings) -> int:
     registry = ContractRegistry(CONTRACTS)
     raw = read_document(args.file)
+    if args.kind == "capability-matrix":
+        request = registry.parse(raw)
+        if not isinstance(request, CapabilityRequest):
+            raise ContractError(ReasonCode.UNKNOWN_SCHEMA, "this is no capability request")
+        emit(capability_matrix(request, format_timestamp(datetime.now(UTC))).to_wire())
+        return 0
     if args.kind == "criteria":
         criteria = registry.parse(raw)
         if not isinstance(criteria, ScientificCriteria):
@@ -45,6 +56,6 @@ def _run(args: argparse.Namespace, _settings: Settings) -> int:
 PLUGIN = Plugin(
     name="science",
     owner="workspace",
-    commands=(Command("science", "check criteria or a custody book for a specialist", _arguments, _run),),
+    commands=(Command("science", "check criteria, custody and financial capability evidence", _arguments, _run),),
     contracts=CONTRACTS,
 )

@@ -13,6 +13,8 @@ from pydantic import Field, model_validator
 from gefi_model.contracts import Contract, Principal
 from gefi_model.contracts.common import Digest, Identifier, Model, Timestamp, inconsistent, require_order
 
+SCIENTIFIC_SUITE = "gefi.specialist.s0-s5.v1"
+
 Stage = Literal[
     "s0_profile",
     "s1_retrieval",

@@ -28,8 +28,8 @@ from gefi_model.science import (
     may_not_review,
     read_book,
 )
+from gefi_model.science.criteria import SCIENTIFIC_SUITE as SUITE
 
-SUITE = "gefi.specialist.s0-s5.v1"
 REAL = (EvidenceClass.PRODUCTION_MEASURED, EvidenceClass.REPRODUCED, EvidenceClass.SYNTHETIC_BENCHMARK)
 
 

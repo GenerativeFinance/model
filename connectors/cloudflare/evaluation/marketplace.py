@@ -29,6 +29,7 @@ from gefi_model.canonical import canonical_bytes, digest
 from gefi_model.contracts.common import Integration, Principal
 from gefi_model.contracts.receipts import QualificationReceipt, ReviewReceipt
 from gefi_model.errors import GefiModelError, ReasonCode
+from gefi_model.science.capabilities import CapabilityAuthority, CapabilityMatrix, CapabilityRequest, capability_matrix
 
 Key = tuple[str, str]
 """Model ID and version. No question is about a model without its version."""
@@ -462,6 +463,36 @@ class Marketplace:
         """The eligible versions. What is not eligible does not appear, and neither does its number."""
         return self.look(tenant, purpose, now)[0]
 
+    def capabilities(
+        self,
+        tenant: str,
+        purpose: str,
+        now: str,
+        request: CapabilityRequest,
+        authority: CapabilityAuthority | None = None,
+    ) -> CapabilityMatrix | None:
+        """Project a licensed version's capabilities for an authenticated tenant. The matrix cannot begin a run."""
+        profile = request.specialist
+        if profile.tenant != tenant or profile.purpose != purpose:
+            return None
+        key = profile.model_id, profile.version
+        with self._one:
+            found = self.standing(tenant, key, purpose, now)
+            if found.engineering == "not_shown":
+                return None
+            version = self._snapshot.by_key.get(key)
+            if version is None:
+                return None
+            blocked = []
+            if not found.eligible:
+                blocked.append("marketplace_not_eligible")
+            if version.release.subjects.get(Area.SPECIALIST) != profile.configuration:
+                blocked.append("marketplace_configuration_changed")
+            report = capability_matrix(request, now, authority=authority, owner=version.owner, blocked=tuple(blocked))
+            if found.revision != self.revision:
+                return capability_matrix(request, now, blocked=("marketplace_changed_during_read",))
+            return report
+
     def look(self, tenant: str, purpose: str, now: str) -> tuple[tuple[Standing, ...], bool]:
         """The eligible versions, and whether that is all of them. An incomplete list is never kept."""
         with self._one:
@@ -473,15 +504,17 @@ class Marketplace:
             found = self._settled(lambda: self._listed(tenant, purpose, now))
             if found is None:
                 return (), False
-            readable = self._seen() is not None
-            if found.revision == self.revision and readable and found.complete:
+            current = self._seen()
+            if current is None or found.revision != digest([self._snapshot.revision, current]):
+                return (), False
+            if found.complete:
                 self._cache[(tenant, purpose)] = found
-            return found.listed, found.complete and readable
+            return found.listed, found.complete
 
     def _listed(self, tenant: str, purpose: str, now: str) -> _Cached:
         keys = sorted({(x.model_id, x.version) for x in self._snapshot.licences if x.tenant == tenant})
         asked = [self._standing(tenant, key, purpose, now) for key in keys]
-        complete = all(s.problems != ("catalogue_unavailable",) for s in asked)
+        complete = all("catalogue_unavailable" not in s.problems for s in asked)
         try:
             dates = self._catalogue.changes() if self._catalogue else ()
         except Exception:  # noqa: BLE001 - without its dates the list holds for this moment only
