@@ -27,38 +27,37 @@ def require(condition: object, message: str) -> None:
 def controller_read(client: McpClient) -> dict[str, str]:
     bridge = ControllerBridge(client, BINDING, "mock", frozenset({"cf_list"}), now=lambda: NOW)
     port = CloudflareInfrastructure(bridge)
-    request = ToolRequest.model_validate(
-        {
-            "request_id": "installed-read",
-            "idempotency_key": "a" * 64,
-            "task_id": "installed-demo",
-            "task_digest": "b" * 64,
-            "plan_digest": "c" * 64,
-            "step_id": "read",
-            "base_sha": "d" * 40,
-            "attempt": 1,
-            "fencing_token": 1,
-            "principal": {"kind": "agent", "id": "offline-reader"},
-            "tool": "cf_list",
-            "tool_version": "cloudflare.v1",
-            "capability": "infra_read",
-            "arguments": {"kind": "worker", "page": {"limit": 10}},
-            "budget": {
-                "wall_seconds": 5,
-                "cpu_seconds": 5,
-                "memory_mb": 128,
-                "disk_mb": 0,
-                "max_processes": 1,
-                "output_bytes": 100_000,
-                "tool_calls": 1,
-                "model_tokens": 0,
-                "max_attempts": 1,
-                "cost_microusd": 0,
-            },
-            "issued_at": "2026-01-01T00:00:00Z",
-            "expires_at": "2026-01-01T01:00:00Z",
-        }
-    )
+    body = {
+        "request_id": "installed-read",
+        "idempotency_key": "a" * 64,
+        "task_id": "installed-demo",
+        "task_digest": "b" * 64,
+        "plan_digest": "c" * 64,
+        "step_id": "read",
+        "base_sha": "d" * 40,
+        "attempt": 1,
+        "fencing_token": 1,
+        "principal": {"kind": "agent", "id": "offline-reader"},
+        "tool": "cf_list",
+        "tool_version": "cloudflare.v1",
+        "capability": "infra_read",
+        "arguments": {"kind": "worker", "page": {"limit": 10}},
+        "budget": {
+            "wall_seconds": 5,
+            "cpu_seconds": 5,
+            "memory_mb": 128,
+            "disk_mb": 0,
+            "max_processes": 1,
+            "output_bytes": 100_000,
+            "tool_calls": 1,
+            "model_tokens": 0,
+            "max_attempts": 1,
+            "cost_microusd": 0,
+        },
+        "issued_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-01T01:00:00Z",
+    }
+    request = ToolRequest.model_validate_json(json.dumps(body))
     result = port.call(request)
     require(result.status == "succeeded" and result.integration == "mock", "installed controller read failed")
     require(
