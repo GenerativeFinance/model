@@ -55,10 +55,13 @@ def rehearse(stage: Path, revision: str) -> dict[str, object]:
 
     consumer = stage / "consumer"
     consumer.mkdir()
+    locked = stage / "locked-dependencies"
+    locked.mkdir()
     for name in ("package.json", "package-lock.json"):
-        shutil.copyfile(package / name, consumer / name)
+        shutil.copyfile(package / name, locked / name)
     # Install exactly the packed package's production dependencies from the existing lock, without resolving a new lock.
-    command(npm, *lock, "--omit=dev", cwd=consumer)
+    command(npm, *lock, "--omit=dev", cwd=locked)
+    (locked / "node_modules").rename(consumer / "node_modules")
     extracted = stage / "npm-package"
     unpack(artifact, extracted)
     installed = consumer / "node_modules" / PACKAGE

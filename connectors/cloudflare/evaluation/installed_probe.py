@@ -74,6 +74,7 @@ def controller_read(client: McpClient) -> dict[str, str]:
 def observe(command: list[str], protocol: str) -> dict[str, Any]:
     start = perf_counter()
     with McpClient(command, {}, protocol_version=protocol) as client:
+        require(client.protocol_version == protocol, "supported MCP revision was not negotiated")
         discovery = client.tools()
         names = {tool["name"] for tool in discovery}
         require(
