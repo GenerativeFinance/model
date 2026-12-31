@@ -25,7 +25,7 @@ export interface Traversal {
   readonly visits: readonly Visit[];
   /** A limit stopped the walk before it ran out of edges. */
   readonly truncated: boolean;
-  /** At least one neighbour was withheld by policy. */
+  /** At least one candidate in the walk was withheld by policy. */
   readonly withheld: boolean;
 }
 
@@ -69,28 +69,74 @@ export class ResourceGraph {
 
   /** Breadth-first walk. Each node is visited once, from the nearest start, so cycles end, and equal inputs give equal order. */
   traverse(start: Ref | readonly Ref[], options: TraverseOptions): Traversal {
-    const { direction, follow, visible, maxDepth = Number.POSITIVE_INFINITY, maxNodes = Number.POSITIVE_INFINITY } = options;
+    const walk = this.#walk(start, options, options.visible !== undefined);
+    let step = walk.next();
+    while (!step.done) step = walk.next(options.visible?.(step.value) === true);
+    return step.value;
+  }
+
+  /** Walk only approved paths, up to a separate bound on policy decisions. */
+  async traverseWithPolicy(
+    start: Ref,
+    options: Omit<TraverseOptions, "visible">,
+    visible: (node: ResourceNode) => boolean | Promise<boolean>,
+    maxChecks: number,
+  ): Promise<Traversal> {
+    const walk = this.#walk(start, options, true, maxChecks);
+    let step = walk.next();
+    while (!step.done) step = walk.next(await visible(step.value));
+    return step.value;
+  }
+
+  *#walk(
+    start: Ref | readonly Ref[],
+    { direction, follow, maxDepth = Number.POSITIVE_INFINITY, maxNodes = Number.POSITIVE_INFINITY }: Omit<TraverseOptions, "visible">,
+    checkVisibility: boolean,
+    maxChecks = Number.POSITIVE_INFINITY,
+  ): Generator<ResourceNode, Traversal, boolean> {
     const starts = typeof start === "string" ? [start] : start;
-    const parent = new Map<Ref, ResourceEdge | null>(starts.map((ref) => [ref, null]));
+    const parent = new Map<Ref, ResourceEdge | null>();
+    const hidden = new Set<Ref>();
     const visits: { node: ResourceNode; depth: number }[] = [];
-    let frontier: Ref[] = [...starts];
+    let frontier: Ref[] = [];
     let truncated = false;
-    let withheld = false;
-    for (let depth = 1; frontier.length > 0; depth += 1) {
+    let checks = 0;
+    for (const ref of starts) {
+      if (parent.has(ref)) continue;
+      if (checkVisibility) {
+        const node = this.#nodes.get(ref);
+        if (node === undefined || hidden.has(ref)) continue;
+        if (checks >= maxChecks) {
+          truncated = true;
+          break;
+        }
+        checks += 1;
+        if (!(yield node)) {
+          hidden.add(ref);
+          continue;
+        }
+      }
+      parent.set(ref, null);
+      frontier.push(ref);
+    }
+    walk: for (let depth = 1; frontier.length > 0; depth += 1) {
       const next: Ref[] = [];
       for (const ref of frontier) {
         for (const edge of this.edges(ref, direction)) {
           if (!follow(edge)) continue;
           const other = direction === "out" ? edge.to : edge.from;
-          if (parent.has(other)) continue;
-          const node = this.#nodes.get(other) as ResourceNode;
-          if (visible !== undefined && !visible(node)) {
-            withheld = true;
-            continue;
-          }
-          if (depth > maxDepth || visits.length >= maxNodes) {
+          if (parent.has(other) || (checkVisibility && hidden.has(other))) continue;
+          if (depth > maxDepth || visits.length >= maxNodes || (checkVisibility && checks >= maxChecks)) {
             truncated = true;
-            continue;
+            break walk;
+          }
+          const node = this.#nodes.get(other) as ResourceNode;
+          if (checkVisibility) {
+            checks += 1;
+            if (!(yield node)) {
+              hidden.add(other);
+              continue;
+            }
           }
           parent.set(other, edge);
           visits.push({ node, depth });
@@ -115,7 +161,7 @@ export class ResourceGraph {
         },
       })),
       truncated,
-      withheld,
+      withheld: hidden.size > 0,
     };
   }
 

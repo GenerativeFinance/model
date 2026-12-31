@@ -38,6 +38,48 @@ assert.equal(walked.truncated, false);
 assert.deepEqual(walked.visits.at(-1)?.path.map(({ kind }) => kind), ["has_binding"]);
 const walkMs = performance.now() - startWalk;
 
+const starts = bindings.map(({ ref }) => ref);
+const startReverse = performance.now();
+const startReverseCpu = process.cpuUsage();
+const reverse = inventory.graph.dependents(starts);
+const reverseMs = performance.now() - startReverse;
+const reverseCpu = cpuMs(startReverseCpu);
+assert.deepEqual(reverse.visits.map(({ node, depth }) => [node.ref, depth]), [[worker.ref, 1]]);
+assert.equal(reverse.visits[0]?.path[0]?.to, starts[0]);
+
+const bounded = [];
+const boundedCpu = [];
+const visitLimit = Math.min(scale, 1_000);
+let boundedChecks = 0;
+let boundedGaps: readonly string[] = [];
+for (let index = 0; index < 7; index += 1) {
+  calls = 0;
+  const start = performance.now();
+  const startCpu = process.cpuUsage();
+  const result = await inventory.traverse({ ref: worker.ref, direction: "out", edges: ["has_binding"] });
+  bounded.push(performance.now() - start);
+  boundedCpu.push(cpuMs(startCpu));
+  assert.ok(result.status !== "error");
+  assert.equal(result.data.visits.length, visitLimit);
+  assert.equal(calls, visitLimit + 1);
+  boundedChecks = calls;
+  boundedGaps = result.gaps.map(({ code }) => code);
+}
+const boundedCold = bounded[0];
+const boundedMedian = warmMedian(bounded);
+const boundedCpuMedian = warmMedian(boundedCpu);
+
+function cpuMs(start: NodeJS.CpuUsage): number {
+  const { user, system } = process.cpuUsage(start);
+  return (user + system) / 1_000;
+}
+
+function warmMedian(samples: readonly number[]): number {
+  const warm = samples.slice(1).sort((a, b) => a - b);
+  return (warm[2]! + warm[3]!) / 2;
+}
+
+calls = 0;
 const coldStart = performance.now();
 const request = { kinds: ["binding"], text: "synthetic-binding-", limit: 50 } as const;
 const first = await inventory.search(request);
@@ -83,7 +125,9 @@ const unknownRef = `ref_${"0".repeat(40)}`;
 assert.deepEqual(await inventory.inspect({ ref: foreignRef }), await inventory.inspect({ ref: unknownRef }));
 console.log(JSON.stringify({
   integration: "mock", node: process.version, relationships: scale, page_size: 50, warm_samples: samples,
-  index_ms: indexMs, walk_ms: walkMs, drift_ms: driftMs, cold_search_ms: coldSearchMs, cold_policy_checks: coldChecks,
+  index_ms: indexMs, walk_ms: walkMs, reverse_walk_ms: reverseMs, reverse_walk_cpu_ms: reverseCpu,
+  bounded_traverse_cold_ms: boundedCold, bounded_traverse_warm_median_ms: boundedMedian, bounded_traverse_warm_cpu_median_ms: boundedCpuMedian, bounded_traverse_policy_checks: boundedChecks, bounded_traverse_gaps: boundedGaps,
+  drift_ms: driftMs, cold_search_ms: coldSearchMs, cold_policy_checks: coldChecks,
   warm_list_ms: warm.listMs / samples, warm_search_ms: warm.searchMs / samples,
   warm_list_policy_checks: warm.listChecks / samples, warm_search_policy_checks: warm.searchChecks / samples,
   peak_rss_mib: process.resourceUsage().maxRSS / 1024,

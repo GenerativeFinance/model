@@ -156,25 +156,20 @@ export class Inventory {
     if (edges !== undefined && (!Array.isArray(edges) || !edges.every((kind) => (EDGE_KINDS as readonly unknown[]).includes(kind)))) return failure("invalid");
     const start = await this.#resolve(ref, "traverse");
     if (start === null) return failure("denied");
-    // Policy may be asynchronous and the walk is not, so one decision per reachable node is taken first.
     const follow = (kind: EdgeKind): boolean => (edges === undefined ? EDGE_RULES[kind].dependency === "forward" : edges.includes(kind));
-    const reach = this.graph.traverse(ref, { direction, follow: (edge) => follow(edge.kind), maxDepth, maxNodes: MAX_TRAVERSE_NODES });
-    const visible = new Set<Ref>();
-    for (const { node } of reach.visits) if (await this.#may("traverse", node)) visible.add(node.ref);
-    const walk = this.graph.traverse(ref, {
-      direction,
-      follow: (edge) => follow(edge.kind),
-      visible: (node) => visible.has(node.ref),
-      maxDepth,
-      maxNodes: MAX_TRAVERSE_NODES,
-    });
+    const walk = await this.graph.traverseWithPolicy(
+      ref,
+      { direction, follow: (edge) => follow(edge.kind), maxDepth, maxNodes: MAX_TRAVERSE_NODES },
+      (node) => node.ref === ref || this.#may("traverse", node),
+      MAX_TRAVERSE_NODES + 1, // The root has already been checked.
+    );
     const reached = new Set<Ref>([ref, ...walk.visits.map((visit) => visit.node.ref)]);
     const gaps = this.#options.snapshot.unresolved
       .filter((item) => reached.has(item.from) && follow(item.edge) && direction === "out")
       .map((item): PublicGap => ({ code: GAP_FOR_STATUS[item.status], kind: item.targetKind, account: start.account, zone: null, operation: null }));
     if (direction === "in") gaps.push(...this.#open(evidence(this.graph, start, walk.visits, edges === undefined ? {} : { edges: new Set(edges) })));
     if (walk.withheld) gaps.push({ code: "target_hidden", kind: start.kind, account: start.account, zone: null, operation: null });
-    if (walk.truncated || reach.truncated) gaps.push({ code: "page_limit", kind: start.kind, account: start.account, zone: null, operation: null });
+    if (walk.truncated) gaps.push({ code: "page_limit", kind: start.kind, account: start.account, zone: null, operation: null });
     const visits = walk.visits.map((visit) => ({ resource: card(visit.node), depth: visit.depth, via: visit.path.map((edge) => edge.kind) }));
     return this.#ok({ start: card(start), visits }, null, distinct(gaps), gaps.length === 0);
   }
