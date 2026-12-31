@@ -365,6 +365,15 @@ class MarketStore:
         require(window.receipt == receipt, "market_window_changed")
         return window
 
+    def open_comparison(self, access: Access, receipts: tuple[MarketReceipt, ...]) -> tuple[MarketWindow, ...]:
+        """Reopen all legs against the same source-rights snapshot."""
+        require("market:compare" in access.clearances, "market_comparison_not_permitted")
+        require(2 <= len(receipts) <= 3, "market_comparison_arity")
+        authority = self._research.audit_head()
+        windows = tuple(self.open(access, receipt) for receipt in receipts)
+        self._same_authority(authority)
+        return windows
+
     def _same_authority(self, head: str) -> None:
         require(head == self._research.audit_head(), "market_authority_changed")
 
