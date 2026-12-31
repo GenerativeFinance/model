@@ -235,24 +235,69 @@ class JudgeTest(unittest.TestCase):
 
 
 class HostedTest(unittest.TestCase):
+    def setUp(self) -> None:
+        repo = {"full_name": "GenerativeFinance/model"}
+        self.run_metadata = {
+            "id": 457,
+            "run_attempt": 2,
+            "repository": repo,
+            "head_repository": repo,
+            "event": "push",
+            "head_branch": "main",
+            "head_sha": SHA,
+            "path": ".github/workflows/ci.yml",
+            "status": "completed",
+            "conclusion": "success",
+        }
+
     def job(self, name: str, **changes: Any) -> dict[str, Any]:
-        times = {"started_at": "2026-01-01T00:00:00Z", "completed_at": "2026-01-01T00:03:00Z"}
-        base = {"name": name, "head_sha": SHA, "status": "completed", "conclusion": "success", "html_url": "u"}
-        return base | times | changes
+        return {
+            "name": name,
+            "run_id": 457,
+            "run_attempt": 2,
+            "head_sha": SHA,
+            "status": "completed",
+            "conclusion": "success",
+            "started_at": "2026-01-01T00:00:00Z",
+            "completed_at": "2026-01-01T00:03:00Z",
+            **changes,
+        }
 
     def test_only_two_finished_successes_at_this_commit_pass(self) -> None:
-        both = [self.job("check"), self.job("connector")]
-        good = hosted({"jobs": both}, SHA, ("check", "connector"), 15)
-        self.assertEqual((good["ok"], good["jobs"]["check"]["minutes"]), (True, 3.0))
         for changes, state in (
+            ({}, "passed"),
             ({"conclusion": "cancelled"}, "cancelled"),
             ({"conclusion": "skipped"}, "skipped"),
-            ({"status": "in_progress", "conclusion": None, "completed_at": None}, "unfinished"),
-            ({"head_sha": "b" * 40}, "missing"),
+            ({"conclusion": "passed"}, "unsuccessful"),
+            ({"status": "in_progress"}, "unfinished"),
+            ({"head_sha": "b" * 40}, "wrong_run"),
+            ({"run_id": 456}, "wrong_run"),
+            ({"run_attempt": 1}, "wrong_run"),
+            ({"completed_at": None}, "timing_unknown"),
+            ({"completed_at": "2026-01-01T00:15:01Z"}, "over_budget"),
+            ({"completed_at": "2026-01-01T00:15:00Z"}, "passed"),
         ):
-            found = hosted({"jobs": [both[0], self.job("connector", **changes)]}, SHA, ("check", "connector"), 15)
-            self.assertEqual((found["ok"], found["jobs"]["connector"]["status"]), (False, state))
-        self.assertFalse(hosted({}, SHA, ("check",), 15)["ok"])
+            with self.subTest(changes=changes):
+                jobs = {"total_count": 2, "jobs": [self.job("check"), self.job("connector", **changes)]}
+                found = hosted(self.run_metadata, jobs, SHA, 15)
+                self.assertEqual((found["ok"], found["jobs"]["connector"]["status"]), (state == "passed", state))
+                self.assertEqual(found["jobs"]["check"]["minutes"], 3.0)
+
+    def test_candidate_workflows_and_partial_or_conflicting_reports_do_not_count(self) -> None:
+        rows = [self.job("check"), self.job("connector")]
+        for changes, code in (
+            ({"event": "pull_request"}, "not_main_push"),
+            ({"head_branch": "other"}, "not_main_push"),
+            ({"head_repository": {"full_name": "elsewhere/model"}}, "wrong_head_repository"),
+            ({"path": ".github/workflows/other.yml"}, "wrong_workflow"),
+            ({"conclusion": "failure"}, "run_unsuccessful"),
+        ):
+            with self.subTest(changes=changes):
+                result = hosted(self.run_metadata | changes, {"total_count": 2, "jobs": rows}, SHA, 15)
+                self.assertFalse(result["ok"])
+                self.assertIn(code, result["problems"])
+        for jobs in ({}, {"total_count": 3, "jobs": rows}, {"total_count": 3, "jobs": [*rows, rows[0]]}):
+            self.assertFalse(hosted(self.run_metadata, jobs, SHA, 15)["ok"])
 
 
 class IntegrateTest(unittest.TestCase):

@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "clients"))
 from cf_mcp import (  # noqa: E402
     CAPABILITIES,
+    CF_RESULT_CONTRACT,
     REFERENCE_RESULT_CONTRACT,
     STATUS,
     Binding,
@@ -266,6 +267,48 @@ class ClientsTest(unittest.TestCase):
                     continue
                 with self.assertRaises(ConnectorError) as caught:
                     self.client.call("cf_deploy", {})
+                self.assertEqual(caught.exception.code, "envelope_malformed")
+
+    def test_invalid_error_text_is_refused_by_the_controller(self) -> None:
+        envelope = {
+            "contract": REFERENCE_RESULT_CONTRACT,
+            "tool": "cf_list",
+            "status": "error",
+            "error": {"code": "denied", "retryable": False},
+        }
+        for error in (envelope["error"], {**envelope["error"], "message": {"untrusted": "text"}}):
+            with mock.patch.object(
+                self.client, "request", return_value={"structuredContent": {**envelope, "error": error}}
+            ):
+                answer = self.bridge("cf_list").run(request())
+            self.assertEqual(answer["status"], "refused")
+            self.assertEqual(answer["failure"]["code"], "envelope_malformed")
+            self.assertFalse(answer["failure"]["retryable"])
+            self.assertEqual(answer["output"], {})
+
+    def test_core_accepts_only_an_opaque_artifact_in_place_of_inline_data(self) -> None:
+        with McpClient(SERVER, {}, result_contract=CF_RESULT_CONTRACT) as core:
+            result = {
+                "contract": CF_RESULT_CONTRACT,
+                "tool": "cf_list",
+                "status": "ok",
+                "artifact": "scoped-artifact-7",
+                "data": None,
+            }
+            with mock.patch.object(core, "request", return_value={"structuredContent": result}):
+                self.assertEqual(core.call("cf_list", {}), result)
+            for changed in (
+                {**result, "artifact": "https://example.test/data"},
+                {**result, "artifact": "deadbeef" * 4},
+                {**result, "data": {"too": "many representations"}},
+                {key: value for key, value in result.items() if key != "data"},
+                {**result, "artifact": None},
+            ):
+                with (
+                    mock.patch.object(core, "request", return_value={"structuredContent": changed}),
+                    self.assertRaises(ConnectorError) as caught,
+                ):
+                    core.call("cf_list", {})
                 self.assertEqual(caught.exception.code, "envelope_malformed")
 
     def test_model_tools_hide_host_fields(self) -> None:

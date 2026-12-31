@@ -60,3 +60,39 @@ uv run python connectors/cloudflare/clients/real_clients.py --core \
 ```
 
 After an interrupted client, reconcile the audited job through the [recovery runbook](../../docs/runbooks/interrupted-client.md). The [phase reference](../../docs/reference/phases.md) describes the two trusted inputs an independent qualifier must provide. No rehearsal approves an operation or qualifies the connector for production.
+
+## Interoperability and exact main-run regression
+
+This follow-up audits `59b3665228520b40cd794d520a2095be311fb071`. The client accepts the core v1 connector's opaque
+artifact handle with an explicit null `data` field. The handle is passed through without fetching it. A handle
+combined with inline data, a URL in place of a handle or missing data are refused. Error replies must supply text
+before the controller or model host can use the error. A malformed denial becomes `envelope_malformed`, with no
+output body and no retry.
+
+On Linux x86_64 with Node 22.24.0, installed Claude Code 2.1.358, Codex CLI 0.180.0, the TypeScript MCP SDK 1.32.3
+and the Python 3.12.14 bridge each replayed the same scripted requests against the core and reference servers.
+Discovery, listing and the authorized inspection passed. The unassigned inspection returned `denied` and no
+structured data. Statuses, refusal codes and normalized data digests agreed within each server's transcript.
+The SDK also passed on loopback HTTP for the reference server. The core rehearsal offers stdio only, and MLX
+was unavailable. The Python controller exercise checks the separate request budget and authorization boundary.
+The eight simulated recovery drills also ran, including interruption and reconnection. These runs carry
+`integration: mock` and leave qualification at zero.
+
+The cumulative phase suites continue to exercise missing prerequisites, fabricated or changed reviews, self-review,
+expiry, withdrawal and mock evidence. The paired phase benchmark (40 repetitions per size) reproduced the
+comparison with historical baseline `ba8182486fbc04d1fcf0ba896c5049e3fc1bb476`. At 100 evidence records, the
+historical baseline p50/p95 were 10.466/32.537 ms and current p50/p95 were 2.759/11.194 ms. At 1,000 records, they
+were 174.236/356.939 ms and 59.679/108.308 ms. These timings include the previously merged optimization and were
+taken with other checks running on the same host.
+
+The [hosted evidence helper](../../docs/reference/evidence.md#the-hosted-jobs) verified two jobs from attempt 1 of
+the exact successful push to `main`. The repository checks took 7.98 minutes and the connector checks 6.08 minutes.
+A pull-request event, a different workflow, an incomplete result, or a job from another attempt cannot stand in for
+that run. The report treats the API responses as operator-supplied evidence. It changes no GitHub settings and
+advances no connector qualification phase.
+[Exact main Actions run](https://github.com/GenerativeFinance/model/actions/runs/52845281195)
+
+The billing operation still has denied and unavailable simulation responses. Success parity requires an entitled
+account and approved response evidence before expanding the simulator. Remote MCP authorization, approved model
+tool selection, MLX execution, protected evaluation, independent operator recovery and live Cloudflare behavior
+remain open. No account or real model was contacted for this follow-up.
