@@ -26,6 +26,10 @@ PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18")
 PROTOCOL_VERSION = PROTOCOL_VERSIONS[0]
 CF_RESULT_CONTRACT = "gefi.cloudflare.result.v1"
 REFERENCE_RESULT_CONTRACT = "cf.reference.result.v1"
+ARTIFACT_REF = re.compile(
+    r"(?![0-9a-f]{32}$)(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)"
+    r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*"
+)
 MAX_LINE_BYTES = 1024 * 1024
 MAX_PENDING_LINES = 16
 POLL_SECONDS = 0.05
@@ -336,11 +340,22 @@ class McpClient:
                 "data" in envelope
                 or not isinstance(error, dict)
                 or not isinstance(error.get("code"), str)
+                or not isinstance(error.get("message"), str)
                 or type(error.get("retryable")) is not bool
             ):
                 raise ConnectorError("envelope_malformed")
         elif status in ("ok", "partial"):
-            if "error" in envelope or not isinstance(envelope.get("data"), dict):
+            data, artifact = envelope.get("data"), envelope.get("artifact")
+            inline = isinstance(data, dict) and artifact is None
+            external = (
+                self._result_contract == CF_RESULT_CONTRACT
+                and "data" in envelope
+                and data is None
+                and isinstance(artifact, str)
+                and 3 <= len(artifact) <= 96
+                and ARTIFACT_REF.fullmatch(artifact)
+            )
+            if "error" in envelope or not (inline or external):
                 raise ConnectorError("envelope_malformed")
             if status == "partial":
                 coverage = envelope.get("coverage")

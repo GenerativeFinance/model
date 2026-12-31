@@ -88,15 +88,19 @@ To undo the CI step, remove the two steps called "What the tests showed". The te
 ## The hosted jobs
 
 ```bash
-gh api repos/GenerativeFinance/model/actions/runs/RUN/jobs > jobs.json
+gh api repos/GenerativeFinance/model/actions/runs/RUN > run.json
+gh api repos/GenerativeFinance/model/actions/runs/RUN/attempts/ATTEMPT/jobs > jobs.json
 ```
 
 ```bash
-python3 evaluation/evidence.py hosted --jobs jobs.json --sha FULL_COMMIT
+python3 evaluation/evidence.py hosted --run run.json --jobs jobs.json --sha FULL_COMMIT
 ```
 
-This passes only if `check` and `connector` both finished with success for this commit, each within 15 minutes. A
-cancelled, skipped, missing or running job does not pass. Record a new head as a new result, next to an older failure.
+Use the run's `run_attempt` for `ATTEMPT`. The report requires a successful push to `main` in GenerativeFinance/model
+using `.github/workflows/ci.yml`. Both required jobs must match the commit and attempt and finish within 15 minutes.
+Candidate runs, incomplete job lists, duplicate job names and jobs with missing timing fail this check. The input
+files are an operator's copy of the Actions API responses. The report checks their consistency and does not
+authenticate the files or grant release approval. Record each new head separately.
 
 ## For the operator: protect both jobs
 

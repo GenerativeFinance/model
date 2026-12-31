@@ -1,7 +1,7 @@
 """Say what a test run really showed: how many tests ran, which did not, and why.
 
     python3 evidence.py ci --pytest FILE.xml --node FILE.txt --python FILE.txt [--summary FILE]
-    python3 evidence.py hosted --jobs FILE.json --sha COMMIT
+    python3 evidence.py hosted --run RUN.json --jobs FILE.json --sha COMMIT
 
 `ci` reads the output of the suites that need no network, no product clone and no person. It fails for a suite that is
 missing or shrank, for a test that was skipped for a reason nobody listed in `expected.json`, and for counts that do not
@@ -244,29 +244,83 @@ def summary(suites: Mapping[str, Suite], problems: list[str], unmeasured: Mappin
     )
 
 
-def hosted(jobs: Mapping[str, Any], sha: str, needed: Iterable[str], budget_minutes: int) -> dict[str, Any]:
-    """What GitHub says about one run. A job that is missing, cancelled, skipped or still running did not pass."""
+def _duration(job: Mapping[str, Any]) -> float | None:
+    try:
+        start = datetime.fromisoformat(job["started_at"])
+        end = datetime.fromisoformat(job["completed_at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if start.tzinfo is None or end.tzinfo is None or start > end:
+        return None
+    return (end - start).total_seconds() / 60
+
+
+def hosted(run: Mapping[str, Any], jobs: Mapping[str, Any], sha: str, budget_minutes: int) -> dict[str, Any]:
+    """Report the exact successful main push and required jobs from the same Actions run attempt."""
+    repository = "GenerativeFinance/model"
+    run_id, attempt = run.get("id"), run.get("run_attempt")
+    problems = []
+    if not re.fullmatch(r"[a-f0-9]{40}", sha) or run.get("head_sha") != sha:
+        problems.append("wrong_commit")
+    if run.get("event") != "push" or run.get("head_branch") != "main":
+        problems.append("not_main_push")
+    for role in ("repository", "head_repository"):
+        repo = run.get(role)
+        if not isinstance(repo, dict) or repo.get("full_name") != repository:
+            problems.append(f"wrong_{role}")
+    if run.get("path") != ".github/workflows/ci.yml":
+        problems.append("wrong_workflow")
+    if run.get("status") != "completed" or run.get("conclusion") != "success":
+        problems.append("run_unsuccessful")
+    if type(run_id) is not int or type(attempt) is not int or run_id < 1 or attempt < 1:
+        problems.append("missing_run_identity")
+
+    rows = jobs.get("jobs")
     found: dict[str, Any] = {}
-    rows = jobs.get("jobs", [])
-    for name in needed:
-        mine = [j for j in rows if j.get("name") == name and j.get("head_sha") == sha]
+    if not isinstance(rows, list) or type(jobs.get("total_count")) is not int or len(rows) != jobs["total_count"]:
+        problems.append("incomplete_jobs")
+        rows = []
+    if any(not isinstance(job, dict) for job in rows):
+        problems.append("invalid_jobs")
+        rows = []
+    for name in ("check", "connector"):
+        mine = [j for j in rows if j.get("name") == name]
         if len(mine) != 1:
             found[name] = {"status": "missing" if not mine else "several"}
             continue
         job = mine[0]
-        done = job.get("status") == "completed"
-        state = "passed" if done and job.get("conclusion") == "success" else str(job.get("conclusion") or "unfinished")
-        minutes = None
-        if job.get("started_at") and job.get("completed_at"):
-            began, ended = (datetime.fromisoformat(job[k]) for k in ("started_at", "completed_at"))
-            minutes = round((ended - began).total_seconds() / 60, 1)
+        minutes = _duration(job)
+        conclusion = job.get("conclusion")
+        if (
+            type(job.get("run_id")) is not int
+            or type(job.get("run_attempt")) is not int
+            or (job.get("head_sha"), job.get("run_id"), job.get("run_attempt")) != (sha, run_id, attempt)
+        ):
+            state = "wrong_run"
+        elif job.get("status") != "completed":
+            state = "unfinished"
+        elif conclusion != "success":
+            state = conclusion if conclusion in ("cancelled", "skipped", "failure", "timed_out") else "unsuccessful"
+        elif minutes is None:
+            state = "timing_unknown"
+        elif minutes > budget_minutes:
+            state = "over_budget"
+        else:
+            state = "passed"
         found[name] = {
             "status": state,
-            "minutes": minutes,
+            "minutes": round(minutes, 2) if minutes is not None else None,
             "budget_minutes": budget_minutes,
             "url": job.get("html_url"),
         }
-    return {"sha": sha, "ok": all(j["status"] == "passed" for j in found.values()), "jobs": found}
+    return {
+        "sha": sha,
+        "run_id": run_id,
+        "run_attempt": attempt,
+        "ok": not problems and all(j["status"] == "passed" for j in found.values()),
+        "problems": problems,
+        "jobs": found,
+    }
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -278,11 +332,12 @@ def main(arguments: list[str] | None = None) -> int:
     ci.add_argument("--python", type=Path)
     ci.add_argument("--summary", type=Path)
     online = kinds.add_parser("hosted")
+    online.add_argument("--run", type=Path, required=True)
     online.add_argument("--jobs", type=Path, required=True)
     online.add_argument("--sha", required=True)
     options = parser.parse_args(arguments)
     if options.kind == "hosted":
-        report = hosted(json.loads(options.jobs.read_text()), options.sha, ("check", "connector"), 15)
+        report = hosted(json.loads(options.run.read_text()), json.loads(options.jobs.read_text()), options.sha, 15)
         print(json.dumps(report, indent=2))
         return 0 if report["ok"] else 1
     expected = json.loads(EXPECTED.read_text(encoding="utf-8"))
