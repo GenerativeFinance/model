@@ -1,0 +1,196 @@
+{
+  "integration": "mock",
+  "k": 5,
+  "context_byte_cap": 4096,
+  "estimated_quote_token_cap_at_four_bytes_per_token": 1024,
+  "questions": 8,
+  "repetitions": 15,
+  "comparisons": [
+    {
+      "sources": 18,
+      "arms": {
+        "lexical": {
+          "recall_at_5": {
+            "retrieved": 8,
+            "relevant": 13
+          },
+          "citation_accuracy": {
+            "exact": 8,
+            "returned": 8
+          },
+          "citation_support": {
+            "relevant": 8,
+            "returned": 8
+          },
+          "unsupported_causal_claims": 0,
+          "causal_questions": 1,
+          "abstained": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification"
+          ],
+          "expected_abstentions": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification"
+          ],
+          "latency_ms": {
+            "cold": {
+              "p50": 1.092,
+              "p95": 8.536
+            },
+            "warm": {
+              "p50": 0.88,
+              "p95": 9.099
+            }
+          },
+          "rights_reads": {
+            "p50": 3.0,
+            "max": 9
+          },
+          "context_bytes": {
+            "p50": 60.0,
+            "max": 103
+          }
+        },
+        "graph": {
+          "recall_at_5": {
+            "retrieved": 13,
+            "relevant": 13
+          },
+          "citation_accuracy": {
+            "exact": 13,
+            "returned": 13
+          },
+          "citation_support": {
+            "relevant": 13,
+            "returned": 13
+          },
+          "unsupported_causal_claims": 0,
+          "causal_questions": 1,
+          "abstained": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification"
+          ],
+          "expected_abstentions": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification"
+          ],
+          "latency_ms": {
+            "cold": {
+              "p50": 0.825,
+              "p95": 5.319
+            },
+            "warm": {
+              "p50": 0.709,
+              "p95": 6.99
+            }
+          },
+          "rights_reads": {
+            "p50": 4.0,
+            "max": 10
+          },
+          "context_bytes": {
+            "p50": 99.0,
+            "max": 139
+          }
+        }
+      }
+    },
+    {
+      "sources": 5018,
+      "arms": {
+        "lexical": {
+          "recall_at_5": {
+            "retrieved": 8,
+            "relevant": 13
+          },
+          "citation_accuracy": {
+            "exact": 8,
+            "returned": 8
+          },
+          "citation_support": {
+            "relevant": 8,
+            "returned": 8
+          },
+          "unsupported_causal_claims": 0,
+          "causal_questions": 1,
+          "abstained": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification"
+          ],
+          "expected_abstentions": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification"
+          ],
+          "latency_ms": {
+            "cold": {
+              "p50": 22.639,
+              "p95": 109.548
+            },
+            "warm": {
+              "p50": 0.697,
+              "p95": 5.398
+            }
+          },
+          "rights_reads": {
+            "p50": 3.0,
+            "max": 9
+          },
+          "context_bytes": {
+            "p50": 60.0,
+            "max": 103
+          }
+        },
+        "graph": {
+          "recall_at_5": {
+            "retrieved": 13,
+            "relevant": 13
+          },
+          "citation_accuracy": {
+            "exact": 13,
+            "returned": 13
+          },
+          "citation_support": {
+            "relevant": 13,
+            "returned": 13
+          },
+          "unsupported_causal_claims": 0,
+          "causal_questions": 1,
+          "abstained": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification"
+          ],
+          "expected_abstentions": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification"
+          ],
+          "latency_ms": {
+            "cold": {
+              "p50": 22.496,
+              "p95": 119.462
+            },
+            "warm": {
+              "p50": 0.835,
+              "p95": 4.956
+            }
+          },
+          "rights_reads": {
+            "p50": 4.0,
+            "max": 10
+          },
+          "context_bytes": {
+            "p50": 99.0,
+            "max": 139
+          }
+        }
+      }
+    }
+  ]
+}

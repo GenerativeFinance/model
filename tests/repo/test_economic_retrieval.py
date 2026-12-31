@@ -1,0 +1,207 @@
+"""Use synthetic controls to check the economic path and old withdrawal boundaries."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+import pytest
+from repo.economic_cases import ALIASES, EVENT, EXPIRY, INFLATION, LATE, NOW, SCOPE, cases, source, world
+
+from gefi_model.retrieval import economic
+from gefi_model.retrieval.economic import EconomicQuery, EconomicReport, EconomicRetriever
+from gefi_model.retrieval.research import Library, ResearchError, Scope, render
+
+
+def citations(report: EconomicReport) -> list[str]:
+    return [row.passage.source_id for row in report.evidence]
+
+
+def test_graph_preserves_independent_competing_explanations_before_truncation() -> None:
+    library, metadata, _ = world()
+    search = EconomicRetriever(library, metadata)
+    query = cases()[0].question
+    lexical = search.retrieve(query, SCOPE, mode="lexical")
+    graph = search.retrieve(query, SCOPE, limit=3)
+    assert citations(lexical) == ["official", "survey"]
+    assert citations(graph) == ["official", "survey", "supply"]
+    assert graph.status == "disputed"
+    assert graph.integration == "mock"
+    assert graph.distinguish
+    assert {row.role for row in graph.evidence} == {"support", "counterevidence", "alternative"}
+    assert [row.level for row in graph.evidence] == ["description", "association", "interpretation"]
+    assert graph.evidence[-1].found_by == "relation"
+    assert graph.context_bytes == len("\n".join(row.quote for row in graph.evidence).encode())
+    assert len({row.passage.origin for row in graph.evidence}) == 3
+
+
+def test_vintage_and_exact_series_and_chart() -> None:
+    library, passages, _ = world()
+    search = EconomicRetriever(library, passages, aliases=ALIASES)
+    _, alias, early, later, wrong_unit, chart, causal, market = cases()
+    answer = search.retrieve(alias.question, SCOPE)
+    assert answer.series_id == "XA.CPI.ALL"
+    assert set(citations(answer)) == alias.relevant
+    assert answer.effective_as_of == EVENT
+    assert answer.evidence[0].passage.series.series == answer.series_id
+    remapped = EconomicRetriever(library, passages, aliases={("XA", "índice de precios"): "XA.CPI.OTHER"})
+    with pytest.raises(ResearchError, match="economic_series_changed"):
+        remapped.refresh(answer, SCOPE)
+    assert search.retrieve(early.question, SCOPE).status == "abstained"
+    report = search.retrieve(later.question, SCOPE)
+    assert citations(report) == ["minutes"]
+    assert report.retrospective
+    assert report.evidence[0].available_after_event
+    assert report.evidence[0].passage.published_at == LATE
+    assert search.retrieve(wrong_unit.question, SCOPE).evidence == ()
+    assert set(citations(search.retrieve(chart.question, SCOPE))) == chart.relevant
+    assert set(citations(search.retrieve(market.question, SCOPE))) == market.relevant
+    assert "causal_identification_unverified" in search.retrieve(causal.question, SCOPE).reasons
+
+
+def test_current_rights_and_altered_citations_are_rechecked() -> None:
+    library, passages, owner = world()
+    search = EconomicRetriever(library, passages)
+    query = cases()[0].question
+    original = search.retrieve(query, SCOPE)
+    owner.terms["official", "r1"]["withdrawn_at"] = NOW
+    owner.terms["survey", "r1"]["sha256"] = "0" * 64
+    owner.terms["supply", "r1"]["read_until"] = NOW
+    assert citations(search.refresh(original, SCOPE)) == []
+    with pytest.raises(ResearchError, match="economic_scope_changed"):
+        search.refresh(original, Scope("another", NOW, NOW))
+    with pytest.raises(ResearchError, match="economic_clock_reversed"):
+        search.refresh(original.model_copy(update={"checked_at": EXPIRY}), SCOPE)
+
+
+def test_changes_during_read_discard_the_selected_evidence() -> None:
+    library, passages, owner = world()
+    checks = 0
+
+    def during(source_id: str, revision: str) -> dict[str, Any]:
+        nonlocal checks
+        if source_id == "official":
+            checks += 1
+            if checks > 1:
+                owner.terms[source_id, revision]["withdrawn_at"] = NOW
+        return owner(source_id, revision)
+
+    library.admission = during
+    answer = EconomicRetriever(library, passages).retrieve(cases()[0].question, SCOPE)
+    assert "source_access_changed" in answer.reasons
+    assert answer.evidence == ()
+    assert answer.context_bytes == 0
+
+
+def test_incompatible_source_revision_and_copied_line_do_not_gain_authority() -> None:
+    quote = "Inflation rose as demand accelerated."
+    revision, passage = source("one", quote, level="causal_claim", known_at=EVENT)
+    alternate, _ = source("one", "New revision of inflation research.", revision="r2", known_at=LATE)
+    query = EconomicQuery(
+        question="Did demand cause inflation?", series=INFLATION, mechanism="demand", requires_causality=True
+    )
+    search = EconomicRetriever(Library((revision, alternate)), (passage,), causal_review=lambda *_: True)
+    assert search.retrieve(query, SCOPE).evidence == ()
+    old = search.retrieve(query, Scope("desk", EVENT, NOW))
+    assert old.status == "abstained"
+    assert old.evidence[0].level == "causal_claim"
+    assert old.evidence[0].quote == quote
+    assert "causal_identification_unverified" in old.reasons
+    tampered = passage.model_copy(update={"sha256": "a" * 64})
+    assert EconomicRetriever(Library((revision,)), (tampered,)).retrieve(query, SCOPE).evidence == ()
+
+
+def test_budget_does_not_hide_an_objection_behind_a_supported_verdict() -> None:
+    library, passages, _ = world()
+    search = EconomicRetriever(library, passages)
+    small = search.retrieve(cases()[0].question, SCOPE, limit=1)
+    assert len(small.evidence) == 1
+    assert small.status == "abstained"
+    assert "competing_evidence_did_not_fit" in small.reasons
+    assert search.retrieve(cases()[0].question, SCOPE, context_byte_limit=1).evidence == ()
+    with pytest.raises(ResearchError, match="economic_invalid_budget"):
+        search.retrieve(cases()[0].question, SCOPE, limit=13)
+
+
+@pytest.mark.parametrize("failure", ["withdrawn", "expired", "malformed", "outage"])
+def test_every_legacy_reader_holds_when_current_terms_are_lost(failure: str) -> None:
+    quote = "Inflation was 3.1 percent as demand accelerated."
+    revision, _ = source("one", quote)
+    state = "available"
+    _, _, owner = world()
+    terms = owner.terms["official", "r1"] | {"source_id": "one", "sha256": revision.sha256}
+
+    def admission(_name: str, _revision: str) -> dict[str, Any]:
+        if state == "outage":
+            raise OSError("the owner's store is offline")
+        changes = {
+            "withdrawn": {"withdrawn_at": NOW},
+            "expired": {"read_until": NOW},
+            "malformed": {"read_until": "unknown"},
+        }.get(state, {})
+        return terms | changes
+
+    scope = Scope("desk", EVENT, NOW)
+    question = "Inflation demand accelerated"
+    lib = Library((revision,), admission=admission)
+    previous = lib.brief(question, scope)
+    assert previous["status"] == "answered"
+    citation = previous["source_statements"][0]["citation"]
+    state = failure
+    assert not lib.search(question, scope)
+    assert lib.brief(question, scope)["status"] == "abstained"
+    with pytest.raises(ResearchError):
+        lib.history("one", scope)
+    with pytest.raises(ResearchError):
+        lib.verify(previous, scope)
+    with pytest.raises(ResearchError):
+        render(lib, previous, scope)
+    draft = {"text": quote, "quote": quote, "source_id": citation["source_id"], "revision": citation["revision"]}
+    assert lib.check_draft([draft], scope)[0]["problem"] == "source_not_available"
+
+
+def test_catalogue_lookup_work_is_scoped_to_the_comparison() -> None:
+    library, passages, owner = world()
+    search = EconomicRetriever(library, passages)
+    query = cases()[0].question
+    small = search.retrieve(query, SCOPE)
+    larger, padded, padded_owner = world(padding=300)
+    assert EconomicRetriever(larger, padded).retrieve(query, SCOPE) == small
+    assert owner.reads == padded_owner.reads
+    assert owner.reads < 16
+
+
+def test_counterevidence_can_rank_below_the_lexical_cut() -> None:
+    rows = [
+        source(f"note-{i:02}", f"Inflation rose as demand accelerated, according to survey {i}.") for i in range(70)
+    ]
+    rows.append(source("counter", "A revision lowered recorded inflation.", stance="opposes", direct=False))
+    library = Library(revision for revision, _ in rows)
+    search = EconomicRetriever(library, (passage for _, passage in rows))
+    answer = search.retrieve(cases()[0].question, SCOPE, mode="lexical", limit=2)
+    assert citations(answer) == ["note-00", "counter"]
+    assert answer.status == "disputed"
+
+
+def test_only_admitted_metadata_counts_against_the_scope_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = [source(f"foreign-{i}", "Inflation and accelerating demand", workspace="private") for i in range(3)]
+    rows.append(source("local", "Inflation rose as demand accelerated."))
+    monkeypatch.setattr(economic, "MAX_SCOPE_PASSAGES", 1)
+    search = EconomicRetriever(Library(r for r, _ in rows), (p for _, p in rows))
+    query = cases()[0].question
+    assert citations(search.retrieve(query, SCOPE)) == ["local"]
+    private = search.retrieve(query, Scope("private", NOW, NOW))
+    assert private.evidence == ()
+    assert "comparison_scope_too_broad" in private.reasons
+
+
+def test_replacing_the_library_snapshot_invalidates_scoped_and_lexical_reads() -> None:
+    revision, passage = source("one", "Inflation rose as demand accelerated.")
+    library = Library((revision,))
+    search = EconomicRetriever(library, (passage,))
+    query = cases()[0].question
+    assert library.search("inflation demand accelerated", SCOPE)
+    assert citations(search.retrieve(query, SCOPE)) == ["one"]
+    library.revisions = (replace(revision, withdrawn_at=NOW),)
+    assert not library.search("inflation demand accelerated", SCOPE)
+    assert not search.retrieve(query, SCOPE).evidence

@@ -15,7 +15,7 @@ import hashlib
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Any, Literal
@@ -203,6 +203,20 @@ class Library:
                 raise ResearchError("relation_unknown", f"{link.source} {link.kind} {link.target}")
         self._replaced = sorted({(r.source, r.target) for r in self.relations if r.kind == "supersedes"})
         self._ranked: dict[tuple[tuple[str, str], ...], _Ranking] = {}
+        self._indexed: tuple[tuple[Revision, ...], dict[str, list[Revision]]] = ((), {})
+
+    def _snapshot(self, source_ids: Collection[str] | None) -> Iterable[Revision]:
+        revisions = self.revisions
+        indexed, by_source = self._indexed
+        if indexed is not revisions:
+            by_source = {}
+            for revision in revisions:
+                by_source.setdefault(revision.source_id, []).append(revision)
+            self._ranked.clear()
+            self._indexed = revisions, by_source
+        if source_ids is None:
+            return revisions
+        return (revision for source in set(source_ids) for revision in by_source.get(source, ()))
 
     @classmethod
     def load(cls, document: Mapping[str, Any]) -> Library:
@@ -283,7 +297,7 @@ class Library:
 
     # -- what may be seen ------------------------------------------------------------------------------------------
 
-    def visible(self, scope: Scope) -> Seen:
+    def visible(self, scope: Scope, *, source_ids: Collection[str] | None = None) -> Seen:
         """The newest revision of each source that was known then, if it may be read now.
 
         Every reader starts here, so the owner is asked here. A source that is refused ranks nothing, takes no part in
@@ -291,7 +305,7 @@ class Library:
         """
         seen, as_of, now = Seen(), parse_timestamp(scope.as_of), parse_timestamp(scope.now)
         by_source: dict[str, list[Revision]] = {}
-        for r in self.revisions:
+        for r in self._snapshot(source_ids):
             if r.workspace not in (scope.workspace, SHARED):
                 continue
             known = parse_timestamp(r.known_at)
@@ -677,12 +691,23 @@ def _ask(admission: Admission, source_id: str, revision: str) -> tuple[Mapping[s
         problems = [str(p) for p in row["problems"]]
         if (row["source_id"], row["revision"]) != (source_id, revision):
             return None, ["terms_of_another_source"]
-        if row["read_until"] is None and not problems:
+        if problems:
+            return row, problems
+        if not isinstance(row["sha256"], str):
+            return None, ["terms_malformed"]
+        for name in ("known_at", "fresh_until"):
+            parse_timestamp(row[name])
+        for name in ("withdrawn_at", "read_until"):
+            if row[name] is not None:
+                parse_timestamp(row[name])
+        if row["read_until"] is None:
             problems = ["right_to_read_missing"]
         return row, problems
     except GefiModelError as error:
         return None, [error.code]
-    except (KeyError, TypeError):
+    except OSError:
+        return None, ["source_terms_unavailable"]
+    except (KeyError, TypeError, ValueError):
         return None, ["terms_malformed"]
 
 
