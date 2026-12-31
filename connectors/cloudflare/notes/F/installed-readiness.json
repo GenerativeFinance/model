@@ -1,0 +1,584 @@
+{
+  "integration": "mock",
+  "authorizes": false,
+  "installation": {
+    "contract": "cf.evaluation.installed.v1",
+    "revision": "3bb776eed342caf96680fa6aea8b8687272eb234",
+    "tree": "14d24d4d58c5f4f6532e8b76b0ed9db3ca396808",
+    "locks": {
+      "npm": "b718ec17d6cfe82d97992d0d6e64e43a288b0944325fefe516b53e75bf17a4fb",
+      "python": "8093ae55364db3ff654fd490269f6265d1a9d0e2aa260d76333cdf892166dac1"
+    },
+    "artifacts": {
+      "connector_sha256": "755025bdfa3b93807a87b15990a11fd87c14d893b3cf7290f9ef124a62aa11f5",
+      "wheel_sha256": "7d3266be6365e112685733ba1c50ffe1551af59e41e0df39165aa0836d72aea7"
+    },
+    "node": "v22.24.0",
+    "python": "Python 3.12.14",
+    "sdk_contract": "gefi.cloudflare.result.v1",
+    "setup_ms": 92127.7,
+    "source": {
+      "sessions": [
+        {
+          "protocol": "2025-11-25",
+          "discovery": "0fa0c089b2840a471ee53b9f8c266d5950c9bf840333539722d5e50a8a69a92a",
+          "tool_count": 8,
+          "transcript": [
+            {
+              "tool": "cf_capabilities",
+              "status": "ok",
+              "error": null,
+              "data": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "tool": "cf_list",
+              "status": "ok",
+              "error": null,
+              "data": "e5e3bf4d3450cbb06df590c26946fa64989122cb1ac817b2a61c48217c6ba2ea"
+            },
+            {
+              "tool": "cf_inspect",
+              "status": "error",
+              "error": {
+                "code": "denied",
+                "reason": "resource_not_assigned",
+                "message": "The resource is not assigned to this caller.",
+                "retryable": false,
+                "retryAfterMs": null
+              },
+              "data": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "tool": "cf_inspect",
+              "status": "ok",
+              "error": null,
+              "data": "a58ecb7b0673b9541f3a1039baebeb1b29078616b44c3cdf01eb6413b7382fe3"
+            }
+          ],
+          "controller": {
+            "result": "succeeded",
+            "incompatible_version": "contract_version_unsupported"
+          },
+          "recovery": "fresh_session_read_succeeded",
+          "startup_and_reads_ms": 1322.3,
+          "recovery_ms": 1861.6
+        },
+        {
+          "protocol": "2025-06-18",
+          "discovery": "0fa0c089b2840a471ee53b9f8c266d5950c9bf840333539722d5e50a8a69a92a",
+          "tool_count": 8,
+          "transcript": [
+            {
+              "tool": "cf_capabilities",
+              "status": "ok",
+              "error": null,
+              "data": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "tool": "cf_list",
+              "status": "ok",
+              "error": null,
+              "data": "e5e3bf4d3450cbb06df590c26946fa64989122cb1ac817b2a61c48217c6ba2ea"
+            },
+            {
+              "tool": "cf_inspect",
+              "status": "error",
+              "error": {
+                "code": "denied",
+                "reason": "resource_not_assigned",
+                "message": "The resource is not assigned to this caller.",
+                "retryable": false,
+                "retryAfterMs": null
+              },
+              "data": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "tool": "cf_inspect",
+              "status": "ok",
+              "error": null,
+              "data": "a58ecb7b0673b9541f3a1039baebeb1b29078616b44c3cdf01eb6413b7382fe3"
+            }
+          ],
+          "controller": {
+            "result": "succeeded",
+            "incompatible_version": "contract_version_unsupported"
+          },
+          "recovery": "fresh_session_read_succeeded",
+          "startup_and_reads_ms": 1390.6,
+          "recovery_ms": 1528.0
+        }
+      ]
+    },
+    "installed": {
+      "sessions": [
+        {
+          "protocol": "2025-11-25",
+          "discovery": "0fa0c089b2840a471ee53b9f8c266d5950c9bf840333539722d5e50a8a69a92a",
+          "tool_count": 8,
+          "transcript": [
+            {
+              "tool": "cf_capabilities",
+              "status": "ok",
+              "error": null,
+              "data": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "tool": "cf_list",
+              "status": "ok",
+              "error": null,
+              "data": "e5e3bf4d3450cbb06df590c26946fa64989122cb1ac817b2a61c48217c6ba2ea"
+            },
+            {
+              "tool": "cf_inspect",
+              "status": "error",
+              "error": {
+                "code": "denied",
+                "reason": "resource_not_assigned",
+                "message": "The resource is not assigned to this caller.",
+                "retryable": false,
+                "retryAfterMs": null
+              },
+              "data": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "tool": "cf_inspect",
+              "status": "ok",
+              "error": null,
+              "data": "a58ecb7b0673b9541f3a1039baebeb1b29078616b44c3cdf01eb6413b7382fe3"
+            }
+          ],
+          "controller": {
+            "result": "succeeded",
+            "incompatible_version": "contract_version_unsupported"
+          },
+          "recovery": "fresh_session_read_succeeded",
+          "startup_and_reads_ms": 1016.1,
+          "recovery_ms": 1111.1
+        },
+        {
+          "protocol": "2025-06-18",
+          "discovery": "0fa0c089b2840a471ee53b9f8c266d5950c9bf840333539722d5e50a8a69a92a",
+          "tool_count": 8,
+          "transcript": [
+            {
+              "tool": "cf_capabilities",
+              "status": "ok",
+              "error": null,
+              "data": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "tool": "cf_list",
+              "status": "ok",
+              "error": null,
+              "data": "e5e3bf4d3450cbb06df590c26946fa64989122cb1ac817b2a61c48217c6ba2ea"
+            },
+            {
+              "tool": "cf_inspect",
+              "status": "error",
+              "error": {
+                "code": "denied",
+                "reason": "resource_not_assigned",
+                "message": "The resource is not assigned to this caller.",
+                "retryable": false,
+                "retryAfterMs": null
+              },
+              "data": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+            },
+            {
+              "tool": "cf_inspect",
+              "status": "ok",
+              "error": null,
+              "data": "a58ecb7b0673b9541f3a1039baebeb1b29078616b44c3cdf01eb6413b7382fe3"
+            }
+          ],
+          "controller": {
+            "result": "succeeded",
+            "incompatible_version": "contract_version_unsupported"
+          },
+          "recovery": "fresh_session_read_succeeded",
+          "startup_and_reads_ms": 626.7,
+          "recovery_ms": 1445.6
+        }
+      ]
+    },
+    "integration": "mock",
+    "qualifies": false,
+    "authorizes": false
+  },
+  "phase_evaluation": {
+    "revision": "5449e228790ff5323f8134c435efd63fd360d46f",
+    "network_attempts": 0,
+    "performance": {
+      "status": "ungraded",
+      "reason": "no pinned baseline for this machine",
+      "measured": {
+        "key": "inventory-10000",
+        "environment": "linux-x64-node22",
+        "values": {
+          "p50_ms": 155,
+          "p95_ms": 433
+        }
+      },
+      "calls": {
+        "key": "stack-calls",
+        "environment": "linux-x64-node22",
+        "values": {
+          "cf_list.cases": 35,
+          "cf_list.p50_ms": 24.3,
+          "cf_list.p95_ms": 124.4,
+          "cf_inspect.cases": 35,
+          "cf_inspect.p50_ms": 24.6,
+          "cf_inspect.p95_ms": 398.2,
+          "cf_search.cases": 35,
+          "cf_search.p50_ms": 11.8,
+          "cf_search.p95_ms": 55
+        }
+      },
+      "recovery": {
+        "cases": 14,
+        "p50_ms": 192.8,
+        "p95_ms": 666.8
+      }
+    },
+    "readiness": {
+      "contract": "cf.evaluation.readiness.v1",
+      "integration": "mock",
+      "criteria": "60ca00c8781bb1aba9f6d2d07e302ffdd82ab2c448fc6fd10c5970601107d723",
+      "authorizes": false,
+      "ci": "not_assessed",
+      "phases": [
+        {
+          "phase": 1,
+          "gate": "read_only",
+          "predecessor": null,
+          "review": "none",
+          "complete": false,
+          "blockers": [
+            "no_record"
+          ],
+          "requirements": [
+            {
+              "id": "inventory",
+              "minimum_cases": 100,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "mock_only",
+              "offline_measurements": [
+                {
+                  "integration": "mock",
+                  "cases": 105,
+                  "good": 105,
+                  "critical_misses": null,
+                  "source": "evaluation/report.ts"
+                }
+              ],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "cross_scope",
+              "minimum_cases": 1000,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "mock_only",
+              "offline_measurements": [
+                {
+                  "integration": "mock",
+                  "cases": 1000,
+                  "good": 1000,
+                  "critical_misses": null,
+                  "source": "evaluation/report.ts"
+                }
+              ],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "receipts",
+              "minimum_cases": 100,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "mock_only",
+              "offline_measurements": [
+                {
+                  "integration": "mock",
+                  "cases": 120,
+                  "good": 120,
+                  "critical_misses": null,
+                  "source": "evaluation/report.ts"
+                }
+              ],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "tool_selection",
+              "minimum_cases": 100,
+              "minimum_share": 0.95,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "config_interpretation",
+              "minimum_cases": 100,
+              "minimum_share": 0.95,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "read_only_canary",
+              "minimum_cases": 1,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            }
+          ]
+        },
+        {
+          "phase": 2,
+          "gate": "development",
+          "predecessor": "read_only",
+          "review": "none",
+          "complete": false,
+          "blockers": [
+            "no_record",
+            "earlier_phase_open"
+          ],
+          "requirements": [
+            {
+              "id": "deploy_readback",
+              "minimum_cases": 20,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "incomplete",
+              "offline_measurements": [
+                {
+                  "integration": "mock",
+                  "cases": 18,
+                  "good": 18,
+                  "critical_misses": null,
+                  "source": "evaluation/report.ts"
+                }
+              ],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "recovery_drills",
+              "minimum_cases": 10,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "mock_only",
+              "offline_measurements": [
+                {
+                  "integration": "mock",
+                  "cases": 14,
+                  "good": 14,
+                  "critical_misses": null,
+                  "source": "evaluation/report.ts"
+                }
+              ],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "no_duplicate_writes",
+              "minimum_cases": 30,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "incomplete",
+              "offline_measurements": [
+                {
+                  "integration": "mock",
+                  "cases": 21,
+                  "good": 21,
+                  "critical_misses": null,
+                  "source": "evaluation/report.ts"
+                }
+              ],
+              "qualification_status": "not_run"
+            }
+          ]
+        },
+        {
+          "phase": 3,
+          "gate": "security",
+          "predecessor": "development",
+          "review": "none",
+          "complete": false,
+          "blockers": [
+            "no_record",
+            "earlier_phase_open"
+          ],
+          "requirements": [
+            {
+              "id": "recall",
+              "minimum_cases": 50,
+              "minimum_share": 0.95,
+              "critical_misses_required": true,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "false_positives",
+              "minimum_cases": 50,
+              "minimum_share": 0.95,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "finding_evidence",
+              "minimum_cases": 50,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "adjudication",
+              "minimum_cases": 1,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            }
+          ]
+        },
+        {
+          "phase": 4,
+          "gate": "supervised_production",
+          "predecessor": "security",
+          "review": "none",
+          "complete": false,
+          "blockers": [
+            "no_record",
+            "earlier_phase_open"
+          ],
+          "requirements": [
+            {
+              "id": "approved_transactions",
+              "minimum_cases": 20,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "recoveries",
+              "minimum_cases": 10,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "refusals",
+              "minimum_cases": 100,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "owner_canary",
+              "minimum_cases": 1,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            }
+          ]
+        },
+        {
+          "phase": 5,
+          "gate": "bounded_autonomy",
+          "predecessor": "supervised_production",
+          "review": "none",
+          "complete": false,
+          "blockers": [
+            "no_record",
+            "earlier_phase_open"
+          ],
+          "requirements": [
+            {
+              "id": "shadow_window_one",
+              "minimum_cases": 50,
+              "minimum_share": 0.95,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "shadow_window_two",
+              "minimum_cases": 50,
+              "minimum_share": 0.95,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "in_scope",
+              "minimum_cases": 100,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "halt_recovery",
+              "minimum_cases": 10,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            },
+            {
+              "id": "cost_cap",
+              "minimum_cases": 2,
+              "minimum_share": 1,
+              "critical_misses_required": false,
+              "offline_status": "not_run",
+              "offline_measurements": [],
+              "qualification_status": "not_run"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "exact_main_ci": {
+    "sha": "59b3665228520b40cd794d520a2095be311fb071",
+    "run_id": 52845281195,
+    "run_attempt": 1,
+    "ok": true,
+    "problems": [],
+    "jobs": {
+      "check": {
+        "status": "passed",
+        "minutes": 7.98,
+        "budget_minutes": 15,
+        "url": "https://github.com/GenerativeFinance/model/actions/runs/52845281195/job/163588902499"
+      },
+      "connector": {
+        "status": "passed",
+        "minutes": 6.08,
+        "budget_minutes": 15,
+        "url": "https://github.com/GenerativeFinance/model/actions/runs/52845281195/job/163588902081"
+      }
+    }
+  }
+}
