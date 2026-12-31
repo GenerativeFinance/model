@@ -698,9 +698,9 @@ citation's `source` digest. Private providers must issue relative, approved loca
 values or private storage paths. A `missing` highlight has no locator. Refusals and clarifications carry an empty
 `locations` array. The envelope grants no new access or capability.
 
-[Synthetic request](../tests/fixtures/contracts/valid/chart-platform-request.v1.json) ·
-[Answered envelope](../tests/fixtures/contracts/valid/chart-platform-reply.v1.json) ·
-[Denied envelope](../tests/fixtures/contracts/valid/chart-platform-denied.v1.json)
+[Synthetic request](../pilots/families/chart-platform/chart-platform-request.v1.json) ·
+[Answered envelope](../pilots/families/chart-platform/chart-platform-reply.v1.json) ·
+[Denied envelope](../pilots/families/chart-platform/chart-platform-denied.v1.json)
 
 The chart conformance harness runs the repository index over a disposable Git catalogue of invented data. It sends
 those exact cells through `inference chart-route` and `eval chart`, then passes the bound verdict and claims through

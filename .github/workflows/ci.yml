@@ -69,6 +69,7 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/clean/bin/python" "$RUNNER_TEMP"/dist/*.whl
           cd "$RUNNER_TEMP" && clean/bin/gefi-model doctor
           clean/bin/gefi-model validate "$GITHUB_WORKSPACE"/tests/fixtures/contracts/valid/*.json
+          clean/bin/gefi-model validate "$GITHUB_WORKSPACE"/pilots/families/chart-platform/*.json
           clean/bin/python "$GITHUB_WORKSPACE"/tests/integration/wheel_rehearsal.py clean/bin/gefi-model
           mkdir -p chart-replay/integration
           cp "$GITHUB_WORKSPACE"/tests/integration/chart_platform_*.py chart-replay/integration/
