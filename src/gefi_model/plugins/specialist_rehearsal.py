@@ -38,7 +38,9 @@ from gefi_model.contracts import ContractRegistry, Integration
 from gefi_model.contracts.chart import ChartEvidence, ChartQuestion, ChartView
 from gefi_model.contracts.chart_explanation import ChartExplanation
 from gefi_model.contracts.common import format_timestamp, parse_timestamp
+from gefi_model.controller import chart_rehearsal
 from gefi_model.controller import specialist_run as runs
+from gefi_model.controller.chart_workflow import ChartReply, ChartRequest
 from gefi_model.controller.readiness import RunTimings, Sample, Stage
 from gefi_model.controller.specialist_run import Found, RunStore, SpecialistTask
 from gefi_model.errors import GefiModelError
@@ -681,8 +683,9 @@ def _chart_fixture(args: argparse.Namespace, settings: Settings) -> int:
 PLUGIN = Plugin(
     name="specialist-rehearsal",
     owner="workspace",
-    contracts=(*runs.SPECIALIST_CONTRACTS, *CHART_CONTRACTS),
+    contracts=(*runs.SPECIALIST_CONTRACTS, *CHART_CONTRACTS, ChartRequest, ChartReply),
     commands=(
+        Command("explain-chart", "explain a pinned chart selection", chart_rehearsal.arguments, chart_rehearsal.run),
         Command("chart-fixture", "print a synthetic chart contract example", _chart_arguments, _chart_fixture),
         Command("specialist-rehearsal", "one supervised question to a specialist, on invented data", _arguments, _run),
     ),

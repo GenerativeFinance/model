@@ -1,0 +1,248 @@
+{
+  "calculation_subjects": [
+    "8830846ee14672a9f3f1896909992b4a213f4f8be7db1511e20ed7def0128595"
+  ],
+  "evidence": {
+    "contract": "gefi.model.chart-evidence.v1",
+    "records": [
+      {
+        "cells": [
+          {
+            "locator": "rows/0/values/0",
+            "row": 0,
+            "series": "estimate"
+          },
+          {
+            "locator": "rows/0/values/1",
+            "row": 0,
+            "series": "actual"
+          },
+          {
+            "locator": "rows/1/values/0",
+            "row": 1,
+            "series": "estimate"
+          },
+          {
+            "locator": "rows/1/values/1",
+            "row": 1,
+            "series": "actual"
+          }
+        ],
+        "id": "record.1",
+        "known_at": "2026-03-01T00:00:00Z",
+        "source": {
+          "digest": "736ddc630b8f572cb7c3e321d26f159cec4485d8b07143174f57a238eeeb94a1",
+          "id": "gf-m01-example"
+        }
+      }
+    ],
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "2d00ddfe2392ede9bd4c63956c91a2c1c9832b4797a36c1778afbe6181b2e5fc",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "ada7e9237bed7e168a53f834568d6983d492d7ce70b5f256ad6fce104dc0afe9",
+        "id": "gf-m01-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M01",
+        "register_digest": "05160fa81a171fbab0572d1fd1e6a075ea369598a4901a2a1423e8e156f9c0c1",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "view_digest": "61eb2ac1830efb77e3db2b91512286708daa07447ad5f44c42dc663bdbadb299"
+  },
+  "explanation": {
+    "contract": "gefi.model.chart-explanation.v1",
+    "outcome": {
+      "claims": [
+        {
+          "engine_digest": "8c124023d8fce9a3a47caa14dac2ba46b9823da2a7800be737fd151bd806ecab",
+          "id": "difference",
+          "kind": "calculated",
+          "limitations": [
+            "The comparison applies to the two cited chart values."
+          ],
+          "operation": "difference",
+          "quantity": {
+            "unit": {
+              "code": "currency",
+              "currency": "USD",
+              "minor_digits": 2
+            },
+            "value": "250"
+          },
+          "receipt_digest": "b39a1464fc65505f8166b181a422bee20c992e89deff0201d953abc2885a6b89",
+          "support": [
+            {
+              "cell": {
+                "row": 0,
+                "series": "actual"
+              },
+              "evidence_id": "record.1"
+            },
+            {
+              "cell": {
+                "row": 0,
+                "series": "estimate"
+              },
+              "evidence_id": "record.1"
+            }
+          ]
+        }
+      ],
+      "status": "answered"
+    },
+    "qualifies": "nothing",
+    "question_digest": "5de03a6b7293abf57dc3254ea932489dd4e33fc8090c5dc1f7b3b90775d63c78",
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "2d00ddfe2392ede9bd4c63956c91a2c1c9832b4797a36c1778afbe6181b2e5fc",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "ada7e9237bed7e168a53f834568d6983d492d7ce70b5f256ad6fce104dc0afe9",
+        "id": "gf-m01-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M01",
+        "register_digest": "05160fa81a171fbab0572d1fd1e6a075ea369598a4901a2a1423e8e156f9c0c1",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    }
+  },
+  "question": {
+    "contract": "gefi.model.chart-question.v1",
+    "intent": "compare",
+    "question": "By how much did the January actual exceed the estimate?",
+    "rows": {
+      "start": 0,
+      "stop": 2
+    },
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "2d00ddfe2392ede9bd4c63956c91a2c1c9832b4797a36c1778afbe6181b2e5fc",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "ada7e9237bed7e168a53f834568d6983d492d7ce70b5f256ad6fce104dc0afe9",
+        "id": "gf-m01-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M01",
+        "register_digest": "05160fa81a171fbab0572d1fd1e6a075ea369598a4901a2a1423e8e156f9c0c1",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "series": [
+      "estimate",
+      "actual"
+    ],
+    "view": {
+      "digest": "61eb2ac1830efb77e3db2b91512286708daa07447ad5f44c42dc663bdbadb299",
+      "id": "gf-m01-chart"
+    }
+  },
+  "view": {
+    "axis": {
+      "kind": "date"
+    },
+    "contract": "gefi.model.chart-view.v1",
+    "origin": {
+      "digest": "832b0763590f90921d3c8cb5656b67ed56ccd293a660253c4ebe8e5d5fb4819c",
+      "id": "gf-m01-chart",
+      "kind": "recorded_view"
+    },
+    "row_range": {
+      "start": 0,
+      "stop": 2
+    },
+    "rows": [
+      {
+        "axis": "2026-01-01",
+        "values": [
+          "10000",
+          "10250"
+        ]
+      },
+      {
+        "axis": "2026-02-01",
+        "values": [
+          "10600",
+          null
+        ]
+      }
+    ],
+    "scope": {
+      "as_of": "2026-03-01T00:00:00Z",
+      "authority_revision": "2d00ddfe2392ede9bd4c63956c91a2c1c9832b4797a36c1778afbe6181b2e5fc",
+      "data_class": "synthetic",
+      "dataset": {
+        "digest": "ada7e9237bed7e168a53f834568d6983d492d7ce70b5f256ad6fce104dc0afe9",
+        "id": "gf-m01-invented-data"
+      },
+      "integration": "mock",
+      "model": {
+        "id": "GF-M01",
+        "register_digest": "05160fa81a171fbab0572d1fd1e6a075ea369598a4901a2a1423e8e156f9c0c1",
+        "version": "fixture-1"
+      },
+      "principal": "fixture-reader",
+      "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+      "purpose": "chart_rehearsal",
+      "tenant": "fixture-tenant"
+    },
+    "series": [
+      {
+        "id": "estimate",
+        "label": "Estimate",
+        "role": "comparison",
+        "scenario": null,
+        "unit": {
+          "code": "currency",
+          "currency": "USD",
+          "minor_digits": 2
+        },
+        "visible": true
+      },
+      {
+        "id": "actual",
+        "label": "Actual",
+        "role": "actual",
+        "scenario": null,
+        "unit": {
+          "code": "currency",
+          "currency": "USD",
+          "minor_digits": 2
+        },
+        "visible": true
+      }
+    ],
+    "sources": [
+      {
+        "digest": "736ddc630b8f572cb7c3e321d26f159cec4485d8b07143174f57a238eeeb94a1",
+        "id": "gf-m01-example"
+      }
+    ],
+    "transformations": [
+      {
+        "kind": "subset",
+        "receipt_digest": "b86f80e12cae75d4f1bcad24355966e43c1d1daf68c131883ed034468d772524"
+      }
+    ],
+    "view_id": "gf-m01-chart"
+  }
+}

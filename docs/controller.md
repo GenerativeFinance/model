@@ -609,3 +609,76 @@ The 400-row synthetic benchmark (`uv run python tests/integration/chart_benchmar
 document was 488,484 bytes and the four documents totaled 788,017 bytes. Parse and schema validation took 79.54 ms
 median and 107.87 ms p95. Joining parsed documents took 23.01 ms median and 31.62 ms p95. Peak traced allocations
 were 5,676,116 bytes for parsing and 1,518,509 bytes for the join, measured separately. No inference ran.
+
+### Explain a pinned selection
+
+`gefi-model explain-chart` accepts [chart-explain-request.v1](../schemas/chart-explain-request.v1.schema.json) and emits
+[chart-explain-reply.v1](../schemas/chart-explain-reply.v1.schema.json). A request names the exact model and version,
+the recorded chart or saved run by kind, ID and digest, the view ID and digest, visible series IDs, absolute
+zero-based half-open rows, and a financial question. Use an arbitrary unique request ID for each new selection or
+question. The command supports a wall-clock budget up to 10 seconds, with a default of 2 seconds.
+
+```sh
+gefi-model explain-chart --example GF-M04 > request.json
+gefi-model explain-chart --mock --request request.json > reply.json
+gefi-model validate request.json reply.json
+```
+
+The packaged examples accept their exact pinned questions and selections. Choose `--example GF-M38-saved`
+to rehearse the same cash selection through a linked synthetic specialist run. They exercise these synthetic outcomes.
+
+| Model | Selection and result |
+| --- | --- |
+| GF-M04 | Maturity curve with a verified 18-month versus 6-month spread of `43/4` basis points and an alternative interpretation |
+| GF-M38 | February cash and the delayed-receipt scenario at `85000` and `42500` USD minor units, with the missing March cash cell marked separately |
+| GF-M01 | January actual and estimate have an exact `250` USD minor-unit difference. February actual is missing |
+| GF-M55 | Method A and Method B have an exact `75` USD minor-unit difference on a categorical axis |
+| GF-M76 | `refused` with `no_chart` for the packaged no-table record. An unauthorized reference produces `scope_denied` |
+
+For a host integration, construct `ChartWorkflow` with `ChartPorts` and an authenticated `ChartActor`. The stock CLI
+requires the explicit `--mock` option for the packaged sources. Give `authorize` access to the current identity and
+rights sources. It resolves the exact model register, dataset, authority revision, origin, view and evidence digest
+from those sources. The grant's expiration is fixed to the underlying current rights. Re-read these pins on
+authorization calls, including a replay. `read` returns the authorized chart and source evidence. A saved run adds
+its exact `SpecialistTask` and `SpecialistRun` so the controller can check their linkage. A no-chart record requires
+its own authorized identity. Pass a current UTC clock from the host, backed by the authority's durable time state.
+
+`route` resolves the question within the selected visible rows and series. A proposal carries the input question's
+digest and up to 64 KiB of reviewed router output. The verifier receives that proposal directly and checks each
+claim and receipt against the exact question, evidence, operation, units and operands.
+Integration must keep the original evidence and receipt identities across these calls. The controller checks view
+and evidence integrity before routing, rechecks authority before verification and before publishing, and refuses
+a forecast before calling the verifier. Integrate the port deadline into every subordinate call. The controller
+checks the bound between calls. It cannot interrupt a blocking adapter that ignores the deadline.
+
+Completed replies have a bounded, process-local replay window scoped to the authenticated tenant, principal, purpose
+and request ID. Replays use current authorization. An identical request already in progress returns
+`in_progress`. A changed request using a retained ID returns `request_conflict`. Interrupted work publishes no
+result and can be retried under current authority. After process restart or cache eviction, the host redoes the
+read-only work. The workflow makes no durable exactly-once claim. Adapters must be read-only and safe to repeat.
+
+| Reply field | GeFi UI use |
+| --- | --- |
+| `status`, `reason`, `summary` | Format the explanation or accessible refusal panel. A clarification includes prompts in `follow_ups` |
+| `source`, `view`, `product_sha`, `model_id`, `model_version` | Bind the panel to the exact selection and distinguish a recording from a saved run |
+| `claims`, `alternatives`, `limitations` | Render verified claim kinds, scenario assumptions and limitations in separate fields |
+| `evidence` | Use `ref` as a stable UI key for the pinned cell. Join the row ordinal and series ID to the displayed table. Render the exact value and its unit and scale |
+| `missing`, `axis` | Mark null values as gaps. Use the chart axis type when showing row labels |
+| `question_digest`, `evidence_digest`, `proposal_digest` | Bind the displayed claims to the checked request and source. These are replay identifiers |
+
+The product chart at the audited revision uses `plot` for drawing and preserves `text` for exact table values. Key
+highlighting from the pinned row and series, including where the same display label can occur in inputs. A rendered
+pixel value or the current order of labels cannot identify evidence.
+[GeFi chart component at `cc38353703a7134e98afc50ff41cb3a9e31203db`](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/apps/web/src/components/m8/model-run-chart.tsx#L10-L33)
+
+The current handoff uses the #257 verification contract and specialist-run linkage. The production host still
+needs the reviewed chart/source resolver from #261 and concrete adapters that map typed proposals from #259,
+independent verification from #260 and current rights from #262 into these ports. Map only operations supported
+by the answer contract. The current v1 calculation receipts support difference, sum and ratio. Broader chart
+operations and a production endpoint remain pending. To roll back, remove this CLI entry point and stop routing
+calls to the controller. The workflow writes no state or product data.
+
+For a reproducible timing run from an installed wheel, run `python /path/to/tests/integration/chart_workflow_bench.py`
+using the wheel environment from outside the repository. It includes canonical reply serialization. Its cold path
+starts with fixture ports already loaded and an empty controller cache. Its replay path rechecks the synthetic
+grant. It reports 1,000 calls per path, p50, p95 and mock port counts.
