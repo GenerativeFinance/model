@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from gefi_model.knowledge.economic_accounts import (
     EconomyAccounts,
+    Flow,
     Period,
     Quantity,
     additive_total,
@@ -50,6 +51,15 @@ def test_double_counted_transfer_and_missing_stock_valuation_leave_residuals() -
     balances = tuple(b.model_copy(update={"valuation": "0"}) if b.sector == "firms" else b for b in accounts.balances)
     report = reconcile(accounts.model_copy(update={"balances": balances}))
     assert report["residuals"]["bridge/firms/asset/settlement"] == "2"
+
+
+def test_wages_from_external_production_affect_income_without_inflating_domestic_gdp() -> None:
+    accounts = economy("island")
+    foreign_income = Flow(id="foreign-employer", payer="external", payee="households", kind="wages", amount="4")
+    report = reconcile(accounts.model_copy(update={"flows": (*accounts.flows, foreign_income)}))
+    assert report["gdp"] == dict.fromkeys(("expenditure", "output", "income"), "80")
+    assert report["saving"]["households"] == "-1"
+    assert report["residuals"]["financing/households"] == "4"
 
 
 def test_credit_creation_adds_both_positions_without_changing_gdp() -> None:

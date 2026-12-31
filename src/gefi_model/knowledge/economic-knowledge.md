@@ -20,7 +20,8 @@ The installed Python package exposes two versioned, mock-only contracts. Parse J
 
 Call `reconcile(economy)` on a validated workbook. It calculates expenditure, output and income GDP,
 net saving, net lending, instrument counterparties and the opening-to-closing bridges. Product taxes net of
-subsidies enter GDP once. Transfers and interest affect sector saving, while valuation and other volume
+subsidies enter GDP once. Wages paid by external producers affect household income and saving. Transfers and
+interest affect sector saving, while valuation and other volume
 changes affect stocks. Differences remain in the returned `residuals` by identity or position.
 
 | Fictional case | Expenditure calculation | GDP on all three bases | Household net lending | Credit and valuation |
@@ -70,9 +71,10 @@ Production revisions, inference and policy recommendations require their own evi
 
 Run the fixtures with `uv run pytest -q tests/knowledge/test_economy.py` and the timing script with
 `PYTHONPATH=tests uv run python tests/knowledge/benchmark_economic.py`. The timing script prints the
-fixture digests. On Linux x86-64, Python 3.12.14 and an AMD EPYC 9V74, a synthetic run measured
-2,000 account replays at 0.441 ms median, 1.023 ms p95 and 1,786 replays/s. 2,000 traversals of the
-four-step graph measured 0.102 ms median, 0.145 ms p95 and 8,862 traces/s. These timings cover already
+fixture digests. On Linux x86-64, Python 3.12.14 and an AMD EPYC 9V74, a synthetic run concurrent with
+the full regression suite measured 2,000 account replays at 0.440 ms median, 5.117 ms p95 and
+781 replays/s. 2,000 traversals of the four-step graph measured 0.103 ms median, 0.663 ms p95 and
+2,702 traces/s. These timings cover already
 validated objects and exclude source review, I/O and data admission.
 
 | Fixture | Canonical SHA-256 |

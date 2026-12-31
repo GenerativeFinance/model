@@ -354,9 +354,12 @@ def reconcile(accounts: EconomyAccounts) -> AccountReport:
     totals: defaultdict[str, Fraction] = defaultdict(Fraction)
     lending = dict.fromkeys(SECTORS, Fraction(0))
     saving = dict.fromkeys(SECTORS, Fraction(0))
+    domestic_wages = Fraction(0)
     for flow in accounts.flows:
         amount = Fraction(flow.amount)
         totals[flow.kind] += amount
+        if flow.kind == "wages" and flow.payer != "external":
+            domestic_wages += amount
         lending[flow.payer] -= amount
         lending[flow.payee] += amount
         if flow.kind != "investment":
@@ -369,7 +372,7 @@ def reconcile(accounts: EconomyAccounts) -> AccountReport:
         + taxes
     )
     income = (
-        sum((Fraction(entry.operating_surplus) for entry in accounts.production), Fraction(0)) + totals["wages"] + taxes
+        sum((Fraction(entry.operating_surplus) for entry in accounts.production), Fraction(0)) + domestic_wages + taxes
     )
     residuals: dict[str, Fraction] = {
         "expenditure_minus_output": expenditure - output,
