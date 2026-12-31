@@ -29,6 +29,7 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
         "data_class_unknown", "segment_id", "tool_missing", "tool_unknown_field", "output_tokens", "runtime_cannot",
         "non_canonical_value", "model_has_no_tool_calling",
         "query_", "probe_", "source_revision", "input_", "unit_", "currency_", "version_not_offered",
+        "chart_image_",
     ),
     "policy": (
         "profile_", "approval_", "approver", "entry_", "host_changed", "format_unsupported", "model_revoked",
@@ -41,6 +42,7 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
         "llama_backend_needs", "record_", "timestamp", "model_directory", "candidate", "evaluation_", "evidence_",
         "product_repo", "accelerators_", "active_below", "apple_gpu", "artifact_", "cache_group", "grants_",
         "hardware_", "upstream_", "workload_", "socket_path", "specialist_", "selection_", "finance_catalogue",
+        "chart_table_unavailable", "chart_table_identity_mismatch",
     ),
     "capacity": (
         "host_busy", "host_lock", "session_busy", "insufficient_available", "memory_pressure", "available_memory",
@@ -50,6 +52,10 @@ _PREFIXES: dict[Kind, tuple[str, ...]] = {
     "output": (
         "tool_", "value_", "structured_", "response_", "json_", "finish_reason", "runtime_exceeded_limits",
         "embedding_", "rerank_", "draft_",
+        "chart_axis_", "chart_candle_", "chart_cell_", "chart_form_", "chart_image_identity_mismatch", "chart_layout_",
+        "chart_legend_", "chart_log_", "chart_mark_", "chart_panel_", "chart_pixel_", "chart_plot_", "chart_row_",
+        "chart_scale_", "chart_table_visual_mismatch", "chart_ticks_", "chart_unattributed_", "chart_unit_",
+        "chart_x_axis_",
     ),
     "runtime": (
         "transport_", "runtime_error", "runtime_exited", "runtime_properties", "runtime_start", "runtime_did",
