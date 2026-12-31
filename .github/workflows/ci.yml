@@ -51,6 +51,10 @@ jobs:
           cd "$RUNNER_TEMP" && clean/bin/gefi-model doctor
           clean/bin/gefi-model validate "$GITHUB_WORKSPACE"/tests/fixtures/contracts/valid/*.json
           clean/bin/python "$GITHUB_WORKSPACE"/tests/integration/wheel_rehearsal.py clean/bin/gefi-model
+          mkdir -p chart-replay/integration
+          cp "$GITHUB_WORKSPACE"/tests/integration/chart_platform_*.py chart-replay/integration/
+          cd chart-replay
+          env -u PYTHONPATH ../clean/bin/python -m integration.chart_platform_replay --require-wheel
 
   connector:
     runs-on: ubuntu-24.04

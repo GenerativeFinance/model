@@ -1,0 +1,28 @@
+{
+  "contract": "gefi.model.chart-platform-reply.v1",
+  "locations": [],
+  "reply": {
+    "alternatives": [],
+    "axis": null,
+    "claims": [],
+    "contract": "gefi.model.chart-explain-reply.v1",
+    "evidence": [],
+    "evidence_digest": null,
+    "follow_ups": [],
+    "integration": null,
+    "limitations": [],
+    "missing": [],
+    "model_id": null,
+    "model_version": null,
+    "product_sha": null,
+    "proposal_digest": null,
+    "qualifies": "nothing",
+    "question_digest": null,
+    "reason": "scope_denied",
+    "request_id": "GF-M38",
+    "source": null,
+    "status": "refused",
+    "summary": "Chart access could not be verified.",
+    "view": null
+  }
+}
