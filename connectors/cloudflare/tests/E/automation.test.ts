@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DAY, HOUR, MINUTE, SignalError } from "../../metrics/basics.ts";
+import { DAY, HOUR, MINUTE, SignalError, digest } from "../../metrics/basics.ts";
 import { Autonomy, PROHIBITED, gateProblems, scopeDigest, type DecisionPort, type Mode, type OperatorDecision, type PhaseEvidence } from "../../automation/autonomy.ts";
 import { Engine, type ActionRequest, type EngineParts, type Receipt, type ReceiptPort } from "../../automation/engine.ts";
 import { acquire, holds, type Lease, type LeaseStore } from "../../automation/lease.ts";
@@ -9,9 +9,11 @@ import { MonitorStore } from "../../automation/store.ts";
 import { RUNBOOK_DIGEST, runbook } from "../../automation/runbooks.ts";
 import { BudgetGuard } from "../../cost/budget.ts";
 import { money } from "../../cost/money.ts";
-import { CaseRegister } from "../../incident/case.ts";
+import { CaseRegister, review } from "../../incident/case.ts";
+import { rehearse } from "../../incident/workflow.ts";
 import type { Scope } from "../../metrics/scope.ts";
-import { NOW, OWNER, World, scope, type CaseSpec } from "./world.ts";
+import { look, simulator } from "./evaluate.ts";
+import { NOW, OWNER, World, declaredOf, scope, type CaseSpec } from "./world.ts";
 import contracts from "./fixtures/model-contracts.json" with { type: "json" };
 
 const code = (reason: string) => (e: unknown): boolean => e instanceof SignalError && e.reason === reason;
@@ -71,6 +73,103 @@ test("each mode allows only its own", async () => {
     assert.deepEqual(result(await s.engine.handle(ask())), expected);
     assert.equal(s.runs.length, mode === "enabled" ? 1 : 0);
     assert.equal(s.written.length, mode === "enabled" ? 2 : 1);
+  }
+});
+
+test("shadow retries check remaining shared budget without reserving real spend or calls", async (t) => {
+  const store = new MonitorStore(":memory:", OWNER);
+  t.after(() => store.close());
+  const policy = { project: "demo-gefi", limit: money("0.02", "USD"), maxCalls: 1, approval: "allowed", expiresAt: NOW + DAY };
+  const budget = new BudgetGuard(policy, store);
+  const s = await setup("shadow", { budget });
+  const first = await s.engine.handle(ask());
+  assert.deepEqual(result(first), ["would_run", "shadow_has_no_effect"]);
+  assert.equal(first.review?.budgetCheckedAt, NOW);
+  assert.equal(first.review?.maximumCalls, 1);
+  assert.equal(first.review?.verification, "second_reader_confirms_inventory_digest");
+  assert.deepEqual(result(await new Engine(s.parts).handle(ask())), ["refused", "cooldown"]);
+  assert.deepEqual(new BudgetGuard(policy, store).reserve(first.id, money("0.01", "USD"), 1, NOW), { granted: true, id: first.id });
+  assert.deepEqual(result(await s.engine.handle(ask({ target: "worker-b" }))), ["refused", "budget_calls_exhausted"]);
+  const unknown = await setup("shadow", { callCost: null });
+  const withheld = await unknown.engine.handle(ask());
+  assert.deepEqual(result(withheld), ["refused", "budget_unknown_cost"]);
+  assert.equal(withheld.escalate, true);
+  assert.equal(s.runs.length + unknown.runs.length, 0);
+});
+
+test("maintenance holds only its authorized targets, through the last dispatch check", async () => {
+  const maintenance = [{ scope: SCOPE, target: "worker-a", from: NOW, until: NOW + MINUTE }];
+  const s = await setup("shadow", { maintenance: () => maintenance });
+  assert.deepEqual(result(await s.engine.handle(ask())), ["refused", "maintenance_window"]);
+  assert.equal((await s.engine.handle(ask({ target: "worker-b" }))).result, "would_run");
+  s.clock.add(MINUTE);
+  assert.equal((await s.engine.handle(ask())).result, "would_run");
+
+  let closed = false;
+  const late = await setup("enabled", { maintenance: () => closed ? maintenance : [] });
+  const engine = new Engine({ ...late.parts, receipts: { ...late.parts.receipts, write: (receipt) => {
+    if (receipt.result === "started") closed = true;
+    return late.parts.receipts.write(receipt);
+  } } });
+  assert.deepEqual(result(await engine.handle(ask())), ["refused", "maintenance_window"]);
+  assert.deepEqual(late.written.map((receipt) => receipt.result), ["started", "refused"]);
+
+  const dark = await setup("shadow", { maintenance: () => { throw new Error("calendar down"); } });
+  const refused = await dark.engine.handle(ask());
+  assert.deepEqual(result(refused), ["refused", "maintenance_unavailable"]);
+  assert.equal(refused.escalate, true);
+  assert.equal(s.runs.length + late.runs.length + dark.runs.length, 0);
+});
+
+const RELEASE_INCIDENT: CaseSpec = {
+  id: "shadow-release", category: "release", seed: 5, traffic: 9_000, sample: 1,
+  faults: [{ kind: "release", ref: "worker-c", ago: 60, share: 3_000 }],
+};
+
+test("incident-driven shadow actions only use current local case evidence", async () => {
+  const cases = new CaseRegister(), snapshot = await look(new World(RELEASE_INCIDENT));
+  const file = review(snapshot).cases[0]!;
+  const { fingerprint } = cases.record(file);
+  const incident = { fingerprint, evidence: file.evidence };
+  const request = { incident, target: "worker-c", expiresAt: NOW + MINUTE };
+  const s = await setup("shadow", { cases });
+  assert.equal((await s.engine.handle(ask())).reason, "incident_evidence_required");
+  for (const mismatch of [{ target: "worker-a" }, { incident: { ...incident, evidence: digest("invented") } }, { expiresAt: NOW + HOUR }]) {
+    assert.equal((await s.engine.handle(ask({ ...request, ...mismatch }))).reason, "incident_evidence_unavailable");
+  }
+  const receipt = await s.engine.handle(ask(request));
+  assert.equal(receipt.result, "would_run");
+  assert.deepEqual(receipt.review?.incident, incident);
+  assert.equal(receipt.review?.scope, SCOPE);
+  assert.equal(receipt.decision, s.autonomy.decision);
+  assert.equal(receipt.review?.preconditionsCheckedAt, NOW);
+
+  const later = await setup("shadow", { cases });
+  const engine = new Engine({ ...later.parts, effects: { ...later.parts.effects, preconditions: (id, target) => {
+    cases.close(fingerprint, NOW, { by: "human", role: "person", recovery: "recovered" });
+    return later.parts.effects.preconditions(id, target);
+  } } });
+  assert.equal((await engine.handle(ask(request))).reason, "incident_evidence_unavailable");
+  assert.equal(s.runs.length + later.runs.length, 0);
+});
+
+test("the GitHub review packet binds the observed case, exact draft, and independent verification", async () => {
+  const snapshot = await look(new World(RELEASE_INCIDENT));
+  const file = review(snapshot).cases[0]!;
+  const input = {
+    file, fingerprint: file.fingerprint, snapshot, declared: declaredOf(RELEASE_INCIDENT), versions: new Set(["v1", "v2"]),
+    owner: "operations", repository: "example-owner/example-repo", actor: "agent-e", observer: "reader-b", simulator: simulator(RELEASE_INCIDENT),
+  };
+  const result = await rehearse(input);
+  const { handoff } = result;
+  assert.equal(handoff.authority, "draft_only");
+  assert.equal(handoff.evidence, file.evidence);
+  assert.equal(handoff.plan, result.plan.digest);
+  assert.equal(handoff.draft, result.draft.digest);
+  assert.ok(handoff.verification.includes("compare_complete_matched_windows"));
+  assert.ok(handoff.requiredApprovals.includes("separate_execution_decision_by_a_person"));
+  for (const edited of [{ ...file, project: "foreign" }, { ...file, at: file.at - MINUTE }, { ...file, evidence: digest("invented") }]) {
+    await assert.rejects(rehearse({ ...input, file: edited }), code("incident_snapshot_mismatch"));
   }
 });
 

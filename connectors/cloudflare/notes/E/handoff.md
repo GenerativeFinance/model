@@ -311,3 +311,7 @@ Rollback: close the pull request. No resource exists. Only tests of other sessio
 4. A rights officer: decide about sources and versions. Until then every real specialist stays disabled.
 5. An independent person: incident cases and labels, written without looking at `tests/E/generate.ts` or `tests/E/patrol-cases.ts`.
 6. Someone with an approved account: confirm the sample interval field. Owner of the operational ledger: decide on a field for provider calls.
+
+## Shadow action review
+
+[Configuration, replay and rollback](shadow-review.md) covers scoped case evidence, calendar holds, budget previews and review-only GitHub handoff. The added controls keep independent qualification and any production execution separate.

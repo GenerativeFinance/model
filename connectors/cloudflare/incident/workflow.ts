@@ -1,5 +1,5 @@
 import { SignalError, digest } from "../metrics/basics.ts";
-import type { CaseFile } from "./case.ts";
+import { review, type CaseFile } from "./case.ts";
 import { draftIssue, type IssueDraft } from "./draft.ts";
 import type { Snapshot } from "./observe.ts";
 import { applyToDeclared, planRemediation, validateChange, verifyRecovery, type DeclaredService, type RecoveryCheck, type RemediationPlan } from "./remediation.ts";
@@ -42,6 +42,19 @@ export interface WorkflowResult {
   readonly proposed: ReadonlyMap<string, DeclaredService> | null;
   readonly recovery: RecoveryCheck | null;
   readonly record: LearningRecord;
+  readonly handoff: {
+    readonly project: string;
+    readonly environment: string;
+    readonly window: Snapshot["window"];
+    readonly evidence: string;
+    readonly baseline: string;
+    readonly plan: string;
+    readonly draft: string;
+    readonly authority: "draft_only";
+    readonly requiredApprovals: readonly string[];
+    readonly verification: readonly string[];
+    readonly observer: string;
+  };
   readonly digest: string;
 }
 
@@ -62,6 +75,8 @@ export interface WorkflowInput {
 export async function rehearse(input: WorkflowInput): Promise<WorkflowResult> {
   const { file, snapshot, declared, simulator, fingerprint } = input;
   if (simulator.simulated !== true) throw new SignalError("denied", "simulator_required");
+  const observed = review(snapshot).cases.find((item) => item.fingerprint === file.fingerprint);
+  if (!observed || digest(observed) !== digest(file)) throw new SignalError("denied", "incident_snapshot_mismatch");
   const steps: StepRecord[] = [];
   const note = (step: Step, state: StepRecord["state"], reason: string | null, content: unknown = null): void => {
     steps.push({ step, state, reason, digest: content === null ? null : digest(content) });
@@ -99,5 +114,10 @@ export async function rehearse(input: WorkflowInput): Promise<WorkflowResult> {
     missing: file.diagnosis.missing, planDigest: plan.digest, simulated: true, reviewed: false,
   };
   note("record", "done", null, record);
-  return { steps, plan, draft, proposed, recovery, record, digest: digest({ steps, record, draft: draft.digest }) };
+  const handoff = {
+    project: file.project, environment: file.env, window: snapshot.window, evidence: file.evidence, baseline: plan.baseline,
+    plan: plan.digest, draft: draft.digest, authority: "draft_only", requiredApprovals: plan.approvals,
+    verification: plan.change ? [...plan.tests, "compare_complete_matched_windows"] : file.nextSteps, observer: input.observer,
+  } as const;
+  return { steps, plan, draft, proposed, recovery, record, handoff, digest: digest({ steps, record, handoff }) };
 }

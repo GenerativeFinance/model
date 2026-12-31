@@ -98,14 +98,23 @@ export class BudgetGuard {
 
   /** `cost` is the highest amount the action can cause, or null when nobody knows. Unknown is refused. */
   reserve(id: string, cost: Money | null, calls: number, now: number): Reservation {
-    try { return this.#shared(() => this.#reserve(id, cost, calls, now)); } catch (error) {
+    return this.#admit(id, cost, calls, now, true);
+  }
+
+  /** Use the current shared limits to assess a shadow decision without recording a spend or a call. */
+  preview(id: string, cost: Money | null, calls: number, now: number): Reservation {
+    return this.#admit(id, cost, calls, now, false);
+  }
+
+  #admit(id: string, cost: Money | null, calls: number, now: number, reserve: boolean): Reservation {
+    try { return this.#shared(() => this.#check(id, cost, calls, now, reserve)); } catch (error) {
       // Use that cannot be read is not zero.
       if (!this.#memory || (error instanceof SignalError && error.code === "conflict")) throw error;
       return { granted: false, reason: "memory_unavailable" };
     }
   }
 
-  #reserve(id: string, cost: Money | null, calls: number, now: number): Reservation {
+  #check(id: string, cost: Money | null, calls: number, now: number, reserve: boolean): Reservation {
     const refuse = (reason: Extract<Reservation, { granted: false }>["reason"]): Reservation => ({ granted: false, reason });
     if (this.#stopped) return refuse("shut_down");
     if (this.#entries.has(id)) throw new SignalError("conflict", "reservation_id_reused");
@@ -117,8 +126,10 @@ export class BudgetGuard {
     const used = this.#calls.get(day) ?? 0;
     if (used + count(calls) > this.#policy.maxCalls) return refuse("calls_exhausted");
     if (compare(plus(this.#spent(now), cost), this.#policy.limit) > 0) return refuse("limit_reached");
-    this.#entries.set(id, { day, amount: cost, open: true });
-    this.#calls.set(day, used + calls);
+    if (reserve) {
+      this.#entries.set(id, { day, amount: cost, open: true });
+      this.#calls.set(day, used + calls);
+    }
     return { granted: true, id };
   }
 
