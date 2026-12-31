@@ -164,4 +164,12 @@ In five synthetic runs over a 400-version catalogue on the same host, median lis
 
 The pinned product register has 92 model rows, with 90 empty owner fields and 10 rows with disagreements. GF-M01 has no admitted evidence, GF-M55 has an unresolved comparison, and GF-M64 has failed experimental evidence and disagreements. Each capability still requires its own current eligibility evidence. [GeFi register at `cc38353703a7134e98afc50ff41cb3a9e31203db`](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/model-evidence-register.json#L1-L36) · [GF-M55](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/model-evidence-register.json#L4577) · [GF-M64](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/model-evidence-register.json#L5248)
 
-For rollout, review the exact capability scope, approved thresholds, custodian controls, comparable case coverage, hardware, current rights and human review independently. Bind the execution broker to the exact approved operation before any live use. Missing or changed evidence sends the consumer back to disabled. An operator may separately decide whether to use a simpler verified capability. For rollback, stop serving new matrices, keep published evidence and run history, and point clients to the previous read-only status interface. Preserve the current rights and review state when doing so.
+### Per-capability acceptance checklist
+
+- Confirm the exact model and product revisions, tenant, purpose, market, horizon, question class, datasets, rights, features and benchmark in the row under review.
+- Confirm that approved thresholds predate the run, the custodian admitted the frozen case set, and every S0–S5 result reproduced against it. Compare each arm on the same budget and report unmeasured results explicitly.
+- Verify rights, custody and hardware evidence independently. Check that the authenticated human review covers the same receipt and that the row expires at its earliest evidence deadline.
+- Rehearse withdrawal and expiry. Check that the affected row disables on the next read and that a simpler candidate has its own verified row before offering it for a separate operator decision.
+- Before any live use, bind the execution broker to the separately approved operation and verify that the matrix itself grants no permission.
+
+For rollback, stop serving new matrices, keep published evidence and run history, and point clients to the previous read-only status interface. Preserve the current rights and review state when doing so.
