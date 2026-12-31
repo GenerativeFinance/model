@@ -459,6 +459,54 @@ synthetic repair defect, records a failed check on the first draft commit, check
 before human review. Keep the report with the wheel hash and tested revision. It contains timings, counts, synthetic
 commit identities and readiness reasons. It excludes the authorization token and the answer payload.
 
+#### GF-M38 scorecard replay
+
+The [advanced inference scorecard](https://github.com/GenerativeFinance/model/pull/314) selects the pinned
+deterministic tool for amounts and retrieval as the controlled comparison for explanations. The wheel smoke
+checks the exact six monthly postings and verifies the amount's currency, period and precision, the citation's
+source scope and quote offsets, and the links from calculation and explanation to delivered answer. An answer
+with a one-cent error falls back to the same deterministic receipt with no explanation. Withdrawal of the
+required source stops before calculation or inference. A repeated request returns the public receipt without a
+new attempt. The explained run uses one calculation, one scripted generation and 39 fixture tokens. Actual
+cost and independently accepted tasks remain unknown. The declared cost check counts failed effort, review and
+energy, keeps the denominator undefined at zero acceptances and records unmeasured energy as missing.
+
+To run the scorecard and pinned product checks together, use a locked wheel build and a new environment outside
+the checkout. Set `scorecard` to the archived JSON from PR #314 and `product` to a read-only GeFi clone that
+contains commit `a81d26931d59006789e1157a0260df00c39da205`.
+
+```bash
+checkout="$PWD"
+scratch="$(mktemp -d)"
+uv lock --check
+uv build --wheel --out-dir "$scratch/dist"
+uv export --locked --no-dev --no-emit-project --no-hashes -o "$scratch/requirements.txt"
+uv venv "$scratch/clean"
+uv pip install --python "$scratch/clean/bin/python" -r "$scratch/requirements.txt" "$scratch"/dist/*.whl
+cd "$scratch"
+clean/bin/python -I "$checkout/tests/integration/wheel_rehearsal.py" clean/bin/gefi-model \
+  --scorecard "$scorecard" --product "$product" --wheel dist/*.whl > gf-m38-rehearsal.json
+```
+
+The optional checks verify the installed package against the wheel, bind the original scorecard SHA-256
+`4b8658dfb334377fec202b28fecb5069ea4a64a63a4f10a73e61f4c272c9444c`, and replay the GeFi cash and runway
+source blobs at the exact pin. The fixture closes at USD -2,200.00 on 2026-06-30 and crosses zero on
+2026-05-31 within the modeled projection. The pinned kernel and the installed reference agree on the full
+numeric projection. The two kernel-specific metadata fields are verified separately. The kernel reports
+`not_run` for the experiment and `unsupported_complete_workload` for assurance. Its numerical replay uses the
+same invented inputs as the wheel. [Pinned runway kernel](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/services/quant-engine/gefi_quant/runway.py)
+
+To recreate the scorecard in another environment, use the commands at its producer revision
+`bf7efb2562eeda126b4f546ceb18a0da20b502ca`. Supply the independently recorded digest of the local run via
+`--scorecard-sha256` because timings change the bytes. The smoke records that report as a regeneration.
+[Scorecard reproduction commands](https://github.com/GenerativeFinance/model/blob/bf7efb2562eeda126b4f546ceb18a0da20b502ca/experiments/capacity/advanced-inference.md#reproduce)
+
+The first approved run still needs a reviewed product engine and workload, current rights for the data and model,
+the exact runtime on an approved measured host, and operator authorization. Independent review needs a
+custodian-controlled benchmark with paired tool and retrieval comparisons, frozen acceptance thresholds and a
+reviewed cost per accepted task. That cost requires measured energy and reviewer time and includes failed
+attempts. The wheel replay keeps live selection disabled. [GF-M38 qualification dossier](../eval/GF-M38-DOSSIER.md)
+
 | Owner | Evidence or integration needed |
 | --- | --- |
 | Operator | Name the exact model profile, host, tenant, protocol and code revision in `subject.json`. Approve the measurement and its budget. Connect the real CLI backend and verify each receipt with its producer. |
