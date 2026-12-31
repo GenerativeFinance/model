@@ -46,8 +46,16 @@ Both the issue revision `cc38353703a7134e98afc50ff41cb3a9e31203db` and current m
 `e62af91fd9ab877c823b44fadaacdde7d2f4d2b1` contain 91 recorded chart JSON files, 296 views and one documented
 no-table model, GF-M76. The counts come from each Git tree and its loader. At current main, all 8,644 non-null
 cells resolved to exact source values, and 957 cells were verified gaps. The unresolved cell and source lists were
-empty. Another 4,090 references resolved, including order values, level lines, stated units and test evidence. The targeted product
-regressions round-trip GF-M01, GF-M04, GF-M38, GF-M53, GF-M55, GF-M57 and GF-M89.
+empty. Another 4,090 references resolved, including order values, level lines, stated units and test evidence.
+The explicit product audit round-trips GF-M01, GF-M04, GF-M38, GF-M53, GF-M55, GF-M57 and GF-M89. Run it against
+a local mirror with both committed product snapshots and their chart evidence hydrated.
+
+```sh
+uv run python tests/repo/chart_product_check.py --repo /path/to/gefi
+```
+
+The mandatory pytest suite runs the synthetic chart regressions without a product checkout. The product audit
+requires the mirror and returns an error when the pinned evidence is unavailable.
 
 The [synthetic downstream fixture](../../../../tests/repo/data/chart-handoff-261.json) supplies one independently
 matched cell and a refusal after changing its source without regenerating the chart. The
