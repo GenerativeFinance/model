@@ -57,6 +57,15 @@ from gefi_model.contracts.receipts import (  # noqa: E402
     ReviewReceipt,
 )
 from gefi_model.science import CustodyEntry, ScientificCriteria, append, commitment  # noqa: E402
+from gefi_model.science.capabilities import (  # noqa: E402
+    Assessment,
+    CapabilityRequest,
+    CapabilityScope,
+    DataBinding,
+    SpecialistBinding,
+    Target,
+    capability_matrix,
+)
 
 NOW, END = "2026-01-02T00:00:00Z", "2026-02-01T00:00:00Z"
 VALID = ("2026-01-01T00:00:00Z", END)
@@ -332,6 +341,65 @@ class ReplayTest(unittest.TestCase):
 
 
 class SpecialistTest(unittest.TestCase):
+    def test_scientific_evidence_is_consumed_for_one_exact_capability(self) -> None:
+        profile = SpecialistBinding(
+            tenant="fixture",
+            project="example",
+            purpose="analysis",
+            model_id="GF-M04",
+            version="fixture-v1",
+            configuration=MODEL,
+            product_revision="a" * 40,
+        )
+        scope = CapabilityScope(
+            specialist=profile,
+            capability="structured_chart_reading",
+            market="fixture",
+            horizon=None,
+            question_type="read_maturity",
+            data=(DataBinding(snapshot=digest("data"), rights=digest("rights")),),
+            features=digest("features"),
+            benchmark=digest("benchmark"),
+        )
+        owner_criteria = record(claim=scope.claim)
+        criteria = Criteria.of(owner_criteria)
+        runs = [
+            run(stage, claim=scope.claim, integration=Integration.MOCK, evidence_class=EvidenceClass.DEMO)
+            for stage in Stage
+        ]
+        custody = book(*({row.holdout: row for row in runs if row.holdout}.values()))
+        replayed: dict[str, list[str]] = {row.digest: [] for row in runs}
+        rights: dict[str, list[str]] = {digest("data"): []}
+        found = receipt(runs, subject=scope.identity, claim=scope.claim, criteria=criteria, rights=rights)
+        package = review_package(
+            found,
+            model=MODEL,
+            claim=scope.claim,
+            generation=1,
+            runs=runs,
+            book=custody,
+            replayed=replayed,
+            rights=rights,
+            criteria=criteria,
+            checked_at=NOW,
+        )
+        evidence = Assessment(
+            scope=scope,
+            started_at=VALID[0],
+            finished_at=VALID[0],
+            criteria=owner_criteria,
+            package=package,
+            receipt=found,
+        )
+        asked = CapabilityRequest(specialist=profile, targets=(Target(scope=scope),), assessments=(evidence,))
+        result = capability_matrix(asked, NOW)
+        row = result.rows[0]
+        self.assertEqual(row.receipt, found.digest())
+        self.assertEqual(row.status, "disabled")
+        self.assertIn("evidence_is_not_real", row.blockers)
+        self.assertNotIn("review_package_binding_changed", row.blockers)
+        self.assertFalse(result.authorizes)
+
     def test_all_six_stages_are_needed(self) -> None:
         good = receipt()
         self.assertEqual((good.outcome, codes(good), len(good.metrics)), ("qualified", set(), 6))

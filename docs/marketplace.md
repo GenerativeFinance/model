@@ -130,6 +130,7 @@ a test fails if it differs. It holds no available version, because a mock cannot
 - The value of `DataUse` for a supervised run.
 - Prices and payment. No document here has a price.
 - Approved thresholds. Without them every version keeps the reason `thresholds_not_approved`.
+
 ## Per-capability qualification
 
 The [capability request](../schemas/capability-request.v1.schema.json) and [capability matrix](../schemas/capability-matrix.v1.schema.json) give a platform consumer one answer for each exact scope. The eight categories are structured chart reading, visual interpretation, deterministic calculation, market pattern recognition, market regime classification, forecasting, economic reasoning, and scenario analysis. Missing categories remain visible as disabled rows. A null market or horizon is an exact scope value and grants no wildcard coverage.
@@ -142,7 +143,7 @@ The marketplace reads its current standing, checks the exact released configurat
 
 Each row gives a scope digest, status, blockers, an escalation step, exact receipt and last evaluation time when present, and the earliest verified expiry. Optional measurements include safe-answer coverage, numerical and semantic errors, calibration, worst-group results, uncertainty bounds, cost and latency with denominators. Missing measurements remain null. Comparison requires the same case set and budget. An absent authority, threshold, scope, custodian, reviewer, rights record or verified hardware evidence keeps the row disabled.
 
-The current branch uses synthetic observations. It has no authenticated live authority or protected labels. The end-to-end harness exercises two scalar checks and shows blocked rows for evidence that is missing or unresolved. It leaves retrieval-assisted and ML evaluation unmeasured. To use the installed CLI, run `gefi-model science capability-matrix FILE` with a capability request. The command accepts `-` for stdin and emits a matrix without contacting any service.
+The demonstration uses synthetic observations and has no authenticated live authority or protected labels. The end-to-end harness exercises two scalar checks and shows blocked rows for evidence that is missing or unresolved. It leaves retrieval-assisted and ML evaluation unmeasured. To use the installed CLI, run `gefi-model science capability-matrix FILE` with a capability request. The command accepts `-` for stdin and emits a matrix without contacting any service. [Synthetic GF-M04 matrix](../pilots/families/capability-matrix.mock.json)
 
 Run the clean-wheel demonstration with the locked tools and warmed package cache. Repeat installation into another empty directory, then add `--reverse` to check order-independent results.
 
@@ -157,6 +158,10 @@ checkout=$(pwd)
 (cd "$stage" && clean/bin/python -I "$checkout/tests/integration/capability_wheel.py" "$stage/clean/bin/gefi-model")
 ```
 
-The pinned product register has 92 model rows, with 90 empty owner fields and 10 rows with disagreements. GF-M01 has no admitted evidence, GF-M55 has an unresolved comparison, and GF-M64 has failed experimental evidence and disagreements. The register is a product source, and capability eligibility still requires its own current evidence. [GeFi register at `cc38353703a7134e98afc50ff41cb3a9e31203db`](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/model-evidence-register.json#L1-L36)
+Two isolated installations at `413078d8443df1a11a5bee62028f2f4672efe306` agreed across seven cases, including all 56 disabled capability rows. Reversing the second run’s case order yielded the same normalized digest, `697c10124d4911f193ccd928a666ef0b37c8209aa69bfde80b4f736c983e4a36`. The fixture covers GF-M01, GF-M04, GF-M38, GF-M53, GF-M55, GF-M64 and GF-M89. Each process invocation took 6.1–15.7 s while the full verification suites shared the same host. Those times include CLI startup and validation only.
+
+In five synthetic runs over a 400-version catalogue on the same host, median listing times were 943 ms cold, 0.018 ms warm and 872 ms on the first read after a rights change. Each refreshed read dropped exactly the revoked version. The measurement covers local listing and index rebuild, with no network or model inference.
+
+The pinned product register has 92 model rows, with 90 empty owner fields and 10 rows with disagreements. GF-M01 has no admitted evidence, GF-M55 has an unresolved comparison, and GF-M64 has failed experimental evidence and disagreements. Each capability still requires its own current eligibility evidence. [GeFi register at `cc38353703a7134e98afc50ff41cb3a9e31203db`](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/model-evidence-register.json#L1-L36) · [GF-M55](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/model-evidence-register.json#L4577) · [GF-M64](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/model-evidence-register.json#L5248)
 
 For rollout, review the exact capability scope, approved thresholds, custodian controls, comparable case coverage, hardware, current rights and human review independently. Bind the execution broker to the exact approved operation before any live use. Missing or changed evidence sends the consumer back to disabled. An operator may separately decide whether to use a simpler verified capability. For rollback, stop serving new matrices, keep published evidence and run history, and point clients to the previous read-only status interface. Preserve the current rights and review state when doing so.
