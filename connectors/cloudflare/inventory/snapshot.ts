@@ -53,6 +53,11 @@ export interface Snapshot extends SnapshotBody {
 
 /** Sealed or verified here and frozen since, so they need no second check. */
 const trusted = new WeakSet<object>();
+const validGraphs = new WeakSet<object>();
+
+export function isImmutableSnapshot(body: SnapshotBody): boolean {
+  return trusted.has(body);
+}
 function trust(snapshot: Snapshot): Snapshot {
   freeze(snapshot);
   trusted.add(snapshot);
@@ -70,7 +75,7 @@ export function sealSnapshot(body: SnapshotBody): Snapshot {
   const sorted: SnapshotBody = {
     ...body,
     nodes: [...body.nodes].sort((a, b) => compareText(a.ref, b.ref)),
-    edges: [...body.edges].sort((a, b) => compareText(edgeKey(a), edgeKey(b))),
+    edges: [...body.edges].sort(compareEdges),
     unresolved: sortedBy(body.unresolved, digestOf),
     cells: [...body.cells].sort((a, b) => compareText(a.id, b.id)),
     gaps: sortedBy(body.gaps, digestOf),
@@ -107,6 +112,7 @@ export type GraphProblem =
 
 /** Structural check of a graph from any source. Returns one problem per defect; an empty list means it is usable. */
 export function graphProblems(snapshot: Pick<SnapshotBody, "nodes" | "edges" | "cells" | "gaps">): readonly GraphProblem[] {
+  if (validGraphs.has(snapshot)) return [];
   const problems: GraphProblem[] = [];
   const nodes = new Map<Ref, ResourceNode>();
   const cells = new Set<string>();
@@ -152,6 +158,7 @@ export function graphProblems(snapshot: Pick<SnapshotBody, "nodes" | "edges" | "
   for (const gap of snapshot.gaps) {
     if (!isRecord(gap) || !(GAP_CODES as readonly unknown[]).includes(gap.code) || !isKind(gap.kind)) problems.push("malformed_gap");
   }
+  if (problems.length === 0 && trusted.has(snapshot)) validGraphs.add(snapshot);
   return problems;
 }
 
@@ -197,6 +204,12 @@ function wellFormedNode(node: unknown): node is ResourceNode {
 
 function isKind(value: unknown): value is ResourceKind {
   return (RESOURCE_KINDS as readonly unknown[]).includes(value);
+}
+
+/** Order by the same fields and delimiters as edgeKey without building a key for each comparison. */
+function compareEdges(a: ResourceEdge, b: ResourceEdge): number {
+  if (a.from.length !== b.from.length) return compareText(edgeKey(a), edgeKey(b));
+  return compareText(a.from, b.from) || (a.kind === b.kind ? compareText(a.to, b.to) : compareText(`${a.kind}|`, `${b.kind}|`));
 }
 
 function sortedBy<T>(items: readonly T[], key: (item: T) => string): readonly T[] {

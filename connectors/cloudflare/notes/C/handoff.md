@@ -335,3 +335,8 @@ To scan through a real transport, map `ProviderRequest { operation, path, query 
 - Rate limits, retries and credentials belong to Session A's transport. A scan stops a collection at the first failed page.
 - A snapshot lives in memory and is rebuilt for each scan. Nothing is stored or scheduled here.
 - An ambiguous service binding makes every answer about Workers in that account `partial`, even where a person could rule it out.
+
+## Inventory capacity and restore follow-up
+
+Refs #65 and #122. The [capacity report](inventory-capacity.md) records synthetic graph and history costs at four sizes,
+pagination and incremental recovery regressions, and the authority-floor transaction and rollback test.

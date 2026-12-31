@@ -395,9 +395,10 @@ export class Scan {
     const { perPage, maxPages, maxItems } = this.#limits;
     const cursors = new Set<string>();
     const pages = new Set<string>();
+    const conflicts = new Set<string>();
     let cursor: string | null = null;
     let expected: number | null = null;
-    let raw = 0;
+    let expectedPages: number | null = null;
     let damaged: GapCode | undefined;
     const stop = (code: GapCode): { state: CellState; basis: "none"; code: GapCode } => ({
       state: collected.size > 0 ? "partial" : code === "denied" ? "denied" : code === "unsupported" || code === "not_entitled" ? "unsupported" : "failed",
@@ -406,7 +407,7 @@ export class Scan {
     });
 
     for (let page = 1; ; page += 1) {
-      if (page > maxPages || collected.size > maxItems) return stop("page_limit");
+      if (page > maxPages) return stop("page_limit");
       const query: Record<string, string | number> = { ...request.query };
       if (paging === "page") Object.assign(query, { page, per_page: perPage });
       if (paging === "cursor") Object.assign(query, { [id === "kv.keys" ? "limit" : "per_page"]: perPage }, cursor === null ? {} : { cursor });
@@ -418,7 +419,7 @@ export class Scan {
       if (items === null) return stop("malformed");
       const info: PageInfo = response.info ?? {};
 
-      raw += items.length;
+      if (paging === "page" && info.page !== undefined && info.page !== page) return stop("count_mismatch");
       const hashes: string[] = [];
       for (const item of items) {
         const itemId = isRecord(item) ? request.idOf(item) : null;
@@ -428,21 +429,35 @@ export class Scan {
         }
         const text = sha256(canonicalJson(item));
         hashes.push(text);
+        if (conflicts.has(itemId)) continue;
         const seen = collected.get(itemId);
-        if (seen === undefined) collected.set(itemId, { item, text });
-        else if (seen.text !== text) damaged ??= "conflict";
+        if (seen === undefined) {
+          if (collected.size + conflicts.size >= maxItems) return stop("page_limit");
+          collected.set(itemId, { item, text });
+        } else if (seen.text !== text) {
+          // Neither version proves what was present. Seeing either one again does not resolve the conflict.
+          collected.delete(itemId);
+          conflicts.add(itemId);
+          damaged = "conflict";
+        }
       }
       // The same page twice means the provider is not advancing. Stop before the loop burns the budget.
       if (items.length > 0) {
-        const signature = hashes.join();
+        const signature = hashes.sort().join();
         if (paging !== "none" && pages.has(signature)) return stop("cursor_loop");
         pages.add(signature);
       }
 
       const total = info.totalCount;
       if (typeof total === "number") {
-        if (expected !== null && expected !== total) damaged ??= "count_mismatch";
+        if (!Number.isSafeInteger(total) || total < 0 || (expected !== null && expected !== total)) damaged ??= "count_mismatch";
         expected ??= total;
+      }
+      // Some providers use zero as their unknown page count. It provides no stopping evidence.
+      if (paging === "page" && info.totalPages !== undefined && info.totalPages !== 0) {
+        const count = info.totalPages;
+        if (!Number.isSafeInteger(count) || count < 0 || (expectedPages !== null && expectedPages !== count)) damaged ??= "count_mismatch";
+        else expectedPages ??= count;
       }
       // A cursor of another type cannot be followed, and it is not an end mark either.
       if (info.cursor != null && typeof info.cursor !== "string") return stop("malformed");
@@ -457,11 +472,11 @@ export class Scan {
         }
         basis = "end_cursor";
       } else if (paging === "page") {
-        if (expected !== null) {
-          if (items.length > 0 && raw < expected) continue;
-          basis = "total_count";
-        } else if (typeof info.totalPages === "number" && info.totalPages > 0) {
-          if (page < info.totalPages) continue;
+        if (expectedPages !== null || expected !== null) {
+          // Raw row counts include repeat observations from overlapping pages.
+          const more = expectedPages !== null ? page < expectedPages : expected !== null && collected.size + conflicts.size < expected;
+          if (items.length > 0 && more) continue;
+          if (expectedPages !== null && page < expectedPages) damaged ??= "count_mismatch";
           basis = "total_count";
         } else {
           // Without a stated page size a short page may be the provider's own limit, so only an empty page ends the list.

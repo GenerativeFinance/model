@@ -16,7 +16,7 @@ import { edgeKey } from "./identity.ts";
 import { evidence, type MissingEvidence } from "./impact.ts";
 import { pictureOf, type Picture, type PictureOptions } from "./infrastructure.ts";
 import { servingOf, type Serving } from "./serving.ts";
-import { freeze, verifySnapshot, type Snapshot } from "./snapshot.ts";
+import { freeze, graphProblems, verifySnapshot, type Snapshot } from "./snapshot.ts";
 import { EDGE_RULES, type AttrValue, type CoverageCell, type EdgeKind, type Integration, type Ref, type ResourceKind, type ResourceNode } from "./types.ts";
 
 /** Where the host keeps snapshots. The history holds only the index over them, which it can rebuild. */
@@ -143,6 +143,7 @@ interface StateEntry {
   readonly proof: Proof | null;
 }
 interface Loaded {
+  node(ref: Ref): ResourceNode | undefined;
   readonly graph: ResourceGraph;
   readonly observedAt: ReadonlyMap<string, string>;
   readonly cells: ReadonlyMap<string, CoverageCell>;
@@ -242,14 +243,14 @@ export class History {
     const absence = entry.state === "absent" ? this.#absence(entry, version) : null;
     if (absence !== null) return { status: "absent", observedAt: absence, expired: this.#isExpired(absence, at), basis };
     if (entry.state === "present") {
-      const { graph, observedAt } = this.#load(version);
-      const node = graph.node(ref) as ResourceNode;
+      const { node: find, observedAt } = this.#load(version);
+      const node = find(ref) as ResourceNode;
       const seen = observedAt.get(node.cell) ?? node.provenance.observedAt;
       return { status: "present", node, observedAt: seen, expired: this.#isExpired(seen, at), basis };
     }
     const before = this.#versions[entry.seen - 1] as Version;
-    const { graph, observedAt } = this.#load(before);
-    const node = graph.node(ref) as ResourceNode;
+    const { node: find, observedAt } = this.#load(before);
+    const node = find(ref) as ResourceNode;
     return { status: "unknown", lastSeen: { observedAt: observedAt.get(node.cell) ?? node.provenance.observedAt, revision: node.revision, version: before.number }, basis };
   }
 
@@ -555,9 +556,32 @@ export class History {
     let loaded = this.#loaded.get(version.digest);
     if (loaded === undefined) {
       const snapshot = this.#snapshot(version.digest);
+      const [problem] = graphProblems(snapshot);
+      if (problem !== undefined) throw new InventoryError("invalid", `graph is not valid: ${problem}`);
+      let graph: ResourceGraph | undefined;
+      let byRef: Map<Ref, ResourceNode> | undefined;
+      let labels: Loaded["labels"] | undefined;
+      let cells: Loaded["cells"] | undefined;
       loaded = {
-        graph: new ResourceGraph(snapshot), observedAt: cellTimes(snapshot), cells: new Map(snapshot.cells.map((cell) => [cell.id, cell])),
-        labels: snapshot.nodes.map((node) => [node.label.toLowerCase(), node] as const).sort(([a, x], [b, y]) => compareText(a, b) || compareText(x.ref, y.ref)),
+        node: (ref) => {
+          if (graph !== undefined) return graph.node(ref);
+          if (byRef === undefined) {
+            byRef = new Map();
+            for (const node of snapshot.nodes) byRef.set(node.ref, node);
+          }
+          return byRef.get(ref);
+        },
+        get graph() {
+          graph ??= new ResourceGraph(snapshot);
+          byRef = undefined;
+          return graph;
+        },
+        observedAt: cellTimes(snapshot),
+        get cells() { return cells ??= new Map(snapshot.cells.map((cell) => [cell.id, cell])); },
+        get labels() {
+          return labels ??= snapshot.nodes.map((node) => [node.label.toLowerCase(), node] as const)
+            .sort(([a, x], [b, y]) => compareText(a, b) || compareText(x.ref, y.ref));
+        },
       };
     } else this.#loaded.delete(version.digest);
     // Kept in order of use. A graph of a large estate is much bigger than the index.

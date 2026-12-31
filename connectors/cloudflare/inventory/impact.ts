@@ -7,7 +7,8 @@ import { card, type Card } from "./card.ts";
 import { containedShortfalls, isBlindSpot, shortfalls, type Shortfall } from "./coverage.ts";
 import { InventoryError } from "./errors.ts";
 import { isContainment, isDependency, type ResourceGraph } from "./graph.ts";
-import { EDGE_RULES, type EdgeKind, type Gap, type GapCode, type Ref, type ResourceEdge, type ResourceKind, type ResourceNode } from "./types.ts";
+import { isImmutableSnapshot, type SnapshotBody } from "./snapshot.ts";
+import { EDGE_RULES, type EdgeKind, type Gap, type GapCode, type Ref, type ResourceEdge, type ResourceKind, type ResourceNode, type UnresolvedReference } from "./types.ts";
 
 export const RULES_VERSION = "cf-discovery.rules/1";
 
@@ -236,22 +237,26 @@ export function evidence(
   const targets = new Set(nodes.map((node) => `${node.kind}|${node.account}`));
   const allowed = (kind: ResourceKind): boolean => options.through?.includes(kind) ?? true;
   const found: MissingEvidence[] = [];
-  for (const account of new Set(nodes.map((node) => node.account))) {
-    const kinds = new Set(nodes.filter((node) => node.account === account).flatMap((node) => DEPENDENT_SOURCES[node.kind] ?? []));
+  const byAccount = Map.groupBy(nodes, (node) => node.account);
+  const index = evidenceOf(graph);
+  for (const [account, local] of byAccount) {
+    const kinds = new Set(local.flatMap((node) => DEPENDENT_SOURCES[node.kind] ?? []));
     // The names of a bucket matter only to that bucket. Everything else has its names from other reads.
     const matters = ({ operation, subject }: Shortfall, kind: ResourceKind): boolean =>
       kind !== "domain" || (operation !== "r2.custom_domains" && operation !== "r2.list") || (operation === "r2.custom_domains" && subject !== null && refs.has(subject));
     for (const kind of kinds) if (allowed(kind)) found.push(...missingReads(graph, shortfalls(graph.snapshot, kind, account).filter((read) => matters(read, kind))));
   }
   // A reference that could not be resolved might point at the subject or at one of its dependents.
-  for (const item of graph.snapshot.unresolved) {
+  const unresolved = byAccount.size === 1 ? index.unresolved.get(subject.account) ?? [] : graph.snapshot.unresolved;
+  for (const item of unresolved) {
     const from = graph.node(item.from) as ResourceNode;
     if (item.status === "missing" || refs.has(from.ref) || !targets.has(`${item.targetKind}|${from.account}`)) continue;
     if (EDGE_RULES[item.edge].dependency !== "forward" || !allowed(from.kind) || options.edges?.has(item.edge) === false) continue;
     found.push({ kind: from.kind, account: from.account, zone: from.zone, reason: item.status, operation: null, subject: item.from });
   }
   // So might a record that names no target, or a kind whose callers no read can show.
-  for (const gap of graph.snapshot.gaps) {
+  const gaps = byAccount.size === 1 ? index.gaps.get(subject.account) ?? [] : graph.snapshot.gaps;
+  for (const gap of gaps) {
     if (!isOpenLink(gap, targets, refs, nodes)) continue;
     const source = gap.subject === null ? undefined : graph.node(gap.subject);
     if (source !== undefined && !allowed(source.kind)) continue;
@@ -275,9 +280,38 @@ function allReads(graph: ResourceGraph, kinds: readonly ResourceKind[]): readonl
   return graph.snapshot.accounts.flatMap(({ alias }) => kinds.flatMap((kind) => missingReads(graph, shortfalls(graph.snapshot, kind, alias))));
 }
 
+interface EvidenceIndex {
+  readonly gaps: ReadonlyMap<string, readonly Gap[]>;
+  readonly unresolved: ReadonlyMap<string, readonly UnresolvedReference[]>;
+  readonly firstGap: ReadonlyMap<string, Gap>;
+}
+const evidenceIndexes = new WeakMap<SnapshotBody, EvidenceIndex>();
+const gapKey = (account: string, operation: string | null, zone: string | null, subject: Ref | null): string =>
+  JSON.stringify([account, operation, zone, subject]);
+
+function evidenceOf(graph: ResourceGraph): EvidenceIndex {
+  const { snapshot } = graph;
+  const existing = evidenceIndexes.get(snapshot);
+  if (existing !== undefined) return existing;
+  const firstGap = new Map<string, Gap>();
+  for (const gap of snapshot.gaps) {
+    const key = gapKey(gap.account, gap.operation, gap.zone, gap.subject);
+    if (!firstGap.has(key)) firstGap.set(key, gap);
+  }
+  const index = {
+    gaps: Map.groupBy(snapshot.gaps, (gap) => gap.account),
+    unresolved: Map.groupBy(snapshot.unresolved, (link) => graph.node(link.from)?.account ?? ""),
+    firstGap,
+  };
+  if (isImmutableSnapshot(snapshot)) evidenceIndexes.set(snapshot, index);
+  return index;
+}
+
 function missingReads(graph: ResourceGraph, reads: readonly Omit<Shortfall, "state">[]): readonly MissingEvidence[] {
+  if (reads.length === 0) return [];
+  const { firstGap } = evidenceOf(graph);
   return reads.map(({ kind, account, zone, operation, subject, ...rest }) => {
-    const of = (who: Ref | null): Gap | undefined => graph.snapshot.gaps.find((item) => item.operation === operation && item.account === account && item.zone === zone && item.subject === who);
+    const of = (who: Ref | null): Gap | undefined => firstGap.get(gapKey(account, operation, zone, who));
     // A read that was never confirmed has one gap for the account and none for each resource.
     const gap = of(subject) ?? of(null);
     return { kind, account, zone, reason: "state" in rest && isBlindSpot(rest.state as Shortfall["state"]) ? "unsupported" : gap?.code ?? ("state" in rest && rest.state === "not_attempted" ? "not_attempted" : "unavailable"), operation, subject };
