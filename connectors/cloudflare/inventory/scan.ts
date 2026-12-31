@@ -453,10 +453,11 @@ export class Scan {
         if (!Number.isSafeInteger(total) || total < 0 || (expected !== null && expected !== total)) damaged ??= "count_mismatch";
         expected ??= total;
       }
-      if (paging === "page" && info.totalPages !== undefined) {
+      // Some providers use zero as their unknown page count. It provides no stopping evidence.
+      if (paging === "page" && info.totalPages !== undefined && info.totalPages !== 0) {
         const count = info.totalPages;
         if (!Number.isSafeInteger(count) || count < 0 || (expectedPages !== null && expectedPages !== count)) damaged ??= "count_mismatch";
-        expectedPages ??= count;
+        else expectedPages ??= count;
       }
       // A cursor of another type cannot be followed, and it is not an end mark either.
       if (info.cursor != null && typeof info.cursor !== "string") return stop("malformed");
@@ -475,7 +476,7 @@ export class Scan {
           // Raw row counts include repeat observations from overlapping pages.
           const more = expectedPages !== null ? page < expectedPages : expected !== null && collected.size + conflicts.size < expected;
           if (items.length > 0 && more) continue;
-          if (expectedPages !== null && (page < expectedPages || (expectedPages === 0 && items.length > 0))) damaged ??= "count_mismatch";
+          if (expectedPages !== null && page < expectedPages) damaged ??= "count_mismatch";
           basis = "total_count";
         } else {
           // Without a stated page size a short page may be the provider's own limit, so only an empty page ends the list.

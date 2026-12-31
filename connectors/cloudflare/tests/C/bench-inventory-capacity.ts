@@ -78,24 +78,29 @@ for (const target of process.argv.slice(2).map(Number)) {
     archive.close();
     copyFileSync(path, backup);
     const ref = refs[0]!;
+    const floorSize = Number(process.env["CAPACITY_REVOCATIONS"] ?? 1);
+    assert.ok(Number.isSafeInteger(floorSize) && floorSize > 0 && floorSize < stores.length);
+    const otherRefs = stores.filter((store) => store.ref !== ref).slice(0, floorSize - 1).map((store) => store.ref);
+    const revoked = new Set([ref, ...otherRefs]);
+    const floor = [...revoked].map((item) => ({ subject: { ref: item }, at: at(3) }));
     t = performance.now();
-    const restored = new HistoryArchive(backup, { ...options, expectedHead: archive.head, floor: [{ subject: { ref }, at: at(3) }] });
+    const restored = new HistoryArchive(backup, { ...options, expectedHead: archive.head, floor });
     const restore_ms = ms(t);
     t = performance.now();
     assert.equal(restored.history.stateAt(ref, at(0)).status, "not_recorded");
-    const retained = stores.find((store) => store.ref !== ref)!.ref;
+    const retained = stores.find((store) => !revoked.has(store.ref))!.ref;
     assert.equal(restored.history.stateAt(retained, at(0)).status, "present");
     const first_historical_lookup_ms = ms(t);
     const historical = [];
     for (const [index, item] of refs.entries()) {
       t = performance.now();
-      assert.equal(restored.history.stateAt(item, at(index % 3)).status, item === ref ? "not_recorded" : "present");
+      assert.equal(restored.history.stateAt(item, at(index % 3)).status, revoked.has(item) ? "not_recorded" : "present");
       historical.push(performance.now() - t);
     }
     const heap_after_restore_mib = heap(true);
     restored.close();
     console.log(JSON.stringify({ integration: "mock", node: process.version, target, resources: snapshot.nodes.length, edges: snapshot.edges.length,
-      snapshot: snapshot.digest, head: current.digest, findings, scan_calls: stats.calls, increment_calls, scan_ms, graph_ms,
+      snapshot: snapshot.digest, head: current.digest, findings, revocations: revoked.size, scan_calls: stats.calls, increment_calls, scan_ms, graph_ms,
       scoped_ms: spread(scoped), reverse_ms: spread(reverse), increment_ms: increments, append_ms: appends, restore_ms, first_historical_lookup_ms,
       historical_ms: spread(historical), archive_mib: mib(statSync(path).size), heap_before_scan_mib, heap_after_scan_mib, heap_with_graph_mib, heap_after_restore_mib,
       process_peak_rss_mib: mib(process.resourceUsage().maxRSS * 1024) }));
