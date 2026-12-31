@@ -95,13 +95,13 @@ machine with repository checks.
 
 | Measure | Result |
 | --- | ---: |
-| Median decision for 10,000 predictions and their labels | 371.10 ms |
+| Median decision for 10,000 predictions and their labels | 553.62 ms |
 | First detection after the affected window's first synthetic prediction | 59 seconds for each of two degraded windows |
 | False alarms | 0 of 3 healthy fixture windows |
 | Persisted alerts | 1 across 2 degraded windows |
-| Full verified reopen | 1,755.95 ms |
-| Replay of the final decision | 388.61 ms, same receipt and no new decision |
-| Process peak RSS | 33.53 MiB |
+| Full verified reopen | 2,249.97 ms |
+| Replay of the final decision | 682.14 ms, same receipt and no new decision |
+| Process peak RSS | 33.71 MiB |
 | Shadow database on disk | 64.02 MiB |
 
 The fixture checks the alert logic and recovery path. The counts give no real false-alarm estimate or production

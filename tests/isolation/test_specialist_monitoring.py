@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from itertools import chain
 from pathlib import Path
 
@@ -293,3 +296,29 @@ def test_missing_features_and_costs_do_not_produce_a_normal_verdict(tmp_path: Pa
     assert metric(report, "missing") == 10_000
     assert metric(report, "feature_shift") is None
     assert metric(report, "cost_microusd") is None
+
+
+def test_evaluation_floor_is_captured_after_observation_writer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    h = Harness.create(tmp_path)
+    monitor = h.monitor()
+    h.world.now = at(0)
+    data = tuple(rows(h.store.feed, 0))
+    monitor.append(row for row, _ in data)
+    original_write = h.store.write
+    delivered = False
+
+    @contextmanager
+    def waiting_for_writer() -> Iterator[sqlite3.Connection]:
+        nonlocal delivered
+        if not delivered:
+            delivered = True
+            h.world.now += 1
+            monitor.append(label for _, label in data)
+        with original_write() as conn:
+            yield conn
+
+    monkeypatch.setattr(h.store, "write", waiting_for_writer)
+    decision = monitor.evaluate(at(0))
+    assert decision.report.evaluation_floor == h.world.now
+    assert decision.report.verdict == "healthy"
+    assert decision.report.cohorts[0].scored == len(data)

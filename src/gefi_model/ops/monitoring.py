@@ -144,9 +144,10 @@ class ShadowMonitor:
         require(
             start >= policy.anchor and (start - policy.anchor) % policy.window_seconds == 0, "monitor_window_invalid"
         )
-        with self._permit("monitor_read") as floor:
-            require(end <= floor, "monitor_window_open")
         with self._store.write() as conn:
+            # Take the authority time after preceding observation commits and before reading this snapshot.
+            with self._permit("monitor_read") as floor:
+                require(end <= floor, "monitor_window_open")
             snapshot = self._scan(conn, start, end, floor)
             with self._permit("monitor_decide") as now:
                 self._check_sources(snapshot.sources)
