@@ -95,3 +95,7 @@ The [report](report.md#next-engineering-work) lists the work by priority. For Se
 
 Close the pull request and delete the branch. No resource was created. After a merge, revert it. A controller journal that
 the new version opened has more tables; the old version does not know them, so keep a copy of the file before the upgrade.
+
+## Installed client rehearsal
+
+[Installed connector readiness](installed-readiness.md) covers the packed stdio entry, a clean Python wheel consumer, exact-revision offline phase reporting and recovery. It also lists the live and independent evidence still required.

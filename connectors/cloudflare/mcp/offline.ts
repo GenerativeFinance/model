@@ -25,7 +25,8 @@ if ([...given.keys()].some((name) => name !== '--scenario' && name !== '--capabi
 // The names are not printed. Start with an empty environment.
 const names = credentialNames();
 if (names.length) stop(`credential-like variables are set (${names.length})`);
-const scenario = SCENARIOS[given.get('--scenario') ?? 'healthy'] ?? stop('unknown scenario');
+const scenarioName = given.get('--scenario') ?? 'healthy';
+const scenario = (Object.hasOwn(SCENARIOS, scenarioName) ? SCENARIOS[scenarioName] : undefined) ?? stop('unknown scenario');
 // Read-only and planning. No option gives a capability that changes something.
 const OFFERED = ['R', 'S', 'P'] as const;
 const asked = (given.get('--capabilities') ?? OFFERED.join()).split(',');

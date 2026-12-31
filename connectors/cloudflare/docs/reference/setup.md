@@ -11,6 +11,22 @@ cd connectors/cloudflare
 npm ci --ignore-scripts
 ```
 
+## Verify the installed files
+
+Use Python 3.12 and `uv` for the controller wheel. After the locked npm and `uv sync` dependencies have been cached,
+run the following from `connectors/cloudflare`.
+
+```bash
+python3 evaluation/installed.py --revision "$(git rev-parse HEAD)"
+```
+
+The command archives the exact commit, builds and packs the connector, installs its production dependencies from the
+original lock, and builds and installs the GeFi wheel in a separate consumer environment. It starts the packed stdio
+entry at `dist/mcp/offline.js` from that environment, compares discovery and structured calls with the source entry,
+checks both supported MCP protocol revisions and a refused controller version, then interrupts and reopens the session.
+It prints JSON with artifact digests, lock digests, tool counts, outcomes, and local elapsed times. No model or Cloudflare
+account is needed. A missing offline dependency cache stops the rehearsal before a result is printed.
+
 ## Start the offline server
 
 The server speaks MCP over standard input and output. It takes no address, port or token.
@@ -110,6 +126,7 @@ Four separate things stop it. Each one alone is enough.
 | --- | --- | --- |
 | `refusing to start: credential-like variables are set` | The environment was passed on | Start with `env -i` |
 | `ERR_MODULE_NOT_FOUND` | `npm ci` was not run, or Session A's files are missing | Install, or use the integrated branch |
+| The installed child reports `server_closed` at initialization | The Node version, package files or bundled schema paths may be wrong | Repeat the [installed-file rehearsal](#verify-the-installed-files) and keep the child’s sanitized startup error |
 | `ERR_UNKNOWN_FILE_EXTENSION` | Node is older than 22.18 | Update Node |
 | A tool is missing in the client | No handler or no capability | See the table in [README.md](README.md) |
 | `capability_missing` for a tool that is not listed | You may not use it. The answer is the same for any input, and nothing was sent | Ask the owner of the project |

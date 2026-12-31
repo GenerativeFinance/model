@@ -34,7 +34,10 @@ reviewed, and stop when it differs. Nothing here is published to a registry.
 
 4. Compare the scorecards of both commits with `node evaluation/report.ts --subject=core --baseline=evaluation/baseline.json`.
    `--subject=stack` measures policy, handlers and MCP server together. It takes about half a minute.
-5. Change the client's path to the new folder and start a new session. Cursors, plans and approvals of the old one end.
+5. Run the [installed-file rehearsal](setup.md#verify-the-installed-files) on each supported commit. Check the packed
+   SDK and schema exports, discovery, controller version refusal and a fresh-session read after interruption. A source
+   checkout can pass while a packaged entry is broken. Use the artifact and lock digests to identify what was exercised.
+6. Change the client's path to the new folder and start a new session. Cursors, plans and approvals of the old one end.
 
 ## Downgrade
 
