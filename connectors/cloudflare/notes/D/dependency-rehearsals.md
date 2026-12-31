@@ -35,9 +35,9 @@ Copy the same `tests/D/dependency-rehearsal.ts` driver into a detached baseline 
 | Held for an unobserved outcome | 14 / 106 | 14 / 106 |
 | Duplicate sends / effects | 0 / 0 | 0 / 0 |
 | Distinct simulated effects | 686 | 686 |
-| Recovery p50 / p95 | 34.20 / 200.62 ms | 46.69 / 259.59 ms |
+| Recovery p50 / p95 | 7.42 / 20.95 ms | 7.20 / 23.84 ms |
 
-Latency is the median of the per-run percentiles across three alternating runs on a shared Linux runner. It measures the resumed call. Candidate p95 ranged from 175.79 to 369.90 ms. It is an offline measurement under varying load. The held cases kept their environment reservation and repeated terminal reads produced no additional commands. Separate fixtures cover reordering, changed dependencies after readback, altered rollback evidence, rejected D1 settings, and incompatible Queue changes.
+Latency measures the resumed call. The table shows medians of the per-run percentiles across three alternating runs with the other local suites idle. Candidate p95 ranged from 17.28 to 25.84 ms. While checks were running concurrently, median p95 was 200.62 ms on the baseline and 259.59 ms on the candidate. The held cases kept their environment reservation and repeated terminal reads produced no additional commands. Separate fixtures cover reordering, changed dependencies after readback, altered rollback evidence, rejected D1 settings, and incompatible Queue changes.
 
 ## Production blockers
 
