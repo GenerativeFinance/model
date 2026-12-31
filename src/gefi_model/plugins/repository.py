@@ -17,6 +17,7 @@ from gefi_model.adapters.ci.logs import extract
 from gefi_model.adapters.repo import compatibility, register
 from gefi_model.adapters.repo.build import CONTENT
 from gefi_model.adapters.repo.changes import compare
+from gefi_model.adapters.repo.charts import ChartRepository
 from gefi_model.adapters.repo.consistency import consistency
 from gefi_model.adapters.repo.documents import statements
 from gefi_model.adapters.repo.files import pretty, write_atomic
@@ -584,6 +585,56 @@ def _score(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _chart_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("action", choices=("coverage", "model", "view", "search", "cell"))
+    parser.add_argument("--repo", type=Path, help="local GeFi reference clone, read only")
+    parser.add_argument("--sha", required=True, help="full product commit SHA")
+    parser.add_argument("--previous", help="warm the chart index at this full product commit SHA")
+    parser.add_argument("--model")
+    parser.add_argument("--chart")
+    parser.add_argument("--series", help="series, table column or level ID")
+    parser.add_argument("--field", help="exact source field")
+    parser.add_argument("--concept", help="match all words against chart and field metadata")
+    parser.add_argument("--row", type=int, help="zero-based ordinal in the recorded view")
+    parser.add_argument("--limit", type=int, default=20)
+
+
+def _charts(args: argparse.Namespace, settings: Settings) -> int:
+    required = {
+        "model": ("model",),
+        "view": ("model", "chart"),
+        "cell": ("model", "chart", "series", "row"),
+    }
+    missing = [key for key in required.get(args.action, ()) if getattr(args, key) is None]
+    if missing:
+        raise GefiModelError("chart_option_missing", "pass " + ", ".join(f"--{key}" for key in missing))
+    repository = ChartRepository(product(args, settings))
+    if args.previous:
+        repository.build(args.previous)
+    index = repository.build(args.sha)
+    if args.action == "coverage":
+        emit(index.coverage())
+    elif args.action == "model":
+        emit(index.model(args.model))
+    elif args.action == "view":
+        emit(index.view(args.model, args.chart))
+    elif args.action == "cell":
+        answer = index.cell(args.model, args.chart, args.series, args.row)
+        emit(answer)
+        return 1 if answer["status"] == "unresolved" else 0
+    else:
+        matches = index.search(
+            model=args.model,
+            chart=args.chart,
+            series=args.series,
+            field=args.field,
+            concept=args.concept,
+            limit=args.limit,
+        )
+        emit({"commit": index.commit, "matches": matches})
+    return 0
+
+
 PLUGIN = Plugin(
     name="repository",
     owner="session-2",
@@ -591,6 +642,12 @@ PLUGIN = Plugin(
     commands=(
         Command("upstream", "GeFi compatibility lock (#3)", _upstream_options, _upstream),
         Command("index", "build, inspect or roll back the commit index (#9)", _index_options, _index),
+        Command(
+            "chart-index",
+            "inspect a pinned public chart catalogue and its source evidence (#261)",
+            _chart_options,
+            _charts,
+        ),
         Command(
             "where", "what calculates, exposes, shows, tests and hosts something (#9, #38)", _where_options, _where
         ),

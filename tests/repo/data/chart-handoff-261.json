@@ -1,0 +1,17 @@
+{
+  "integration": "mock",
+  "model": "GF-M04",
+  "view": "maturity-curve",
+  "series": "yield",
+  "row": 0,
+  "admitted": {
+    "value": "7.50",
+    "status": "verified",
+    "pointer": "/observations/0/rate"
+  },
+  "refused": {
+    "source_value": "7.51",
+    "status": "unresolved",
+    "reason": "source_digest_mismatch"
+  }
+}
