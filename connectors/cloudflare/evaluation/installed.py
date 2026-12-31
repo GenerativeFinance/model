@@ -88,7 +88,7 @@ def rehearse(stage: Path, revision: str) -> dict[str, object]:
         uv,
         "export",
         "--offline",
-        "--frozen",
+        "--locked",
         "--no-dev",
         "--no-emit-project",
         "--output-file",
