@@ -14,6 +14,7 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import decisions_test as shared
@@ -25,6 +26,7 @@ from gefi_model.canonical import digest
 from gefi_model.contracts.common import EvidenceClass, FailureReason, Integration
 from gefi_model.contracts.receipts import Metric, QualificationReceipt
 from gefi_model.errors import GefiModelError
+from gefi_model.science.capabilities import CapabilityRequest, SpecialistBinding
 
 NOW, END = shared.NOW, shared.END
 VALID = shared.VALID
@@ -239,6 +241,42 @@ class MarketplaceTest(unittest.TestCase):
         # After the refusal a screen looks again and uses the revision that it finds there.
         (seen,) = shop.discover(SOUTH, USE, NOW)
         self.assertTrue(shop.admit(SOUTH, KEY, USE, NOW, shown=seen.revision, run_id="run-3").may_begin)
+
+    def test_rights_change_after_the_cold_snapshot_withholds_the_listing(self) -> None:
+        shop, shelf = self.two_tenants()
+        settled = shop._settled
+
+        def late(answer: Callable[[], Any]) -> Any:
+            found = settled(answer)
+            shelf.revoke(NORTH, KEY)
+            return found
+
+        with patch.object(shop, "_settled", side_effect=late):
+            self.assertEqual(shop.look(NORTH, USE, NOW), ((), False))
+        self.assertEqual(len(shop.discover(SOUTH, USE, NOW)), 1)
+
+    def test_capability_matrix_rechecks_the_marketplace_and_hides_other_tenants(self) -> None:
+        shop, shelf = self.two_tenants()
+        profile = SpecialistBinding(
+            tenant=NORTH,
+            project="synthetic",
+            purpose=USE,
+            model_id=KEY[0],
+            version=KEY[1],
+            configuration=parts(KEY).subjects[Area.SPECIALIST],
+            product_revision="a" * 40,
+        )
+        asked = CapabilityRequest(specialist=profile, targets=())
+        self.assertIsNone(shop.capabilities(SOUTH, USE, NOW, asked))
+        self.assertIsNone(shop.capabilities(NORTH, "forecasting", NOW, asked))
+        matrix = shop.capabilities(NORTH, USE, NOW, asked)
+        self.assertIsNotNone(matrix)
+        self.assertEqual({row.blockers for row in matrix.rows}, {("scope_not_requested",)})
+        shelf.revoke(NORTH, KEY)
+        renewed = shop.capabilities(NORTH, USE, NOW, asked)
+        self.assertIsNotNone(renewed)
+        self.assertTrue(all("marketplace_not_eligible" in row.blockers for row in renewed.rows))
+        self.assertFalse(renewed.authorizes)
 
     def test_a_catalogue_that_cannot_be_read_offers_nothing(self) -> None:
         shop, shelf = self.two_tenants()

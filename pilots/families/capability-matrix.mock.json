@@ -1,0 +1,185 @@
+{
+  "contract": "gefi.model.capability-matrix.v1",
+  "specialist": {
+    "tenant": "fixture-tenant",
+    "project": "fixture-project",
+    "purpose": "analysis",
+    "model_id": "GF-M04",
+    "version": "fixture-v1",
+    "configuration": "4f8d7fddaac127e607ea7c846c0b93e2ccf5d3194a35e84571135810a7d07623",
+    "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+  },
+  "asked_at": "2026-12-31T08:16:48Z",
+  "integration": "mock",
+  "authority_revision": null,
+  "rows": [
+    {
+      "capability": "structured_chart_reading",
+      "scope": "894aaa8c3b4f99d995afa4fc00700a251fecd39312263aa653536c008e363faa",
+      "market": "fixture-market",
+      "horizon": null,
+      "question_type": "maturity_spread_bps",
+      "status": "disabled",
+      "blockers": [
+        "authority_unverified",
+        "owner_not_verified",
+        "scientific_receipt_missing"
+      ],
+      "measurements": {
+        "safe_coverage": {
+          "name": "safe_coverage",
+          "numerator": 1,
+          "denominator": 1
+        },
+        "numeric_errors": {
+          "name": "numeric_errors",
+          "numerator": 0,
+          "denominator": 1
+        },
+        "semantic_errors": null,
+        "calibration_error": null,
+        "worst_group": null,
+        "interval_bps": null,
+        "total_cost_microusd": 0,
+        "cost_cases": 1,
+        "latency_ms_p95": 1,
+        "latency_cases": 1
+      },
+      "limitations": [
+        "synthetic_scalar_case"
+      ],
+      "receipt": null,
+      "evidence_class": null,
+      "last_evaluated_at": null,
+      "valid_until": null,
+      "next": "collect_or_refresh_evidence"
+    },
+    {
+      "capability": "visual_interpretation",
+      "scope": null,
+      "market": null,
+      "horizon": null,
+      "question_type": null,
+      "status": "disabled",
+      "blockers": [
+        "scope_not_requested"
+      ],
+      "measurements": null,
+      "limitations": [],
+      "receipt": null,
+      "evidence_class": null,
+      "last_evaluated_at": null,
+      "valid_until": null,
+      "next": "collect_or_refresh_evidence"
+    },
+    {
+      "capability": "deterministic_calculation",
+      "scope": null,
+      "market": null,
+      "horizon": null,
+      "question_type": null,
+      "status": "disabled",
+      "blockers": [
+        "scope_not_requested"
+      ],
+      "measurements": null,
+      "limitations": [],
+      "receipt": null,
+      "evidence_class": null,
+      "last_evaluated_at": null,
+      "valid_until": null,
+      "next": "collect_or_refresh_evidence"
+    },
+    {
+      "capability": "market_pattern_recognition",
+      "scope": null,
+      "market": null,
+      "horizon": null,
+      "question_type": null,
+      "status": "disabled",
+      "blockers": [
+        "scope_not_requested"
+      ],
+      "measurements": null,
+      "limitations": [],
+      "receipt": null,
+      "evidence_class": null,
+      "last_evaluated_at": null,
+      "valid_until": null,
+      "next": "collect_or_refresh_evidence"
+    },
+    {
+      "capability": "market_regime_classification",
+      "scope": null,
+      "market": null,
+      "horizon": null,
+      "question_type": null,
+      "status": "disabled",
+      "blockers": [
+        "scope_not_requested"
+      ],
+      "measurements": null,
+      "limitations": [],
+      "receipt": null,
+      "evidence_class": null,
+      "last_evaluated_at": null,
+      "valid_until": null,
+      "next": "collect_or_refresh_evidence"
+    },
+    {
+      "capability": "forecasting",
+      "scope": null,
+      "market": null,
+      "horizon": null,
+      "question_type": null,
+      "status": "disabled",
+      "blockers": [
+        "scope_not_requested"
+      ],
+      "measurements": null,
+      "limitations": [],
+      "receipt": null,
+      "evidence_class": null,
+      "last_evaluated_at": null,
+      "valid_until": null,
+      "next": "collect_or_refresh_evidence"
+    },
+    {
+      "capability": "economic_reasoning",
+      "scope": null,
+      "market": null,
+      "horizon": null,
+      "question_type": null,
+      "status": "disabled",
+      "blockers": [
+        "scope_not_requested"
+      ],
+      "measurements": null,
+      "limitations": [],
+      "receipt": null,
+      "evidence_class": null,
+      "last_evaluated_at": null,
+      "valid_until": null,
+      "next": "collect_or_refresh_evidence"
+    },
+    {
+      "capability": "scenario_analysis",
+      "scope": null,
+      "market": null,
+      "horizon": null,
+      "question_type": null,
+      "status": "disabled",
+      "blockers": [
+        "scope_not_requested"
+      ],
+      "measurements": null,
+      "limitations": [],
+      "receipt": null,
+      "evidence_class": null,
+      "last_evaluated_at": null,
+      "valid_until": null,
+      "next": "collect_or_refresh_evidence"
+    }
+  ],
+  "authorizes": false
+}
