@@ -53,8 +53,17 @@ function replaceAccounts(base: Snapshot, part: Snapshot, scope: Scope): Snapshot
   const narrowed = narrowScope(scope, read);
   if (part.scopeDigest !== scopeDigest(narrowed) || part.policyRevision !== scope.policyRevision) throw new InventoryError("conflict", "the new part was read under other grants");
   assertScopeRecords(part, narrowed);
-  if (Date.parse(part.createdAt) < Date.parse(base.createdAt)) throw new InventoryError("stale", "the new part is older than the snapshot it would replace");
+  const asOf = Date.parse(part.createdAt);
+  if (!Number.isFinite(asOf)) throw new InventoryError("invalid", "the new part has an invalid time");
+  if (asOf < Date.parse(base.createdAt)) throw new InventoryError("stale", "the new part is older than the snapshot it would replace");
   const replaced = new Set(read);
+  const previous = new Map(base.cells.filter((cell) => replaced.has(cell.account)).map((cell) => [cell.id, cell.observedAt]));
+  for (const cell of part.cells) {
+    const observed = Date.parse(cell.observedAt);
+    if (!Number.isFinite(observed) || observed > asOf) throw new InventoryError("invalid", "an observation is newer than its snapshot or has an invalid time");
+    const prior = previous.get(cell.id);
+    if (prior !== undefined && observed < Date.parse(prior)) throw new InventoryError("stale", "the part would replace a newer observation");
+  }
   const join = <T extends { readonly account: string }>(old: readonly T[], now: readonly T[]): readonly T[] => [...old.filter((item) => !replaced.has(item.account)), ...now];
   const nodes = join(base.nodes, part.nodes);
   const accountOf = new Map(base.nodes.map((node) => [node.ref, node.account]));

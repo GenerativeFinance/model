@@ -136,11 +136,24 @@ function readView(history: History, usable: () => void): HistoryView {
   });
 }
 
+// Limit reuse by decoded input size. The parsed objects are released when the archive has finished replaying.
+const REPLAY_CACHE_BYTES = 32 * 1024 * 1024;
+
 class PartStore implements SnapshotStore {
   readonly #db: DatabaseSync;
   readonly #recent = new Map<string, Snapshot>();
+  #replay: { readonly parts: Map<string, Part>; available: number } | null = null;
   constructor(db: DatabaseSync) {
     this.#db = db;
+  }
+
+  duringReplay(replay: () => void): void {
+    this.#replay = { parts: new Map(), available: REPLAY_CACHE_BYTES };
+    try {
+      replay();
+    } finally {
+      this.#replay = null;
+    }
   }
 
   put(snapshot: Snapshot): void {
@@ -172,11 +185,19 @@ class PartStore implements SnapshotStore {
     const { format: _format, parts, ...rest } = readManifest(row["manifest"]);
     const read = this.#db.prepare("SELECT data FROM parts WHERE digest=?");
     const loaded = parts.map((name): Part => {
+      const cached = this.#replay?.parts.get(name);
+      if (cached !== undefined) return cached;
       const data = read.get(name)?.["data"];
       if (!(data instanceof Uint8Array)) throw new InventoryError("unavailable", "a part of a recorded snapshot is missing");
-      const text = gunzipSync(data).toString("utf8");
+      const decoded = gunzipSync(data);
+      const text = decoded.toString("utf8");
       if (sha256(text) !== name) throw new InventoryError("conflict", "a part of a recorded snapshot was changed");
-      return JSON.parse(text) as Part;
+      const part = JSON.parse(text) as Part;
+      if (this.#replay !== null && decoded.byteLength <= this.#replay.available) {
+        this.#replay.parts.set(name, part);
+        this.#replay.available -= decoded.byteLength;
+      }
+      return part;
     });
     const snapshot = sealSnapshot({ ...rest, ...(Object.fromEntries(LISTS.map((name) => [name, loaded.flatMap((part) => part[name] as readonly unknown[])])) as unknown as Part) });
     // The digest covers every field, so an equal one means the snapshot that was checked when it was stored.
@@ -220,22 +241,10 @@ export class HistoryArchive {
       const store = new PartStore(this.#db);
       this.#history = new History({ ...rest, store });
       this.#view = readView(this.#history, () => this.#usable());
-      this.#replay(store);
+      // This handle holds SQLite's exclusive lock. Every part is checked on its first use during this open.
+      store.duringReplay(() => this.#replay(store));
       if (expectedHead !== undefined && expectedHead !== this.#head) throw new InventoryError("conflict", "the archive is not in the state that was noted for it");
-      const recorded = new Map(this.#history.revocations.map(({ subject, at }) => [subjectKey(subject), Date.parse(at)]));
-      for (const { subject, at } of floor ?? []) {
-        const key = subjectKey(subject);
-        const when = Date.parse(at);
-        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u.test(at) || !Number.isFinite(when) || this.#floor.has(key)) {
-          throw new InventoryError("invalid", "the archive revocation floor is invalid");
-        }
-        if (when > (recorded.get(key) ?? -Infinity)) {
-          this.revoke(subject, at);
-          recorded.set(key, when);
-        }
-        if (!this.#history.isRevoked(subject)) throw new InventoryError("conflict", "the archive holds a newer decision than a revocation that is in force");
-        this.#floor.add(key);
-      }
+      if (floor !== undefined && floor.length > 0) this.#applyFloor(floor);
     } catch (error) {
       this.#db.close();
       if (error instanceof InventoryError) throw error;
@@ -417,6 +426,42 @@ export class HistoryArchive {
     if (this.#broken) throw new InventoryError("unavailable", "the archive was closed or a write failed; open it again");
   }
 
+  /** A rejected restore must leave the backup at its original head, including when a later floor entry fails. */
+  #applyFloor(floor: readonly Revocation[]): void {
+    const recorded = new Map(this.#history.revocations.map(({ subject, at }) => [subjectKey(subject), Date.parse(at)]));
+    let head = this.#head;
+    let entries = this.#entries;
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const { subject, at } of floor) {
+        const key = subjectKey(subject);
+        const when = Date.parse(at);
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u.test(at) || !Number.isFinite(when) || this.#floor.has(key)) {
+          throw new InventoryError("invalid", "the archive revocation floor is invalid");
+        }
+        if (when > (recorded.get(key) ?? -Infinity)) {
+          this.#history.revoke(subject, at);
+          head = this.#record({ type: "revoke", subject, at }, head, ++entries);
+        }
+        if (!this.#history.isRevoked(subject)) throw new InventoryError("conflict", "the archive holds a newer decision than a revocation that is in force");
+        this.#floor.add(key);
+      }
+      this.#db.exec("COMMIT");
+      this.#head = head;
+      this.#entries = entries;
+    } catch (error) {
+      if (this.#db.isTransaction) this.#db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  #record(entry: Entry, head: string, number: number): string {
+    const text = canonicalJson(entry);
+    const chain = digestOf([head, number, text]);
+    this.#db.prepare("INSERT INTO journal VALUES(?,?,?)").run(number, text, chain);
+    return chain;
+  }
+
   #write<T>(work: () => readonly [T, Entry]): T {
     this.#usable();
     this.#db.exec("BEGIN IMMEDIATE");
@@ -424,9 +469,7 @@ export class HistoryArchive {
     try {
       const [result, entry] = work();
       applied = true;
-      const text = canonicalJson(entry);
-      const chain = digestOf([this.#head, this.#entries + 1, text]);
-      this.#db.prepare("INSERT INTO journal VALUES(?,?,?)").run(this.#entries + 1, text, chain);
+      const chain = this.#record(entry, this.#head, this.#entries + 1);
       this.#db.exec("COMMIT");
       this.#head = chain;
       this.#entries += 1;
