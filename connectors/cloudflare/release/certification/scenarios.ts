@@ -348,7 +348,7 @@ export const RECOVERIES: readonly Scenario[] = [
     const report = world.run(plan, world.approve(plan, { recovers: broken.plan.planDigest }));
     return { end: outcome(report), traffic: traffic(world), first: endOf(world, broken.plan), dataRestored: report.claims.dataRestored };
   }),
-  recovery("roll-back-two-components", { end: "verified:read_back", traffic: OLD, order: ["ref-a", "ref-b"] }, (world) => {
+  recovery("roll-back-two-components", { end: "verified:read_back", traffic: OLD, order: ["ref-b", "ref-a"] }, (world) => {
     world.cloud.unhealthy.set("ref-b", { ok: false });
     const broken = world.approved(world.releaseOf([100]));
     world.cloud.unhealthy.clear();
@@ -357,7 +357,7 @@ export const RECOVERIES: readonly Scenario[] = [
     return { end: outcome(report), traffic: traffic(world), order: plan.changes.map((item) => item.ref) };
   }),
   // One Worker is back and the other is not. That is neither the old release nor the new one, and it is not called done.
-  recovery("rollback-of-two-stops-halfway", { end: "failed:provider_rejected", first: "failed:recovery_failed", traffic: { a: "old:100", b: "new:100" }, next: "release_in_progress", kept: true }, (world) => {
+  recovery("rollback-of-two-stops-halfway", { end: "failed:provider_rejected", first: "failed:recovery_failed", traffic: { a: "new:100", b: "old:100" }, next: "release_in_progress", kept: true }, (world) => {
     world.cloud.unhealthy.set("ref-b", { ok: false });
     const broken = world.approved(world.releaseOf([100]));
     world.cloud.unhealthy.clear();

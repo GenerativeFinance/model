@@ -1,6 +1,6 @@
 // Compares a plan with the world as it is now and with what the host allows. It lists every blocker and writes nothing.
 import { intact, stateDigest } from "./plan.ts";
-import type { ChangePlan, Inventory, PlannedChange } from "./plan.ts";
+import type { BindingPrecondition, ChangePlan, Inventory, PlannedChange } from "./plan.ts";
 import { byCodePoint, digest } from "./core.ts";
 
 /** Set by the host, never by a request. An empty `enabled` list refuses everything. */
@@ -36,6 +36,24 @@ export interface Validation {
 
 const PLACED = new Set(["d1_database", "r2_bucket"]);
 
+/** Digests and revisions of the dependencies as scoped inventory sees them at this moment. */
+export function readBinding(binding: BindingPrecondition, plan: Pick<ChangePlan, "project" | "environment">, inventory: Inventory): {
+  readonly current: BindingPrecondition["expected"]; readonly problem: string | null;
+} {
+  const item = inventory.named(binding.kind, binding.name);
+  if (item === null || item.kind !== binding.kind) return { current: null, problem: "binding_missing" };
+  if (item.project !== plan.project) return { current: null, problem: "binding_foreign" };
+  if (item.environment !== plan.environment) return { current: null, problem: "binding_other_environment" };
+  return { current: { ref: item.ref, digest: stateDigest(item), revision: item.revision }, problem: null };
+}
+
+export function rollbackDigest(change: PlannedChange, inventory: Inventory): string | null {
+  if (change.rollbackVersionDigest === undefined) return null;
+  const { version } = change.desired as { version: string };
+  const found = inventory.versions(change.ref).find((item) => item.version === version);
+  return found === undefined ? null : digest(found);
+}
+
 export function validatePlan(plan: ChangePlan, inventory: Inventory, policy: HostPolicy, now: string, preflights: readonly Preflight[]): Validation {
   intact(plan);
   const blockers: Blocker[] = [];
@@ -50,6 +68,7 @@ export function validatePlan(plan: ChangePlan, inventory: Inventory, policy: Hos
   if (plan.cost.estimatedMicrousd === null) block("cost_unknown");
   else if (plan.cost.estimatedMicrousd > plan.cost.ceilingMicrousd) block("cost_over_ceiling");
   if (plan.affected.length > policy.maxAffected) block("blast_radius_too_large");
+  const targets = new Set(plan.changes.map((change) => change.ref));
   const current = plan.changes.map((change) => {
     const seen = inventory.observe(change.ref);
     if (!policy.enabled.includes(`${change.kind}.${change.action}`)) block("operation_disabled", change.ref);
@@ -67,8 +86,18 @@ export function validatePlan(plan: ChangePlan, inventory: Inventory, policy: Hos
       const wanted = (change.desired as { region?: string } | null)?.region;
       if (wanted === undefined || !policy.regions.includes(wanted) || change.region !== wanted) block("region_not_allowed", change.ref);
     } else if (change.region !== null && !policy.regions.includes(change.region)) block("region_not_allowed", change.ref);
+    const dependencies = (change.bindingPreconditions ?? []).map((binding) => {
+      const { current, problem } = readBinding(binding, plan, inventory);
+      const planned = binding.expected !== null && targets.has(binding.expected.ref);
+      if (current?.ref !== binding.expected?.ref || (!planned && (current?.digest !== binding.expected?.digest || current?.revision !== binding.expected?.revision))) {
+        block("dependency_changed", change.ref);
+      } else if (problem !== null) block(problem, change.ref);
+      return { kind: binding.kind, name: binding.name, current };
+    });
+    const rollback = rollbackDigest(change, inventory);
+    if (change.rollbackVersionDigest !== undefined && rollback !== change.rollbackVersionDigest) block("rollback_version_changed", change.ref);
     for (const preflight of preflights) preflight(change, plan, inventory, now, policy).forEach((code) => block(code, change.ref));
-    return { ref: change.ref, digest: seen === null ? null : stateDigest(seen) };
+    return { ref: change.ref, digest: seen === null ? null : stateDigest(seen), revision: seen?.revision ?? null, dependencies, rollback };
   });
   const unique = new Map(blockers.map((item) => [`${item.change ?? ""} ${item.code}`, item]));
   const ordered = [...unique.entries()].sort(([a], [b]) => byCodePoint(a, b)).map(([, item]) => item);

@@ -24,6 +24,7 @@ import type { Store } from "../journal.ts";
 import { readBundle, verifyManifest } from "../manifest.ts";
 import type { Built, File, Identity, Manifest, ReleaseProfile } from "../manifest.ts";
 import { releasePreflight } from "../preflight.ts";
+import { withRecoveryDependencies } from "../recovery.ts";
 import { SimulatedCloud } from "../simulated.ts";
 import type { SeedVersion } from "../simulated.ts";
 import { Crash, CrashingStore, DemoAuthority, signAs, START } from "./world.ts";
@@ -86,7 +87,7 @@ const outcome = (report: Report): string => (report.waiting === null ? `${report
 class Stage {
   readonly cloud: SimulatedCloud;
   readonly changes: readonly Partial<ChangeRequest>[];
-  readonly back: readonly Partial<ChangeRequest>[];
+  readonly back: readonly Pick<ChangeRequest, "ref" | "kind" | "action" | "desired">[];
   readonly #journals: Readonly<Record<string, MigrationJournal>>;
   readonly #build: Build;
   readonly #target: Target;
@@ -240,7 +241,7 @@ export function rehearseBuild(place: BuildPlace, traffic: readonly number[] = [1
       else if (after.state === "failed" && after.unresolved.length === 1 && again.cloud.commands < release.commands) stopped++;
       repeatedEffects += again.repeated();
     }
-    const way = stage.plan(stage.back);
+    const way = stage.plan(withRecoveryDependencies(plan, stage.back));
     const done = runJob(way, stage.approve(way), stage.ports(store));
     rollback = { end: outcome(done), serving: stage.serving(), dataRestored: done.claims.dataRestored };
   }

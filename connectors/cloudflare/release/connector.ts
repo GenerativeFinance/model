@@ -95,8 +95,8 @@ const LEASE_SECONDS = 40; // The longest call of Session A, and the time it keep
 const SAFE = new Set(Object.keys(REASONS));
 /** Blockers that say the account moved on, so a new plan is the way forward. Any other one refuses the next plan as well. */
 const MOVED = new Set([
-  "already_exists", "target_missing", "alias_changed", "remote_changed", "other_owner", "plan_expired", "newest_upload_from_elsewhere", "serving_unknown", "name_in_use",
-  "migration_history_diverged", "rollback_already_active", "ruleset_version_differs", "operator_group_changed", "foreign_rule_changed", "secret_changed_since", "split_in_progress",
+  "already_exists", "target_missing", "alias_changed", "remote_changed", "dependency_changed", "other_owner", "plan_expired", "newest_upload_from_elsewhere", "serving_unknown", "name_in_use",
+  "migration_history_diverged", "rollback_already_active", "rollback_version_changed", "ruleset_version_differs", "operator_group_changed", "foreign_rule_changed", "secret_changed_since", "split_in_progress",
 ]);
 const reasonOf = (code: string, otherwise: Reason): Reason => (SAFE.has(code) ? (code as Reason) : otherwise);
 

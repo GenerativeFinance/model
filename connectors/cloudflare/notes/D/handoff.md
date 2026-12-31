@@ -267,3 +267,8 @@ An independent reviewer should look at these first, because a mistake there is t
 Revert model PR 109. Without it the three faults above are back, so do not use the older code for a rollback. No other
 session imports the new files and nothing was created outside the
 repository. Stored plans and receipts of this part exist only in rehearsals.
+
+## Dependency and rollback follow-up
+
+Refs #71, #72, #73, #74 and #124. The [dependency rehearsal](dependency-rehearsals.md) records canonical ordering,
+exact precondition checks, reverse rollback order, the offline interruption matrix and unresolved production gates.

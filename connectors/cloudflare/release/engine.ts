@@ -3,7 +3,7 @@ import { digest, later, Refusal, same } from "../plans/core.ts";
 import type { Json, JsonObject } from "../plans/core.ts";
 import { intact, stateDigest } from "../plans/plan.ts";
 import type { ChangePlan, PlannedChange } from "../plans/plan.ts";
-import { validatePlan } from "../plans/validate.ts";
+import { readBinding, rollbackDigest, validatePlan } from "../plans/validate.ts";
 import type { HostPolicy, Preflight } from "../plans/validate.ts";
 import { appliedNames } from "../changes/state/migrations.ts";
 import { predict } from "../changes/state/resources.ts";
@@ -48,7 +48,7 @@ export interface Report {
   readonly waiting: string | null;
   /** While it waits for approvals: the resources that have none. */
   readonly missing: readonly string[];
-  readonly landed: readonly { readonly change: string; readonly step: string; readonly confirmed: boolean }[];
+  readonly landed: readonly { readonly change: string; readonly step: string; readonly confirmed: boolean; readonly observedDigest?: string }[];
   /** Commands whose effect nobody could establish. A person must look before anything else happens. */
   readonly unresolved: readonly string[];
   readonly claims: { readonly dataRestored: false; readonly secretValueVerified: false; readonly live: false };
@@ -353,6 +353,28 @@ class Job {
     return problem === null || this.end("failed", problem, carried, step) !== null;
   }
 
+  /** A prerequisite has to still match the completed step, not the state it had before this job changed it. */
+  dependencyProblem(change: PlannedChange, carried: JsonObject): string | null {
+    const { provider } = this.ports;
+    for (const ref of change.dependsOn) {
+      const final = this.steps.findLastIndex((item) => item.change === ref);
+      if (final === -1) return "dependency_unconfirmed";
+      const proof = carried["confirmedStep"] === final ? carried : this.receipts.find((item) => item.facts["confirmedStep"] === final)?.facts;
+      if (proof === undefined) return "dependency_unconfirmed";
+      const current = provider.observe(ref);
+      if (current === null || stateDigest(current) !== proof["confirmed"] ||
+        (typeof proof["confirmedRevision"] === "number" && current.revision !== proof["confirmedRevision"])) return "dependency_changed";
+    }
+    for (const binding of change.bindingPreconditions ?? []) {
+      const { current, problem } = readBinding(binding, this.plan, provider);
+      if (current?.ref !== binding.expected?.ref) return "dependency_changed";
+      if (problem !== null) return problem;
+      if (binding.expected !== null && !change.dependsOn.includes(binding.expected.ref) &&
+        (current?.digest !== binding.expected.digest || current.revision !== binding.expected.revision)) return "dependency_changed";
+    }
+    return null;
+  }
+
   /** Everything is asked again right before a command: halt, approval, owner, and the exact state it starts from. */
   *dispatch(step: number, carried: JsonObject): Work<string | null> {
     const { provider, policy, preflights, clock } = this.ports;
@@ -374,10 +396,14 @@ class Job {
           ? validatePlan(this.plan, provider, policy, now, preflights).blockers.map((item) => item.code)
           : [
               ...(before !== (change.expected?.digest ?? null) || (seen?.revision ?? null) !== (change.expected?.revision ?? null) ? ["remote_changed"] : []),
+              ...(change.rollbackVersionDigest !== undefined && rollbackDigest(change, provider) !== change.rollbackVersionDigest ? ["rollback_version_changed"] : []),
               ...preflights.flatMap((check) => check(change, this.plan, provider, now, policy)),
             ];
         if (blockers.length > 0) return this.end("failed", blockers.includes("remote_changed") ? "remote_changed" : blockers[0]!, { ...carried, blockers: [...new Set(blockers)].sort() }, step);
-      } else if (before !== carried["confirmed"]) return this.end("failed", "remote_changed", carried, step);
+      } else if (before !== carried["confirmed"] ||
+        (typeof carried["confirmedRevision"] === "number" && seen?.revision !== carried["confirmedRevision"])) return this.end("failed", "remote_changed", carried, step);
+      const dependency = this.dependencyProblem(change, carried);
+      if (dependency !== null) return this.end("failed", dependency, { ...carried, blockers: [dependency] }, step);
     } catch (error) {
       if (error instanceof Refusal) throw error;
       return "readback_unavailable";
@@ -472,16 +498,19 @@ class Job {
 
   *verify(step: number): Work<string | null> {
     // Confirmed at the end of an earlier call, which was not allowed to send the next step.
-    if (this.last.facts["confirmedStep"] === step) return yield* this.dispatch(step + 1, { confirmed: this.last.facts["confirmed"]!, confirmedStep: step });
+    if (this.last.facts["confirmedStep"] === step) return yield* this.dispatch(step + 1, this.last.facts);
     const { provider, clock, release, knownGood } = this.ports;
     const change = this.change(step);
     const now = this.steps[step]!;
     let after: string | null;
+    let revision: number | null;
     const awaited = this.last.facts["awaitsHealth"] === true;
     try {
       if (!awaited) yield { kind: "refresh", ref: change.ref };
       const seen = awaited ? null : provider.observe(change.ref);
       after = awaited ? (this.last.facts["readBack"] as string) : seen === null ? null : stateDigest(seen);
+      const number = awaited ? this.last.facts["readBackRevision"] : seen?.revision;
+      revision = typeof number === "number" ? number : null;
       if (now.kind === "upload") {
         const mine = provider.versions(change.ref).find((item) => item.version === this.uploadedVersion(change.ref));
         const wanted = change.desired as { bundleDigest: string; configDigest: string };
@@ -500,11 +529,11 @@ class Job {
         } catch (error) {
           if (!(error instanceof NotAsked)) throw error;
           // The new state is read back, but nobody has asked the version itself yet. Nothing goes on before that.
-          if (!awaited) this.move("verifying", "health_awaited", step, { awaitsHealth: true, readBack: after });
+          if (!awaited) this.move("verifying", "health_awaited", step, { awaitsHealth: true, readBack: after, readBackRevision: revision });
           return "health_awaited";
         }
         const verdict = wanted === null ? "version_mismatch" : checkReadback(body, wanted);
-        if (verdict !== "match") return this.end("failed", verdict, { effect: "active", answered: identityOf(body) as unknown as Json }, step);
+        if (verdict !== "match") return this.end("failed", verdict, { effect: "active", observedDigest: after, answered: identityOf(body) as unknown as Json }, step);
       }
     } catch (error) {
       if (error instanceof Refusal) throw error;
@@ -512,7 +541,7 @@ class Job {
     }
     const sent = this.receipts.findLast((item) => item.to === "dispatched")!.at;
     if (clock() < later(sent, propagationSeconds(change))) return "propagation_pending";
-    const facts: JsonObject = { confirmed: after, confirmedStep: step };
+    const facts: JsonObject = { confirmed: after, confirmedRevision: revision, confirmedStep: step };
     if (step + 1 === this.steps.length) {
       this.move("verified", "read_back", step, facts);
       return null;
@@ -544,7 +573,7 @@ class Job {
   }
 
   report(waiting: string | null): Report {
-    const landed: { change: string; step: string; confirmed: boolean }[] = [];
+    const landed: Report["landed"][number][] = [];
     const unresolved: string[] = [];
     for (const [index, item] of this.receipts.entries()) {
       if (item.to !== "dispatched") continue;
@@ -553,9 +582,11 @@ class Job {
       const following = rest.findIndex((other) => other.to === "dispatched");
       const outcome = following === -1 ? rest : rest.slice(0, following);
       const end = outcome.findLast((other) => other.to !== "recovering" && other.from !== "recovering");
-      const confirmed = rest.some((other) => other.facts["confirmedStep"] === item.step);
+      const confirmation = rest.find((other) => other.facts["confirmedStep"] === item.step);
+      const confirmed = confirmation !== undefined;
+      const observedDigest = confirmation?.facts["confirmed"] ?? end?.facts["observedDigest"];
       const effect = end?.to === "failed" && !confirmed ? end.facts["effect"] : null;
-      if (confirmed || outcome.some((other) => other.to === "verifying") || effect === "partial" || effect === "unexpected") landed.push({ change: step.change, step: label(step), confirmed });
+      if (confirmed || outcome.some((other) => other.to === "verifying") || effect === "partial" || effect === "unexpected") landed.push({ change: step.change, step: label(step), confirmed, ...(typeof observedDigest === "string" ? { observedDigest } : {}) });
       if (!confirmed && (effect === "unknown" || effect === "unexpected" || end === undefined || end.to === "unknown_effect")) unresolved.push(`${step.change} ${label(step)}`);
     }
     return {
