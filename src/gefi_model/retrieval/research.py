@@ -182,8 +182,7 @@ class Library:
         admission: Admission | None = None,
     ):
         self.admission = admission
-        self.relations, self.runs = tuple(relations), tuple(runs)
-        self.revisions = tuple(revisions)
+        self.revisions, self.relations, self.runs = tuple(revisions), tuple(relations), tuple(runs)
         keys = [(r.source_id, r.revision) for r in self.revisions]
         if len(set(keys)) != len(keys) or len({r.run_id for r in self.runs}) != len(self.runs):
             raise ResearchError("library_duplicate_id", "two revisions or runs share an id")
@@ -203,18 +202,21 @@ class Library:
             if link.kind not in RELATIONS or link.source not in known or link.target not in known:
                 raise ResearchError("relation_unknown", f"{link.source} {link.kind} {link.target}")
         self._replaced = sorted({(r.source, r.target) for r in self.relations if r.kind == "supersedes"})
-
-    @property
-    def revisions(self) -> tuple[Revision, ...]:
-        return self._revisions
-
-    @revisions.setter
-    def revisions(self, values: tuple[Revision, ...]) -> None:
-        self._revisions = values
         self._ranked: dict[tuple[tuple[str, str], ...], _Ranking] = {}
-        self._by_source: dict[str, list[Revision]] = {}
-        for revision in values:
-            self._by_source.setdefault(revision.source_id, []).append(revision)
+        self._indexed: tuple[tuple[Revision, ...], dict[str, list[Revision]]] = ((), {})
+
+    def _snapshot(self, source_ids: Collection[str] | None) -> Iterable[Revision]:
+        revisions = self.revisions
+        indexed, by_source = self._indexed
+        if indexed is not revisions:
+            by_source = {}
+            for revision in revisions:
+                by_source.setdefault(revision.source_id, []).append(revision)
+            self._ranked.clear()
+            self._indexed = revisions, by_source
+        if source_ids is None:
+            return revisions
+        return (revision for source in set(source_ids) for revision in by_source.get(source, ()))
 
     @classmethod
     def load(cls, document: Mapping[str, Any]) -> Library:
@@ -303,10 +305,7 @@ class Library:
         """
         seen, as_of, now = Seen(), parse_timestamp(scope.as_of), parse_timestamp(scope.now)
         by_source: dict[str, list[Revision]] = {}
-        revisions: Iterable[Revision] = self.revisions
-        if source_ids is not None:
-            revisions = (r for source in set(source_ids) for r in self._by_source.get(source, ()))
-        for r in revisions:
+        for r in self._snapshot(source_ids):
             if r.workspace not in (scope.workspace, SHARED):
                 continue
             known = parse_timestamp(r.known_at)
