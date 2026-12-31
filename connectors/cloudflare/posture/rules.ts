@@ -117,10 +117,14 @@ function passesProxy(host: string, items: readonly Dns[], snapshot: Snapshot, se
   const records = items.filter((r) => WEB.includes(r.type) && covers(r.name, host));
   const exact = records.some((r) => r.name === host) ? records.filter((r) => r.name === host) : records;
   const states = exact.map((r) => shown(r, items));
-  const off = snapshot.sections.tls.items.some((z) => z.dns_only_enforced === true);
-  return judge(off || states.includes(true) ? true : states.length === 0 || states.includes(null) ? null : false, {
-    subject: host, ref: exact.find((r) => shown(r, items) === true)?.ref ?? null, severity, observed: { host, records: exact.length, dns_only_enforced: off }, expected,
-    fix: "Turn the proxy on for every record of this host.", verify: "Read the records of the host again.",
+  const values = new Set(snapshot.sections.tls.items.map((z) => z.dns_only_enforced));
+  const off = values.size === 1 ? values.values().next().value ?? null : null;
+  const exposed = exact.find((r) => shown(r, items) === true);
+  return judge(off === true || exposed !== undefined ? true : off === null || states.length === 0 || states.includes(null) ? null : false, {
+    subject: host, ref: off === true ? null : exposed?.ref ?? null, severity,
+    observed: { host, records: exact.length, dns_only_enforced: off }, expected,
+    fix: off === true ? "Review the account DNS-only setting and restore the proxy after the incident that required it." : "Turn the proxy on for every record of this host.",
+    verify: "Read the account DNS-only setting and the records of the host again.",
   });
 }
 
@@ -206,14 +210,14 @@ export const RULESET: readonly Rule[] = [
       })),
   }),
   define({
-    id: "waf-reach", version: 1, section: "dns", uses: ["tls"],
+    id: "waf-reach", version: 2, section: "dns", uses: ["tls"],
     needs: ["The origin accepts connections from Cloudflare."],
     check: () => [],
     missing: (items, { expected, snapshot }) => expected.waf_hosts.map((host) => passesProxy(host, items, snapshot, "high", "Requests to a host with WAF rules pass the proxy, or no rule sees them.")),
   }),
   define({
     // An owner may accept that a name is DNS only. If it is one that Access guards, its login is then no longer in the way.
-    id: "access-reach", version: 1, section: "dns", uses: ["tls"],
+    id: "access-reach", version: 2, section: "dns", uses: ["tls"],
     needs: ["The origin accepts connections from Cloudflare.", "The origin refuses requests that did not pass Access."],
     check: () => [],
     missing: (items, { expected, snapshot }) => expected.access_hosts.map((host) => passesProxy(host, items, snapshot, "critical", "Requests to a host behind Access pass the proxy, or nobody has to log in.")),
@@ -293,16 +297,17 @@ export const RULESET: readonly Rule[] = [
       ...(expected.public_buckets.includes(s.ref) ? [judge(s.custom_domains === null ? null : s.custom_domains.some((d) => !expected.hosts.includes(d)), { subject: "domains", ref: s.ref, severity: "high", observed: { unlisted: (s.custom_domains ?? []).filter((d) => !expected.hosts.includes(d)).toSorted() }, expected: "The owner lists every host name of a public bucket.", fix: "Remove the domain from the bucket, or add it to the expected list.", verify: "Read the domains of the bucket again." })] : [])]),
   }),
   define({
-    id: "token-privilege", version: 2, section: "tokens",
+    id: "token-privilege", version: 3, section: "tokens",
     needs: ["The new token works in every place that uses the old one."],
     check: (items, { expected, environment, now }) => items.flatMap((t) => {
       const allowed = ceiling(t.role, environment);
       const extra = t.permissions.filter((p) => !allowed.has(p));
-      const days = t.expires_at === null ? null : Math.ceil((seconds(t.expires_at) - now) / 86_400);
+      const remaining = t.expires_at === null ? null : (seconds(t.expires_at) - now) / 86_400;
+      const days = remaining === null ? null : remaining < 0 ? Math.floor(remaining) : Math.ceil(remaining);
       return [
         judge(extra.length > 0, { subject: `${t.ref}#permissions`, ref: null, severity: "critical", observed: { role: t.role, extra }, expected: "The token holds only permissions that its role may have.", fix: "Issue a new token with the listed permissions of its role, then withdraw this one.", verify: "Read the token's policies again." }),
         judge(t.scope !== "listed", { subject: `${t.ref}#scope`, ref: null, severity: "high", observed: { scope: t.scope }, expected: "The token names its account and zones.", fix: "Issue a new token for the listed zones, then withdraw this one.", verify: "Read the token's policies again." }),
-        judge(days === null || days > expected.token_days, { subject: `${t.ref}#expiry`, ref: null, severity: "medium", observed: { days_left: days }, expected: `The token expires within ${expected.token_days} days.`, fix: "Issue a new token with an expiry.", verify: "Read the token's expiry again." }),
+        judge(days === null || days <= 0 || days > expected.token_days, { subject: `${t.ref}#expiry`, ref: null, severity: "medium", observed: { days_left: days }, expected: `The token is current and expires within ${expected.token_days} days.`, fix: "Issue a new token with an expiry.", verify: "Read the token's expiry again." }),
         judge(t.last_used_days === null ? null : t.last_used_days > 90, { subject: `${t.ref}#unused`, ref: null, severity: "low", observed: { last_used_days: t.last_used_days }, expected: "Tokens that nobody uses are withdrawn.", fix: "Withdraw the token.", verify: "List the tokens again." }),
         judge(t.environments === null ? null : t.environments.some((e) => e !== environment), { subject: `${t.ref}#shared`, ref: null, severity: "high", observed: { environments: t.environments }, expected: "A token serves one environment.", fix: "Issue one token for each environment, then withdraw this one.", verify: "Read where the token is used again." }),
         judge(t.outside === null ? null : t.outside > 0, { subject: `${t.ref}#outside`, ref: null, severity: "critical", observed: { outside: t.outside }, expected: "The token reaches only resources of this project.", fix: "Issue a new token for the project's own resources, then withdraw this one.", verify: "Read the token's policies again." }),

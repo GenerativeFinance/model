@@ -147,7 +147,14 @@ test("an exception hides nothing and ends", () => {
   assert.deepEqual([ended.findings[0]!.exception.state, judged(ended, "tls-policy").state], ["expired", "fail"]);
   const other = run((s, e) => { edit(s, e); s.tls.items[0]!.always_https = false; });
   assert.equal(judged(other, "tls-policy").state, "fail", "it covers one subject only");
-  const elsewhere = run((s, e) => { edit(s, e); s.tls.items.push({ ...s.tls.items[0]!, ref: s.dns.items[0]!.ref }); });
+  const subject = profileOf("demo-gefi", "dev", (p) => { p.zones = [...p.zones, { alias: "zone-b", id: "8".repeat(32) }]; });
+  const second = references.all(subject).find((t) => t.type === "scope" && t.alias === "zone-b")!.ref;
+  const sections = good(refs);
+  const expected = expectation(refs);
+  edit(sections, expected);
+  sections.tls.items.push({ ...sections.tls.items[0]!, ref: second });
+  const elsewhere = assess(subject, references, { contract: "gefi.cloudflare.posture-snapshot.v2", project: subject.project,
+    environment: subject.environment, profile_digest: digest(subject), taken_at: stamp(NOW), sections }, expected, NOW);
   assert.deepEqual(elsewhere.findings.filter((f) => f.rule === "tls-policy" && f.subject === "mode").map((f) => f.exception.state).sort(), ["active", "none"], "it covers one resource only");
   assert.equal(judged(elsewhere, "tls-policy").state, "fail");
 });

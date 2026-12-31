@@ -54,6 +54,50 @@ export interface Assessment {
   readonly findings: readonly Finding[];
 }
 
+/** These sections may name a scoped parent when the inventory cannot expose an exact child reference. */
+const kindsBySection: Partial<Record<Section, readonly string[]>> = {
+  dns: ["dns_record", "zone"],
+  tls: ["zone"],
+  waf: ["ruleset", "account", "zone"],
+  access: ["access_app", "account"],
+  api_shield: ["api_shield", "zone"],
+  workers: ["worker"],
+  environments: ["worker"],
+};
+
+function observedCoverage(snapshot: Snapshot, expected: Expected, kinds: ReadonlyMap<string, string>, zones: readonly string[]): Record<Section, Coverage> {
+  const coverage = Object.fromEntries(SECTIONS.map((section) => [section, snapshot.sections[section].coverage])) as Record<Section, Coverage>;
+  const checked = (ref: string, allowed: readonly string[]) => {
+    if (!allowed.includes(kinds.get(ref) ?? "")) throw new Denied("resource_unknown");
+  };
+  for (const section of SECTIONS) {
+    const allowed = kindsBySection[section];
+    if (!allowed) continue;
+    for (const item of snapshot.sections[section].items) checked(item.ref, allowed);
+  }
+  for (const item of snapshot.sections.storage.items) checked(item.ref, [item.kind]);
+  for (const item of expected.bindings) checked(item.worker, ["worker"]);
+  for (const ref of expected.public_buckets) checked(ref, ["r2"]);
+
+  const remaining = (section: "tls" | "workers" | "storage", required: readonly string[]) => {
+    if (coverage[section] !== "complete") return;
+    const seen = new Set(snapshot.sections[section].items.map((item) => item.ref));
+    if (required.some((ref) => !seen.has(ref))) coverage[section] = "partial";
+  };
+  const seenTls = new Map<string, Snapshot["sections"]["tls"]["items"][number]>();
+  for (const item of snapshot.sections.tls.items) {
+    const earlier = seenTls.get(item.ref);
+    if (earlier && digest(earlier) !== digest(item)) throw new Denied("document_malformed");
+    seenTls.set(item.ref, item);
+  }
+  remaining("tls", zones);
+  remaining("workers", expected.bindings.map((item) => item.worker));
+  remaining("storage", expected.public_buckets);
+  if (coverage.access === "complete" && snapshot.sections.access.items.some((app) =>
+    new Set(app.policies.map((policy) => policy.order)).size !== app.policies.length)) coverage.access = "partial";
+  return coverage;
+}
+
 export function assess(profile: Profile, references: References, rawSnapshot: unknown, rawExpected: unknown, now: number): Assessment {
   const snapshot: Snapshot = SNAPSHOT(rawSnapshot);
   const expected: Expected = EXPECTED(rawExpected);
@@ -61,11 +105,13 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
   const expires = seconds(snapshot.taken_at) + expected.max_age_hours * 3600;
   if (now < seconds(snapshot.taken_at) || now >= expires) throw new Denied("snapshot_stale");
   // Every reference in the input must belong to this project, or the check itself would leak across projects.
-  const kinds = new Map(references.all(profile).map((t): [string, string] => [t.ref, t.kind]));
+  const targets = references.all(profile);
+  const kinds = new Map(targets.map((t): [string, string] => [t.ref, t.kind]));
   const refs = [...JSON.stringify([rawSnapshot, rawExpected]).matchAll(/ref_[0-9a-f]{40}/g)].map((m) => m[0]);
   if (refs.some((ref) => !kinds.has(ref))) throw new Denied("resource_unknown");
   if (expected.residency !== null && profile.residency !== "global" && expected.residency !== profile.residency) throw new Denied("profile_conflict");
 
+  const sections = observedCoverage(snapshot, expected, kinds, targets.filter((t) => t.type === "scope" && t.kind === "zone").map((t) => t.ref));
   const judgments: Judgment[] = [];
   const findings: Finding[] = [];
   const context = { expected, snapshot, environment: profile.environment, now, kinds };
@@ -92,7 +138,7 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
     const { items } = snapshot.sections[rule.section];
     const uses = rule.uses ?? [];
     // The least that any of its sections gives.
-    const coverage = COVERAGE[Math.max(...[rule.section, ...uses].map((s) => COVERAGE.indexOf(snapshot.sections[s].coverage)))]!;
+    const coverage = COVERAGE[Math.max(...[rule.section, ...uses].map((s) => COVERAGE.indexOf(sections[s])))]!;
     const readable = coverage === "complete" || coverage === "partial";
     const complete = coverage === "complete";
     // Items of a section that was not read are ignored: they cannot be trusted to be what they claim.
@@ -108,7 +154,7 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
     judgments.push({
       rule: rule.id, rule_version: rule.version, section: rule.section, coverage, checked: verdicts.length,
       state: open.length > 0 ? "fail" : !complete || unknown.length > 0 ? "not_assessed" : live.length > 0 ? "excepted" : "pass",
-      unknown: readable ? unknown.map((v) => `${v.ref ?? "-"} ${v.subject}`).sort() : ["section"],
+      unknown: readable ? [...unknown.map((v) => `${v.ref ?? "-"} ${v.subject}`), ...(!complete ? ["section"] : [])].sort() : ["section"],
       ...(passed.length && { passed }),
     }); // prettier-ignore
   }
@@ -116,7 +162,7 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
   return {
     contract: "gefi.cloudflare.posture-assessment.v2", project: profile.project, environment: profile.environment, snapshot_digest, policy_digest, profile_digest: snapshot.profile_digest,
     assessed_at: stamp(now), expires_at: stamp(expires),
-    coverage: { rules: judgments.length, assessed: judgments.filter((j) => j.state !== "not_assessed").length, sections: Object.fromEntries(SECTIONS.map((s) => [s, snapshot.sections[s].coverage])) as Record<Section, Coverage> }, judgments, findings,
+    coverage: { rules: judgments.length, assessed: judgments.filter((j) => j.state !== "not_assessed").length, sections }, judgments, findings,
   }; // prettier-ignore
 }
 
@@ -127,7 +173,7 @@ function findingId(profile: Profile, rule: Rule, v: Verdict): string {
 function finding(rule: Rule, v: Verdict, coverage: Coverage, expected: Expected, profile: Profile, now: number,
   basis: { snapshot_digest: string; policy_digest: string; profile_digest: string }): Omit<Finding, "evidence"> {
   const id = findingId(profile, rule, v);
-  const allowed = expected.exceptions.filter((e) => e.rule === rule.id && e.ref === v.ref && e.subject === v.subject);
+  const allowed = expected.exceptions.filter((e) => e.rule === rule.id && e.ref === v.ref && e.subject === v.subject && profile.reviewers.includes(e.approved_by));
   const active = allowed.find((e) => seconds(e.expires_at) > now);
   const latest = active ?? allowed.at(-1);
   const proposal = { ...basis, finding: id, rule: rule.id, rule_version: rule.version, resource: v.ref, subject: v.subject, observed: v.observed, expected: v.expected, action: v.fix, prerequisites: rule.needs };
