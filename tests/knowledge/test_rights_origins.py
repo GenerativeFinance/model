@@ -198,6 +198,23 @@ def test_another_guard_or_policy_ends_a_kept_answer(world: World) -> None:
     assert not world.rights.current(BOARD, kept)
 
 
+@pytest.mark.parametrize("later", ["2026-02-19T00:00:00Z", "2026-01-24T00:00:00Z"])
+def test_current_holds_when_time_crosses_a_boundary_during_the_read(
+    world: World, monkeypatch: pytest.MonkeyPatch, later: str
+) -> None:
+    kept = world.state("second")
+    assert kept.next_change == "2026-02-19T00:00:00Z"
+    heads = world.rights._heads
+
+    def interrupt() -> tuple[str | None, str | None, str | None]:
+        answer = heads()
+        world.clock.now = later
+        return answer
+
+    monkeypatch.setattr(world.rights, "_heads", interrupt)
+    assert not world.rights.current(BOARD, kept)
+
+
 def changes(world: World, chance: random.Random) -> list[Callable[[], object]]:
     """One write to any of the three stores, or time that passes."""
     research, data, library = world.research, world.data, world.lab.library
