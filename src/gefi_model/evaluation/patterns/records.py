@@ -34,12 +34,12 @@ BarState = Literal["priced", "missing", "halt", "illiquid", "split", "roll"]
 FieldName = Literal["open", "high", "low", "close", "volume"]
 Revision = Literal["market-patterns.v1"]
 OHLC: tuple[FieldName, ...] = ("open", "high", "low", "close")
-MARKET_ASSETS = ("equity", "fx", "commodity", "rate")
+MARKET_ASSETS = ("equity", "fx", "commodity", "rate", "future")
 
 
 class Market(Model):
     id: Identifier
-    asset: Literal["equity", "fx", "commodity", "rate"]
+    asset: Literal["equity", "fx", "commodity", "rate", "future"]
     unit: Identifier
     price_basis: Literal["price", "trade_result", "yield"] = "price"
     step_seconds: Annotated[int, Field(ge=1, le=604800)]

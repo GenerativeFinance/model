@@ -2,6 +2,8 @@
 
 This Python library recognizes historical events and evaluates separately declared directional forecasts.
 The supplied fixtures and trials carry `integration: mock`. No protected holdout labels are included.
+See the [cross-market campaign](cross-market.md) for the frozen market and family search, costed
+comparison and falsification exercises.
 
 ## Recognition
 
@@ -104,6 +106,8 @@ and public fixtures without migrating model data or making changes to the produc
 review of the definitions, controls and approved market evidence remains necessary for qualification.
 
 ### Synthetic benchmark results
+
+These single-family figures are from the original replay at `5303ea10a7fe04257c283b46ccd16847184172d8`.
 
 Linux x86-64, CPython 3.12.14, AMD EPYC 9V74, with repository checks running concurrently.
 Each timing and process RSS measurement comes from a fresh process. Rows counted as supplied

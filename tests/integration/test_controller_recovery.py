@@ -18,6 +18,19 @@ POINTS = [f"before-commit:{event}" for event in HAPPY] + [
 ]
 
 
+def test_interrupted_submit_leaves_no_task_or_partial_event(harness: Harness) -> None:
+    task = make_task()
+    harness.crash_at = "before-commit:submit"
+    with pytest.raises(Crash):
+        harness.controller.submit(task)
+    harness.restart()
+    assert not harness.controller.tasks()
+    assert not harness.journal.events()
+    assert harness.controller.submit(task).state is State.RECEIVED
+    assert harness.controller.submit(task).state is State.RECEIVED
+    assert len(harness.journal.events()) == 1
+
+
 @pytest.mark.parametrize("point", POINTS)
 def test_crash_at_any_point_never_repeats_a_command_and_can_finish(harness: Harness, point: str) -> None:
     harness.controller.submit(make_task())

@@ -16,8 +16,10 @@ from isolation.test_federation_rounds import BROKEN, Rounds
 from isolation.test_study import KEY, NOW, edited
 
 from gefi_model.cli import main
+from gefi_model.profiles.protocols import study_cli
 from gefi_model.profiles.protocols.assess import decide, reproduce
 from gefi_model.profiles.protocols.book import TIME, TimedBook
+from gefi_model.profiles.protocols.eligibility import StudyRefused
 from gefi_model.profiles.protocols.history import StudyBook
 from gefi_model.profiles.protocols.rounds import RoundBook
 
@@ -64,6 +66,44 @@ def test_a_round_that_was_supported_ends_for_good(desk: Desk) -> None:
     assert desk.ask(LATE).strongest_claim is None
     assert len(desk.times()) == 1
     assert desk.ask(NOW).strongest_claim is None
+
+
+@pytest.mark.parametrize("replay", [False, True])
+def test_expiry_between_evaluation_and_commit_survives_restart(
+    desk: Desk, replay: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if replay:
+        assert desk.ask(NOW).strongest_claim is not None
+    at = NOW
+    book = desk.kind(desk.path, clock=lambda: at)
+    read_time = book.now
+
+    def time_before_commit() -> int:
+        nonlocal at
+        started = read_time()
+        at = LATE
+        return started
+
+    monkeypatch.setattr(book, "now", time_before_commit)
+
+    def review() -> None:
+        if isinstance(book, RoundBook):
+            book.decide(*edited(), key=KEY)
+        else:
+            assert isinstance(book, StudyBook)
+            decide(book, *desk.documents.all, key=KEY)
+
+    with pytest.raises(StudyRefused) as caught:
+        review()
+    assert caught.value.code == "decision_expired"
+    assert len(desk.times()) == 1
+    if isinstance(book, RoundBook):
+        assert len(book.used()) == int(replay)
+    else:
+        assert isinstance(book, StudyBook)
+        assert len(book.history().rounds()) == int(replay)
+    after_restart = desk.ask(NOW)
+    assert (after_restart.strongest_claim, after_restart.release) == (None, "withheld")
 
 
 def test_a_book_does_not_grow_with_every_question(desk: Desk) -> None:
@@ -159,7 +199,9 @@ def test_processes_that_disagree_about_the_time_end_with_the_latest(tmp_path: Pa
     assert len(desk.times()) <= 2
 
 
-def test_the_command_keeps_to_the_time_of_the_book(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_command_keeps_to_the_time_of_the_book(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     desk = Desk(tmp_path, StudyBook)
     words = []
     for name, document in zip(
@@ -183,6 +225,22 @@ def test_the_command_keeps_to_the_time_of_the_book(tmp_path: Path, capsys: pytes
     assert main(["study-review", *again]) == 0
     capsys.readouterr()
     before = desk.path.read_bytes()
+
+    def concurrent_expiry(*args: Any, **kwargs: Any) -> None:
+        reproduce(*args, **kwargs)
+        desk.ask(LATE)  # Another reviewer advances the shared book before the CLI publishes its replay.
+
+    with monkeypatch.context() as patch:
+        patch.setattr(study_cli, "reproduce", concurrent_expiry)
+        assert main(["study-review", *again]) == 1
+        output = capsys.readouterr()
+        assert output.out == ""
+        assert json.loads(output.err)["error"]["code"] == "decision_superseded"
+    restored = desk.book(NOW).head()[1]
+    assert restored is not None
+    desk.path.write_bytes(before)
+    assert main(["study-review", *again, "--book-head", restored]) == 1
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "head_missing"
     late = [*again[:-1], "2028-01-01T00:00:00Z"]
     for words_given in (late, late, again):  # Whoever only asks if a decision still holds notes the time as well.
         assert main(["study-review", *words_given]) == 1

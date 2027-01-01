@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from typing import Literal
 
 from gefi_model.canonical import digest
 from gefi_model.routing.regimes.candidates import Settings
 from gefi_model.routing.regimes.experiment import Fold, Label, Study, Tape, dataset_identity
-from gefi_model.routing.regimes.features import Aux, FeaturePlan, Market, Point, Regime
+from gefi_model.routing.regimes.features import PPM, Aux, FeaturePlan, Market, Point, ReferenceReturn, Regime
 
 EPOCH = 2_208_988_800
 STEP = 3600
@@ -111,3 +112,61 @@ def _tape(
             )
         )
     return Tape(market, tuple(points), tuple(labels))
+
+
+def transfer_fixture(length: int = 360) -> tuple[Study, tuple[Tape, ...]]:
+    """Signed-rate, price-scale and liquidity differences with a reserved FX structural break."""
+    plan, tapes = fixture(length)
+    held_start = plan.folds[-1].test_start
+    changed = []
+    for tape in tapes:
+        points = []
+        prior = None
+        for point in tape.points:
+            assert point.aux is not None
+            slot, close = point.slot, point.close
+            shifted = slot >= (held_start + length) // 2
+            bump = (30_000 if slot % 2 else -30_000) if tape.market.id == "sterling" and shifted else 0
+            scale = 100 if tape.market.asset == "equity" else 1
+            priced = close * scale * (PPM + bump) // PPM if close is not None else None
+            move = (close - prior) * PPM // prior if close is not None and prior is not None else 0
+            prior = close
+            peer = f"peer_{tape.market.asset}"
+            reference = ReferenceReturn(
+                market=peer,
+                source_sha256=digest(["synthetic_reference", peer]),
+                start_at=tape.market.close_at(slot - 1),
+                end_at=tape.market.close_at(slot),
+                return_ppm=move // 2 + (slot * 51 % 81) - 40,
+            )
+            # Bond prices are positive even when the companion curve carries negative yields.
+            basis = -90 if tape.market.asset == "rate" else 150
+            curve = "bond_2y10y" if tape.market.asset == "rate" else "proxy_2y10y"
+            term = 24 + slot % 8 - (38 if tape.market.id == "sealed" and shifted else 0)
+            aux = point.aux.model_copy(
+                update={
+                    "short_bps": basis,
+                    "long_bps": basis + term,
+                    "curve_id": curve,
+                    "reference": reference,
+                }
+            )
+            points.append(point.model_copy(update={"close": priced, "aux": aux}))
+        labels = tuple(
+            item.model_copy(
+                update={"state": SCHEDULE[(item.slot + 1) % 3], "weak": True, "source_sha256": digest("weak_proxy")}
+            )
+            if item.slot % 11 == 0
+            else item
+            for item in tape.labels
+        )
+        changed.append(replace(tape, points=tuple(points), labels=labels))
+    data = tuple(changed)
+    settings = plan.settings.model_copy(update={"max_z": 12})
+    return plan.model_copy(
+        update={
+            "dataset_sha256": dataset_identity(data),
+            "features": FeaturePlan(window=8, extended=True),
+            "settings": settings,
+        }
+    ), data

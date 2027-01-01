@@ -78,17 +78,24 @@ class IsolatedExecutor:
         """The same verdict for the controller, in the form `gefi.model.independence-answer.v1` of session 1.
 
         It names the request, the result and the candidate. None if the journal has no verdict for the request, or if
-        it does not say what this result says. It is valid as long as the grant that the run used.
+        it does not say what this result says. It is valid as long as the grant that the run used. A positive setup
+        verdict alone leaves outcome independence undetermined.
         """
         receipt = self._supervisor.journal.receipt_of(request.digest())
         found = None if receipt is None else RunIndependence.of(receipt)
         if receipt is None or found is None:
+            return None
+        if found.base_sha != request.base_sha or receipt.get("grant_digest") != self._grant.digest():
             return None
         known = self._from_record(request, seconds(result.started_at), RunRecord(receipt)).to_wire()
         if known | {"finished_at": result.finished_at} != result.to_wire():
             return None  # Somebody changed the result, or it belongs to another run.
         if result.finished_at >= self._grant.expires_at:
             return None
+        # The setup verdict does not attest the outcome of code that runs in the test process.
+        verdict, reasons = found.verdict, list(found.codes)
+        if verdict == "independent":
+            verdict, reasons = "undetermined", ["outcome_not_independently_verified"]
         return {
             "contract": "gefi.model.independence-answer.v1",
             "request_digest": request.digest(),
@@ -101,8 +108,8 @@ class IsolatedExecutor:
                 "patch_digest": request.arguments["patch_digest"],
                 "test_manifest_digest": request.arguments["test_manifest_digest"],
             },
-            "verdict": found.verdict,
-            "reasons": list(found.codes),
+            "verdict": verdict,
+            "reasons": reasons,
             "harness": found.harness,
             "inputs_digest": found.inputs_digest(),
             "issued_by": issued_by.to_wire(),

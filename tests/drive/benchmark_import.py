@@ -51,6 +51,8 @@ class Meter:
 
     def step(self, action: Any) -> dict[str, Any]:
         db, calls = self.world.index.db, len(self.world.drive.calls)
+        research = self.world.research.db
+        research_rows = research.total_changes
         parsed = self.parsed
         rows, locks, journal, since = db.total_changes, [0.0], [0], [0.0]
         beside = self.path.with_name(self.path.name + "-journal") if self.path else None
@@ -72,6 +74,7 @@ class Meter:
             "seconds": round(seconds, 3),
             "longest_lock_ms": round(max(locks) * 1000, 1),
             "rows_changed": db.total_changes - rows,
+            "research_rows_changed": research.total_changes - research_rows,
             "journal_kb": max(journal) // 1024,
             "drive": dict(Counter(kind for kind, _ in self.world.drive.calls[calls:])),
             "peak_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024,
