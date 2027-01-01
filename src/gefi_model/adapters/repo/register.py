@@ -737,7 +737,11 @@ def _states(version: dict[str, Any], routed: list[dict[str, Any]], trial: Mappin
 
 def read(git: Git, commit: str) -> dict[str, Any]:
     """All models of one commit with their versions, states and problems. Raises before any table loses a row."""
-    tree = _Tree(git, commit)
+    return _read(_Tree(git, commit))
+
+
+def _read(tree: _Tree) -> dict[str, Any]:
+    """The register on a shared pinned reader, for other repository projections."""
     tree.fetch(
         [DEFINITIONS, REGISTER, PLANS, CATALOGUE, SOURCE, PRODUCER, FUND]
         + [p for p in tree.entries if p.startswith((DECLARATIONS, ENGINE + PACKAGE + "/"))]

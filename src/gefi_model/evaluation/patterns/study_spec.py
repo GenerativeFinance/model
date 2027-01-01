@@ -5,9 +5,10 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Annotated, Literal, Self
+from itertools import pairwise
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from gefi_model.contracts.common import Digest, Identifier, Integration, Model, inconsistent, require_unique
 from gefi_model.evaluation.canonical import canonical_bytes, digest
@@ -40,6 +41,17 @@ def tape_identity(tape: Tape) -> str:
     return chain.hexdigest()
 
 
+class Execution(Model):
+    shortable: bool
+    unfillable_slots: Annotated[tuple[Slot, ...], Field(max_length=100_000)] = ()
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if any(start >= end for start, end in pairwise(self.unfillable_slots)):
+            raise inconsistent("unfillable slots must be strictly increasing")
+        return self
+
+
 class Member(Model):
     market: Market
     tape_sha256: Digest
@@ -47,12 +59,25 @@ class Member(Model):
     last_slot: Slot
     delisted_at: Slot | None = None
     costs: Costs | None
+    execution: Execution | None = None
 
     @model_validator(mode="after")
     def _active(self) -> Self:
         if self.first_slot >= self.last_slot or (self.delisted_at is not None and self.delisted_at != self.last_slot):
             raise inconsistent("declared listing boundaries must match the tape")
+        if self.execution and any(
+            not self.first_slot <= slot <= self.last_slot for slot in self.execution.unfillable_slots
+        ):
+            raise inconsistent("unfillable slot outside the registered listing")
         return self
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        wire: dict[str, Any] = handler(self)
+        if self.execution is None:
+            # Keep the canonical digest of a pre-existing, mark-only study.
+            wire.pop("execution", None)
+        return wire
 
 
 class Variant(Model):

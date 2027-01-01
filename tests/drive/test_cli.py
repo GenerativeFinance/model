@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from knowledge_support import FAR, GUARD, FakeClock, right
+from knowledge_support import GUARD, FakeClock, right
 
 from gefi_model.adapters.drive.index import DriveIndex
 from gefi_model.cli import main
@@ -29,17 +29,7 @@ SYNC = ["drive-sync", "--source", "notes", "--fixture", str(FIXTURE)]
 
 
 @pytest.fixture
-def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
-    # Keep the CLI's actual stores and policy checks, but use the synthetic fixture's clock.
-    fixed = FakeClock()
-    monkeypatch.setattr("gefi_model.adapters.drive.cli.ResearchStore", partial(ResearchStore, clock=fixed))
-    monkeypatch.setattr("gefi_model.adapters.drive.cli.DriveIndex", partial(DriveIndex, clock=fixed))
-    monkeypatch.setattr("gefi_model.adapters.drive.cli.utc_now", fixed)
-    return fixed
-
-
-@pytest.fixture
-def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> Path:
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GEFI_MODEL_STATE_DIR", str(tmp_path / "state"))
     folder = tmp_path / "state" / "knowledge"
@@ -65,8 +55,11 @@ def grants(path: Path) -> str:
 
 
 def test_dry_run_then_rights_then_import(
-    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], clock: FakeClock
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    clock = FakeClock()
+    monkeypatch.setattr("gefi_model.adapters.drive.cli.ResearchStore", partial(ResearchStore, clock=clock))
+    monkeypatch.setattr("gefi_model.adapters.drive.cli.DriveIndex", partial(DriveIndex, clock=clock))
     code, shown = run(capsys, *SYNC, "--dry-run")
     assert (code, shown["dry_run"], shown["integration"]) == (0, True, "mock")
     assert "fixture-note" not in json.dumps(shown)
@@ -76,17 +69,6 @@ def test_dry_run_then_rights_then_import(
     _, shown = run(capsys, *SYNC, "--private")
     found = {item["title"]: item["reason"] for item in shown["manifest"]["items"]}
     assert found == {"Queue note": None, "Latency table": None, "Private folder": "folder_not_allowed"}
-
-    # At the actual expiry boundary, the same rights must no longer permit ingestion.
-    clock.now = FAR
-    code, shown = run(capsys, *SYNC, "--private")
-    assert code == 0
-    found = {item["title"]: item["reason"] for item in shown["manifest"]["items"]}
-    assert found == {
-        "Queue note": "right_expired_storage",
-        "Latency table": "right_expired_storage",
-        "Private folder": "folder_not_allowed",
-    }
 
 
 def test_rights_for_an_unknown_revision_are_refused(

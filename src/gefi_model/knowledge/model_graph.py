@@ -29,7 +29,14 @@ from gefi_model.knowledge.products import DataUse
 from gefi_model.knowledge.rights import RightsState, Subject
 
 NodeKind = Literal[
-    "external_series", "market_variable", "statement", "sector", "assumption", "model_version", "model_output"
+    "external_series",
+    "market_variable",
+    "statement",
+    "sector",
+    "institution",
+    "assumption",
+    "model_version",
+    "model_output",
 ]
 LinkKind = Literal[
     "observed_input",
@@ -38,6 +45,7 @@ LinkKind = Literal[
     "proxy",
     "scenario_assumption",
     "empirical_association",
+    "economic_mechanism",
 ]
 Lag = Annotated[int, Field(ge=0, le=3650)]
 Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$(?!\n)")]
@@ -111,13 +119,15 @@ class Link(Model):
     lag_days: tuple[Lag, Lag] = (0, 0)
     uncertainty: Literal["exact_relation", "conditional", "unknown"]
     alternatives: Annotated[tuple[ShortText, ...], Field(max_length=8)] = ()
+    conditions: Annotated[tuple[Identifier, ...], Field(max_length=16)] = ()
 
     @model_validator(mode="after")
     def _link(self) -> Self:
         require_unique((digest(pin.to_wire()) for pin in self.evidence), "relationship evidence")
+        require_unique(self.conditions, "transmission condition")
         if self.lag_days[1] < self.lag_days[0]:
             raise inconsistent("lag bounds must be ordered")
-        if self.kind in ("proxy", "empirical_association", "scenario_assumption") and (
+        if self.kind in ("proxy", "empirical_association", "scenario_assumption", "economic_mechanism") and (
             self.uncertainty == "exact_relation" or not self.alternatives
         ):
             raise inconsistent("an uncertain mechanism requires a competing explanation")
@@ -169,6 +179,58 @@ class Impact(Model):
     integration: Integration
 
 
+class ExplanationQuery(Query):
+    target: Identifier
+    conditions: Annotated[tuple[Identifier, ...], Field(max_length=64)] = ()
+    max_paths: Annotated[int, Field(ge=1, le=32)] = 8
+
+    @model_validator(mode="after")
+    def _target(self) -> Self:
+        require_unique(self.conditions, "asserted condition")
+        if self.start == self.target:
+            raise inconsistent("an explanation needs distinct start and target nodes")
+        return self
+
+
+class ExplanationPath(Model):
+    nodes: tuple[Node, ...]
+    steps: tuple[Link, ...]
+    evidence: tuple[Digest, ...]
+    path_digest: Digest
+    lag_days: tuple[int, int]
+    shared_exposures: tuple[Identifier, ...]
+    hypothesis: bool
+
+
+class ExplanationGap(Gap):
+    source: Identifier | None = None
+    target: Identifier | None = None
+    missing_conditions: tuple[Identifier, ...] = ()
+
+
+class FeedbackLoop(Model):
+    links: tuple[Identifier, ...]
+    lag_days: tuple[int, int]
+    conditions: tuple[Identifier, ...]
+    missing_conditions: tuple[Identifier, ...]
+    evidence: tuple[Digest, ...]
+    status: Literal["documented", "conditional", "underspecified"]
+
+
+class Explanation(Model):
+    contract: Literal["gefi.model.financial-explanation.draft"] = "gefi.model.financial-explanation.draft"
+    paths: tuple[ExplanationPath, ...] = ()
+    gaps: tuple[ExplanationGap, ...] = ()
+    feedback: tuple[FeedbackLoop, ...] = ()
+    alternatives: tuple[ShortText, ...] = ()
+    visited_nodes: int = 0
+    examined_links: int = 0
+    truncated: bool = False
+    executable: Literal[False] = False
+    causal_established: Literal[False] = False
+    integration: Integration = Integration.MOCK
+
+
 def _pins(node: Node, link: Link | None = None) -> tuple[EvidencePin, ...]:
     if link is None:
         return node.evidence
@@ -184,8 +246,10 @@ def _problem(source: Node, target: Node, link: Link) -> str | None:
         bridge is None or (bridge.source, bridge.target) != (source.dimension, target.dimension)
     ):
         return "missing_bridge"
+    pin = target.model
+    if target.kind == "model_output" and (pin is None or pin.output_contract is None):
+        return "missing_model_contract"
     if link.kind == "deterministic_output":
-        pin = target.model
         if pin is None or pin.output_contract is None or link.model_contract is None:
             return "missing_model_contract"
         if pin.output_contract != link.model_contract.revision:
@@ -213,6 +277,45 @@ def _feedback(edges: Mapping[str, list[Link]]) -> tuple[str, ...]:
         if node not in seen:
             walk(node)
     return tuple(sorted(feedback))
+
+
+def _lag(steps: tuple[Link, ...]) -> tuple[int, int]:
+    return sum(link.lag_days[0] for link in steps), sum(link.lag_days[1] for link in steps)
+
+
+def _loop(steps: tuple[Link, ...], asserted: set[str], nodes: Mapping[str, Node]) -> FeedbackLoop:
+    ids = tuple(link.id for link in steps)
+    identities = min(ids[at:] + ids[:at] for at in range(len(ids)))
+    lower, upper = _lag(steps)
+    conditions = {name for link in steps for name in link.conditions}
+    missing = tuple(sorted(conditions - asserted))
+    return FeedbackLoop(
+        links=identities,
+        lag_days=(lower, upper),
+        conditions=tuple(sorted(conditions)),
+        missing_conditions=missing,
+        evidence=tuple(sorted({pin.revision for edge in steps for pin in _pins(nodes[edge.target], edge)})),
+        status="underspecified" if not lower or not conditions else "conditional" if missing else "documented",
+    )
+
+
+def _path_digest(nodes: tuple[Node, ...], links: tuple[Link, ...]) -> str:
+    # Keep the existing impact digest when a link declares no new condition.
+    steps = [edge.model_dump(mode="json", exclude={"conditions"} if not edge.conditions else None) for edge in links]
+    return digest({"nodes": [node.to_wire() for node in nodes], "links": steps})
+
+
+def _permitted(
+    pins: tuple[EvidencePin, ...],
+    checks: dict[EvidencePin, Integration | None],
+    current: Callable[[EvidencePin], Integration | None],
+) -> bool:
+    for pin in pins:
+        if pin not in checks:
+            checks[pin] = current(pin)
+        if checks[pin] is None:
+            return False
+    return True
 
 
 class FinancialGraph:
@@ -243,12 +346,7 @@ class FinancialGraph:
         checks: dict[EvidencePin, Integration | None] = {}
 
         def allowed(pins: tuple[EvidencePin, ...]) -> bool:
-            for pin in pins:
-                if pin not in checks:
-                    checks[pin] = self._current(access, query, pin)
-                if checks[pin] is None:
-                    return False
-            return True
+            return _permitted(pins, checks, lambda pin: self._current(access, query, pin))
 
         start = self.nodes.get(query.start)
         gaps: dict[tuple[str | None, str], Gap] = {}
@@ -319,6 +417,90 @@ class FinancialGraph:
             else Integration.MOCK,
         )
 
+    def explain(self, access: Access, query: ExplanationQuery) -> Explanation:
+        """Find bounded simple routes and timed feedback hypotheses without executing any link."""
+        checks: dict[EvidencePin, Integration | None] = {}
+
+        def allowed(pins: tuple[EvidencePin, ...]) -> bool:
+            return _permitted(pins, checks, lambda pin: self._current(access, query, pin))
+
+        first, end = self.nodes.get(query.start), self.nodes.get(query.target)
+        if (
+            first is None
+            or end is None
+            or query.purpose not in access.purposes
+            or not allowed((*first.evidence, *end.evidence))
+        ):
+            return Explanation(gaps=(ExplanationGap(link=None, reason="evidence_unavailable"),))
+
+        gaps: dict[tuple[str | None, str], ExplanationGap] = {}
+        loops: dict[tuple[str, ...], FeedbackLoop] = {}
+        alternatives: set[str] = set()
+        asserted = set(query.conditions)
+        visited = {first.id}
+        pending: deque[tuple[tuple[str, ...], tuple[Link, ...]]] = deque([((first.id,), ())])
+        paths: list[ExplanationPath] = []
+        examined = 0
+        truncated = False
+
+        while pending:
+            route, steps = pending.popleft()
+            name = route[-1]
+            if name == end.id:
+                if len(paths) == query.max_paths:
+                    truncated = True
+                    break
+                paths.append(self._explanation_path(route, steps))
+            for edge in self.edges.get(name, ()):
+                if examined >= query.max_links or len(steps) >= query.max_depth:
+                    truncated = True
+                    break
+                examined += 1
+                if edge.target != end.id and not self.edges.get(edge.target):
+                    continue
+                target = self.nodes[edge.target]
+                if not allowed(_pins(target, edge)):
+                    gaps[None, "evidence_unavailable"] = ExplanationGap(link=None, reason="evidence_unavailable")
+                    continue
+                alternatives.update(edge.alternatives)
+                problem = _problem(self.nodes[name], target, edge)
+                missing = tuple(sorted(set(edge.conditions) - asserted))
+                if problem or missing:
+                    reason = problem or "missing_transmission_conditions"
+                    gaps[edge.id, reason] = ExplanationGap(
+                        link=edge.id, reason=reason, source=edge.source, target=edge.target, missing_conditions=missing
+                    )
+                if problem:
+                    continue
+                if edge.target in route:
+                    feedback = _loop((*steps[route.index(edge.target) :], edge), asserted, self.nodes)
+                    loops[feedback.links] = feedback
+                elif not missing:
+                    if edge.target not in visited and len(visited) >= query.max_nodes:
+                        truncated = True
+                        continue
+                    visited.add(edge.target)
+                    pending.append(((*route, edge.target), (*steps, edge)))
+
+        if any(self._current(access, query, pin) != current for pin, current in checks.items() if current is not None):
+            return Explanation(gaps=(ExplanationGap(link=None, reason="evidence_changed_during_read"),))
+        if truncated:
+            gaps[None, "query_limit"] = ExplanationGap(link=None, reason="query_limit")
+        if not paths and not gaps:
+            gaps[None, "no_path"] = ExplanationGap(link=None, reason="no_path")
+        return Explanation(
+            paths=tuple(paths),
+            gaps=tuple(sorted(gaps.values(), key=lambda row: (row.link or "", row.reason))),
+            feedback=tuple(loops[key] for key in sorted(loops)),
+            alternatives=tuple(sorted(alternatives)),
+            visited_nodes=len(visited),
+            examined_links=examined,
+            truncated=truncated,
+            integration=self._integration
+            if paths and all(value is Integration.INTEGRATED for value in checks.values())
+            else Integration.MOCK,
+        )
+
     def _current(self, access: Access, query: Query, pin: EvidencePin) -> Integration | None:
         if pin.known_at > query.as_of or pin.valid_until <= query.now:
             return None
@@ -340,13 +522,28 @@ class FinancialGraph:
         return None
 
     def _path(self, start: Node, output: Node, model: ModelPin, links: tuple[Link, ...]) -> Path:
-        nodes = [start, *(self.nodes[link.target] for link in links)]
+        nodes = (start, *(self.nodes[link.target] for link in links))
         pins = set(start.evidence).union(*(_pins(self.nodes[link.target], link) for link in links))
         return Path(
             output=output.id,
             model=model,
             links=tuple(link.id for link in links),
             evidence=tuple(sorted({pin.revision for pin in pins})),
-            path_digest=digest({"nodes": [n.to_wire() for n in nodes], "links": [edge.to_wire() for edge in links]}),
-            hypothesis=any(link.uncertainty != "exact_relation" for link in links),
+            path_digest=_path_digest(nodes, links),
+            hypothesis=any(link.uncertainty != "exact_relation" or link.conditions for link in links),
+        )
+
+    def _explanation_path(self, route: tuple[str, ...], steps: tuple[Link, ...]) -> ExplanationPath:
+        nodes = tuple(self.nodes[node] for node in route)
+        pins = set(nodes[0].evidence).union(*(_pins(self.nodes[link.target], link) for link in steps))
+        return ExplanationPath(
+            nodes=nodes,
+            steps=steps,
+            evidence=tuple(sorted({pin.revision for pin in pins})),
+            path_digest=_path_digest(nodes, steps),
+            lag_days=_lag(steps),
+            shared_exposures=tuple(
+                sorted({link.shared_exposure for link in steps if link.shared_exposure is not None})
+            ),
+            hypothesis=any(link.uncertainty != "exact_relation" or link.conditions for link in steps),
         )

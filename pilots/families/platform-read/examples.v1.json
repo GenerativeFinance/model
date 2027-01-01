@@ -1,0 +1,715 @@
+{
+  "availability": {
+    "reply": {
+      "authorizes": false,
+      "cache_control": "private, no-store",
+      "contract": "gefi.model.platform-read-reply.v1",
+      "error": null,
+      "integration": "mock",
+      "operation": "availability",
+      "request_id": "fixture-availability",
+      "result": {
+        "kind": "availability",
+        "rows": [
+          {
+            "blockers": [
+              "scope_not_requested"
+            ],
+            "capability": "structured_chart_reading",
+            "scope": null,
+            "status": "disabled",
+            "valid_until": null
+          },
+          {
+            "blockers": [
+              "scope_not_requested"
+            ],
+            "capability": "visual_interpretation",
+            "scope": null,
+            "status": "disabled",
+            "valid_until": null
+          },
+          {
+            "blockers": [
+              "scope_not_requested"
+            ],
+            "capability": "deterministic_calculation",
+            "scope": null,
+            "status": "disabled",
+            "valid_until": null
+          },
+          {
+            "blockers": [
+              "scope_not_requested"
+            ],
+            "capability": "market_pattern_recognition",
+            "scope": null,
+            "status": "disabled",
+            "valid_until": null
+          },
+          {
+            "blockers": [
+              "scope_not_requested"
+            ],
+            "capability": "market_regime_classification",
+            "scope": null,
+            "status": "disabled",
+            "valid_until": null
+          },
+          {
+            "blockers": [
+              "scope_not_requested"
+            ],
+            "capability": "forecasting",
+            "scope": null,
+            "status": "disabled",
+            "valid_until": null
+          },
+          {
+            "blockers": [
+              "scope_not_requested"
+            ],
+            "capability": "economic_reasoning",
+            "scope": null,
+            "status": "disabled",
+            "valid_until": null
+          },
+          {
+            "blockers": [
+              "scope_not_requested"
+            ],
+            "capability": "scenario_analysis",
+            "scope": null,
+            "status": "disabled",
+            "valid_until": null
+          }
+        ]
+      },
+      "status": "ok",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    },
+    "request": {
+      "budget_ms": 2000,
+      "contract": "gefi.model.platform-read-request.v1",
+      "operation": {
+        "kind": "availability"
+      },
+      "request_id": "fixture-availability",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    }
+  },
+  "chart": {
+    "reply": {
+      "authorizes": false,
+      "cache_control": "private, no-store",
+      "contract": "gefi.model.platform-read-reply.v1",
+      "error": null,
+      "integration": "mock",
+      "operation": "chart",
+      "request_id": "fixture-gf-m38",
+      "result": {
+        "answer": {
+          "contract": "gefi.model.chart-platform-reply.v1",
+          "locations": [
+            {
+              "evidence_id": "record.1",
+              "locator": "rows/1/values/0",
+              "ref": "411041faafaf08c8a3d23b3f15384820e7cb1cfbd319c4a1a3eb1df1aea1bfc7"
+            },
+            {
+              "evidence_id": "record.1",
+              "locator": "rows/1/values/1",
+              "ref": "636cb29125adcb937847f61a07db9429fc26703a4ce25164b13acc14f9db809e"
+            }
+          ],
+          "reply": {
+            "alternatives": [],
+            "axis": {
+              "kind": "date"
+            },
+            "claims": [
+              {
+                "id": "february",
+                "kind": "observed",
+                "limitations": [
+                  "Synthetic illustration only."
+                ],
+                "quantity": {
+                  "unit": {
+                    "code": "currency",
+                    "currency": "USD",
+                    "minor_digits": 2
+                  },
+                  "value": "85000"
+                },
+                "support": [
+                  {
+                    "cell": {
+                      "row": 1,
+                      "series": "cash"
+                    },
+                    "evidence_id": "record.1"
+                  }
+                ]
+              },
+              {
+                "assumptions": [
+                  "One invented receipt arrives a month late."
+                ],
+                "id": "late-cash",
+                "kind": "hypothetical",
+                "limitations": [
+                  "Synthetic illustration only."
+                ],
+                "quantity": {
+                  "unit": {
+                    "code": "currency",
+                    "currency": "USD",
+                    "minor_digits": 2
+                  },
+                  "value": "42500"
+                },
+                "scenario": "late-receipt",
+                "support": [
+                  {
+                    "cell": {
+                      "row": 1,
+                      "series": "late"
+                    },
+                    "evidence_id": "record.1"
+                  }
+                ]
+              }
+            ],
+            "contract": "gefi.model.chart-explain-reply.v1",
+            "evidence": [
+              {
+                "axis_label": "2026-02-01",
+                "cell": {
+                  "row": 1,
+                  "series": "cash"
+                },
+                "evidence_id": "record.1",
+                "known_at": "2026-03-01T00:00:00Z",
+                "quantity": {
+                  "unit": {
+                    "code": "currency",
+                    "currency": "USD",
+                    "minor_digits": 2
+                  },
+                  "value": "85000"
+                },
+                "ref": "411041faafaf08c8a3d23b3f15384820e7cb1cfbd319c4a1a3eb1df1aea1bfc7",
+                "source": {
+                  "digest": "38d8320c161b6a56732645cd39c7e024c13de10d56c12b9ee5b290e31dc1cee4",
+                  "id": "gf-m38-invented-record"
+                }
+              },
+              {
+                "axis_label": "2026-02-01",
+                "cell": {
+                  "row": 1,
+                  "series": "late"
+                },
+                "evidence_id": "record.1",
+                "known_at": "2026-03-01T00:00:00Z",
+                "quantity": {
+                  "unit": {
+                    "code": "currency",
+                    "currency": "USD",
+                    "minor_digits": 2
+                  },
+                  "value": "42500"
+                },
+                "ref": "636cb29125adcb937847f61a07db9429fc26703a4ce25164b13acc14f9db809e",
+                "source": {
+                  "digest": "38d8320c161b6a56732645cd39c7e024c13de10d56c12b9ee5b290e31dc1cee4",
+                  "id": "gf-m38-invented-record"
+                }
+              }
+            ],
+            "evidence_digest": "951ea828f04fbf9cd757be905cf03772566d786c6361452811de976db75360e7",
+            "follow_ups": [
+              "Which recorded series or rows would you like to compare next?"
+            ],
+            "integration": "mock",
+            "limitations": [
+              "Synthetic illustration only.",
+              "The selection contains missing chart values.",
+              "This rehearsal uses synthetic data."
+            ],
+            "missing": [
+              {
+                "axis_label": "2026-03-01",
+                "cell": {
+                  "row": 2,
+                  "series": "cash"
+                },
+                "ref": "ea5053103be4cf3f1f3f2939cd3b3101b52e05e9f1ac802109b1ea58ec63f074"
+              }
+            ],
+            "model_id": "GF-M38",
+            "model_version": "fixture-1",
+            "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+            "proposal_digest": "a0551e15dbe3e2e211454dba515bcc665448c9237af90b702a473d0ff812dae0",
+            "qualifies": "nothing",
+            "question_digest": "f83307c86a353767a4b843dcb3fde7d86c74f9b2a638c2c5cd48d02c2f039855",
+            "reason": null,
+            "request_id": "fixture-gf-m38",
+            "source": {
+              "digest": "6218e6d4610e23ee1d6d2c93b41282a296952e13663c19ab5c04eae557fe4c87",
+              "id": "gf-m38-chart",
+              "kind": "recorded_view"
+            },
+            "status": "answered",
+            "summary": "The chart records cash at 2026-02-01 as 85000 USD minor units. Under scenario late-receipt, late is 42500 USD minor units at 2026-02-01.",
+            "view": {
+              "digest": "16e39bdaf5d043878e6253543ca390291d968132fbd1e7876ab517bec2c22491",
+              "id": "gf-m38-chart"
+            }
+          }
+        },
+        "kind": "chart"
+      },
+      "status": "ok",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    },
+    "request": {
+      "budget_ms": 2000,
+      "contract": "gefi.model.platform-read-request.v1",
+      "operation": {
+        "kind": "chart",
+        "request": {
+          "budget_ms": 2000,
+          "contract": "gefi.model.chart-explain-request.v1",
+          "model_id": "GF-M38",
+          "model_version": "fixture-1",
+          "origin": {
+            "digest": "6218e6d4610e23ee1d6d2c93b41282a296952e13663c19ab5c04eae557fe4c87",
+            "id": "gf-m38-chart",
+            "kind": "recorded_view"
+          },
+          "question": "What is the February cash balance, and what would it be if a receipt arrived late?",
+          "request_id": "fixture-gf-m38",
+          "rows": {
+            "start": 0,
+            "stop": 3
+          },
+          "series": [
+            "cash",
+            "late"
+          ],
+          "view": {
+            "digest": "16e39bdaf5d043878e6253543ca390291d968132fbd1e7876ab517bec2c22491",
+            "id": "gf-m38-chart"
+          }
+        }
+      },
+      "request_id": "fixture-gf-m38",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    }
+  },
+  "denied": {
+    "reply": {
+      "authorizes": false,
+      "cache_control": "private, no-store",
+      "contract": "gefi.model.platform-read-reply.v1",
+      "error": "scope_denied",
+      "integration": null,
+      "operation": "research",
+      "request_id": "fixture-research",
+      "result": null,
+      "status": "refused",
+      "subject": null
+    },
+    "request": {
+      "budget_ms": 2000,
+      "contract": "gefi.model.platform-read-request.v1",
+      "operation": {
+        "as_of": "2026-03-02T00:00:00Z",
+        "intent": "explain",
+        "kind": "research",
+        "question": "What does this recorded cash scenario say about future cash?"
+      },
+      "request_id": "fixture-research",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    }
+  },
+  "evaluation": {
+    "reply": {
+      "authorizes": false,
+      "cache_control": "private, no-store",
+      "contract": "gefi.model.platform-read-reply.v1",
+      "error": null,
+      "integration": "mock",
+      "operation": "evaluation",
+      "request_id": "fixture-evaluation",
+      "result": {
+        "blockers": [
+          "synthetic_only"
+        ],
+        "capability": "structured_chart_reading",
+        "evidence_class": "demo",
+        "kind": "evaluation",
+        "measurements": {
+          "calibration_error": null,
+          "cost_cases": null,
+          "interval_bps": null,
+          "latency_cases": null,
+          "latency_ms_p95": null,
+          "numeric_errors": null,
+          "safe_coverage": {
+            "denominator": 1,
+            "name": "fixture-case",
+            "numerator": 1
+          },
+          "semantic_errors": null,
+          "total_cost_microusd": null,
+          "worst_group": null
+        },
+        "receipt": null,
+        "scope": "9f9e8528f22e4b7851b99e42182684e665ead56be9ddc4c9e246c477d6644c2e",
+        "state": "synthetic",
+        "valid_until": null
+      },
+      "status": "ok",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    },
+    "request": {
+      "budget_ms": 2000,
+      "contract": "gefi.model.platform-read-request.v1",
+      "operation": {
+        "capability": "structured_chart_reading",
+        "kind": "evaluation",
+        "scope": "9f9e8528f22e4b7851b99e42182684e665ead56be9ddc4c9e246c477d6644c2e"
+      },
+      "request_id": "fixture-evaluation",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    }
+  },
+  "research": {
+    "reply": {
+      "authorizes": false,
+      "cache_control": "private, no-store",
+      "contract": "gefi.model.platform-read-reply.v1",
+      "error": null,
+      "integration": "mock",
+      "operation": "research",
+      "request_id": "fixture-research",
+      "result": {
+        "as_of": "2026-03-02T00:00:00Z",
+        "findings": [
+          {
+            "citations": [
+              {
+                "content_digest": "527afd8617654f22ab91ef366a3f41035be8e733e2eb6772f8e1cead9d55447f",
+                "known_at": "2026-03-02T00:00:00Z",
+                "line": 1,
+                "revision": "fixture-1",
+                "role": "support",
+                "source": "fixture-cash-method",
+                "summary": "The synthetic scenario applies fixed assumptions about future receipts and payments."
+              },
+              {
+                "content_digest": "527afd8617654f22ab91ef366a3f41035be8e733e2eb6772f8e1cead9d55447f",
+                "known_at": "2026-03-02T00:00:00Z",
+                "line": 2,
+                "revision": "fixture-1",
+                "role": "counterevidence",
+                "source": "fixture-cash-method",
+                "summary": "An independent cash forecast would require a calibrated estimate of uncertain future receipts."
+              }
+            ],
+            "level": "interpretation",
+            "statement": "The synthetic scenario applies fixed assumptions about future receipts and payments."
+          }
+        ],
+        "kind": "research",
+        "limitations": [
+          "scenario_cannot_establish_forecast"
+        ],
+        "status": "disputed"
+      },
+      "status": "ok",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    },
+    "request": {
+      "budget_ms": 2000,
+      "contract": "gefi.model.platform-read-request.v1",
+      "operation": {
+        "as_of": "2026-03-02T00:00:00Z",
+        "intent": "explain",
+        "kind": "research",
+        "question": "What does this recorded cash scenario say about future cash?"
+      },
+      "request_id": "fixture-research",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    }
+  },
+  "saved-chart": {
+    "reply": {
+      "authorizes": false,
+      "cache_control": "private, no-store",
+      "contract": "gefi.model.platform-read-reply.v1",
+      "error": null,
+      "integration": "mock",
+      "operation": "chart",
+      "request_id": "fixture-gf-m38-saved",
+      "result": {
+        "answer": {
+          "contract": "gefi.model.chart-platform-reply.v1",
+          "locations": [
+            {
+              "evidence_id": "record.1",
+              "locator": "rows/1/values/0",
+              "ref": "c4aaac4662cf1cfb0d722ca458b1ee926625249d9809c19e2f9fefa7f5aecea8"
+            },
+            {
+              "evidence_id": "record.1",
+              "locator": "rows/1/values/1",
+              "ref": "bb9231844809e973d5caddd4163701c772ff6fa60547f8e09c6c81618cb2d37a"
+            }
+          ],
+          "reply": {
+            "alternatives": [],
+            "axis": {
+              "kind": "date"
+            },
+            "claims": [
+              {
+                "id": "february",
+                "kind": "observed",
+                "limitations": [
+                  "Synthetic illustration only."
+                ],
+                "quantity": {
+                  "unit": {
+                    "code": "currency",
+                    "currency": "USD",
+                    "minor_digits": 2
+                  },
+                  "value": "85000"
+                },
+                "support": [
+                  {
+                    "cell": {
+                      "row": 1,
+                      "series": "cash"
+                    },
+                    "evidence_id": "record.1"
+                  }
+                ]
+              },
+              {
+                "assumptions": [
+                  "One invented receipt arrives a month late."
+                ],
+                "id": "late-cash",
+                "kind": "hypothetical",
+                "limitations": [
+                  "Synthetic illustration only."
+                ],
+                "quantity": {
+                  "unit": {
+                    "code": "currency",
+                    "currency": "USD",
+                    "minor_digits": 2
+                  },
+                  "value": "42500"
+                },
+                "scenario": "late-receipt",
+                "support": [
+                  {
+                    "cell": {
+                      "row": 1,
+                      "series": "late"
+                    },
+                    "evidence_id": "record.1"
+                  }
+                ]
+              }
+            ],
+            "contract": "gefi.model.chart-explain-reply.v1",
+            "evidence": [
+              {
+                "axis_label": "2026-02-01",
+                "cell": {
+                  "row": 1,
+                  "series": "cash"
+                },
+                "evidence_id": "record.1",
+                "known_at": "2026-03-01T00:00:00Z",
+                "quantity": {
+                  "unit": {
+                    "code": "currency",
+                    "currency": "USD",
+                    "minor_digits": 2
+                  },
+                  "value": "85000"
+                },
+                "ref": "c4aaac4662cf1cfb0d722ca458b1ee926625249d9809c19e2f9fefa7f5aecea8",
+                "source": {
+                  "digest": "38d8320c161b6a56732645cd39c7e024c13de10d56c12b9ee5b290e31dc1cee4",
+                  "id": "gf-m38-invented-record"
+                }
+              },
+              {
+                "axis_label": "2026-02-01",
+                "cell": {
+                  "row": 1,
+                  "series": "late"
+                },
+                "evidence_id": "record.1",
+                "known_at": "2026-03-01T00:00:00Z",
+                "quantity": {
+                  "unit": {
+                    "code": "currency",
+                    "currency": "USD",
+                    "minor_digits": 2
+                  },
+                  "value": "42500"
+                },
+                "ref": "bb9231844809e973d5caddd4163701c772ff6fa60547f8e09c6c81618cb2d37a",
+                "source": {
+                  "digest": "38d8320c161b6a56732645cd39c7e024c13de10d56c12b9ee5b290e31dc1cee4",
+                  "id": "gf-m38-invented-record"
+                }
+              }
+            ],
+            "evidence_digest": "0bb7bb4e72b2ba577e9eb84fd46058043908c15b55381201e11c8a371822ba24",
+            "follow_ups": [
+              "Which recorded series or rows would you like to compare next?"
+            ],
+            "integration": "mock",
+            "limitations": [
+              "Synthetic illustration only.",
+              "The selection contains missing chart values.",
+              "This rehearsal uses synthetic data."
+            ],
+            "missing": [
+              {
+                "axis_label": "2026-03-01",
+                "cell": {
+                  "row": 2,
+                  "series": "cash"
+                },
+                "ref": "ad17bcdbe98e291df6ad568c1b87ad266f101ead4ae10c3a02aa4ffe61dfa49d"
+              }
+            ],
+            "model_id": "GF-M38",
+            "model_version": "fixture-1",
+            "product_sha": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+            "proposal_digest": "c95e97cd19d17ac9cd62fae96080d6941b22a3fa2ef1bf9bc947fa1a09d2a235",
+            "qualifies": "nothing",
+            "question_digest": "051f78975b7fa758be45ce8618c43790c1214e184e4afee1f29db14b30f9e1ae",
+            "reason": null,
+            "request_id": "fixture-gf-m38-saved",
+            "source": {
+              "digest": "817dcd797631fd9969d96df6d6cdacb68ba80376fb42685fa1bd8758daae9d2b",
+              "id": "saved-run-fixture",
+              "kind": "specialist_run"
+            },
+            "status": "answered",
+            "summary": "The chart records cash at 2026-02-01 as 85000 USD minor units. Under scenario late-receipt, late is 42500 USD minor units at 2026-02-01.",
+            "view": {
+              "digest": "dad80c02cc6673b1ec1e421df78f6d1344690bc5742b8847a5d4750e6ea6399a",
+              "id": "gf-m38-chart"
+            }
+          }
+        },
+        "kind": "chart"
+      },
+      "status": "ok",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    },
+    "request": {
+      "budget_ms": 2000,
+      "contract": "gefi.model.platform-read-request.v1",
+      "operation": {
+        "kind": "chart",
+        "request": {
+          "budget_ms": 2000,
+          "contract": "gefi.model.chart-explain-request.v1",
+          "model_id": "GF-M38",
+          "model_version": "fixture-1",
+          "origin": {
+            "digest": "817dcd797631fd9969d96df6d6cdacb68ba80376fb42685fa1bd8758daae9d2b",
+            "id": "saved-run-fixture",
+            "kind": "specialist_run"
+          },
+          "question": "What is the February cash balance, and what would it be if a receipt arrived late?",
+          "request_id": "fixture-gf-m38-saved",
+          "rows": {
+            "start": 0,
+            "stop": 3
+          },
+          "series": [
+            "cash",
+            "late"
+          ],
+          "view": {
+            "digest": "dad80c02cc6673b1ec1e421df78f6d1344690bc5742b8847a5d4750e6ea6399a",
+            "id": "gf-m38-chart"
+          }
+        }
+      },
+      "request_id": "fixture-gf-m38-saved",
+      "subject": {
+        "configuration": "2dfc5c073fcca29e90405a186ebb438e6102d4a4497797baec587bcc55e29f3a",
+        "model_id": "GF-M38",
+        "model_version": "fixture-1",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      }
+    }
+  }
+}

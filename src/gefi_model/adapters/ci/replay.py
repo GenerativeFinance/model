@@ -45,28 +45,34 @@ def lane_command(lane: str) -> ReplayCommand | None:
 
 def python_file(index: Index, test_id: str | None, file: str | None) -> str | None:
     """The test module: the failing file, or the one file in the index that the dotted test name can mean."""
-    if file and file.endswith(".py") and posixpath.basename(file).startswith("test_") and exists(index, file):
-        return file
+    prefix, sep, _ = (test_id or "").partition("::")
+    if sep and prefix.endswith(".py"):
+        path = prefix if prefix.startswith(ROOT + "/") else f"{ROOT}/{prefix}"
+        return path if exists(index, path) and index.file(path)[8] else None
+    hint = file if file and file.endswith(".py") and exists(index, file) and index.file(file)[8] else None
     if not test_id or not DOTTED.fullmatch(test_id):
-        return None
+        return hint
+    module = test_id.split(".", 1)[0] + ".py"
     rows = index.db.execute(
-        "SELECT path FROM files WHERE path LIKE 'platform/%' AND path LIKE ?", (f"%/{test_id.split('.')[0]}.py",)
-    ).fetchall()
-    found = [p for (p,) in rows if posixpath.basename(p) == test_id.split(".")[0] + ".py"]
-    return found[0] if len(found) == 1 else None
+        "SELECT path FROM files WHERE test=1 AND path LIKE 'platform/%' AND path LIKE ?", (f"%/{module}",)
+    )
+    found = [p for (p,) in rows if isinstance(p, str) and posixpath.basename(p) == module]
+    if len(found) == 1:
+        return found[0]
+    matching = [p for p in found if index.test_symbol(p, test_id) is not None]
+    return matching[0] if len(matching) == 1 else None
 
 
 def _python(index: Index, test_id: str | None, file: str | None) -> ReplayCommand | None:
+    if test_id and "::" in test_id:
+        return None  # The pinned replay template uses unittest, not pytest selection syntax.
     path = python_file(index, test_id, file)
     if path is None or not path.startswith(ROOT + "/"):
         return None
     folder, module = posixpath.split(path.removeprefix(ROOT + "/"))
     name, scope = module.removesuffix(".py"), "file"
-    parts = (test_id or "").split(".")
-    if test_id and DOTTED.fullmatch(test_id) and parts[0] == name:
-        text = index.data(path).decode(errors="replace")
-        if all(re.search(rf"^\s*(?:class|(?:async )?def) {re.escape(p)}\b", text, re.M) for p in parts[1:]):
-            name, scope = test_id, "test"
+    if test_id and DOTTED.fullmatch(test_id) and index.test_symbol(path, test_id) is not None:
+        name, scope = test_id, "test"
     paths = ":".join(dict.fromkeys((folder, posixpath.dirname(folder), *PYTHON_PATHS)))
     environment = {"PYTHONPATH": paths, "PYTHONDONTWRITEBYTECODE": "1"}
     argv = ("python3", "-m", "unittest", "-v", name)

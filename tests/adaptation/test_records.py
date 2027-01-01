@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Callable
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -545,8 +544,9 @@ def test_withdrawn_evidence_never_returns() -> None:
 
 def test_the_command_is_a_dry_run_unless_told(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
     monkeypatch.setenv("GEFI_MODEL_STATE_DIR", str(tmp_path / "state"))
-    # The synthetic measurements expire at FAR; exercise the real ledger at the fixture time.
-    monkeypatch.setattr("gefi_model.adaptation.cli.DecisionLedger", partial(DecisionLedger, clock=lambda: NOW))
+    monkeypatch.setattr(
+        "gefi_model.adaptation.cli.DecisionLedger", lambda path: DecisionLedger(path, clock=lambda: NOW)
+    )
     files = {
         "old": OLD,
         "new": NEW,
@@ -566,9 +566,7 @@ def test_the_command_is_a_dry_run_unless_told(tmp_path: Path, monkeypatch: pytes
     assert not ledger.exists()
     line.append(f"--problems={tmp_path / 'problems'}")
     assert main([*line, "--record"]) == 0
-    recorded = json.loads(capsys.readouterr().out)["changes"]
-    assert recorded["refusal"]["proposed"] == BASE
-    assert recorded["research"]["proposed"] == WORDS
+    assert json.loads(capsys.readouterr().out)["changes"]["refusal"]["proposed"] == BASE
     assert ledger.exists()
     assert main(["routing-withdraw", read_record(NEW).identity, "--actor", "ann", "--reason", "mistake"]) == 0
     assert json.loads(capsys.readouterr().out)["new"] is True

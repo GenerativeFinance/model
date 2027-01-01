@@ -16,11 +16,11 @@ from typing import Literal
 
 from gefi_model.adapters.repo.git import Git
 from gefi_model.adapters.repo.overlay import is_test
-from gefi_model.adapters.repo.query import Index, QueryError
+from gefi_model.adapters.repo.query import Index, QueryError, import_bindings
 from gefi_model.diagnosis.contracts import Symptom
 from gefi_model.diagnosis.dependencies import reader, report
 from gefi_model.diagnosis.lessons import Hint
-from gefi_model.diagnosis.symbols import symbol_changes
+from gefi_model.diagnosis.symbols import identifiers, symbol_changes
 
 Arm = Literal["fingerprint", "graph", "graph_lessons"]
 Kind = Literal["source", "test", "data", "dependency", "configuration", "document"]
@@ -31,6 +31,7 @@ MANIFESTS = re.compile(
     r"requirements[\w.-]*\.(txt|lock|in))$"
 )
 MAX_REACHED = 4000
+IMPORTS = {"import", "require", "reexport", "use", "mod", "dynamic-import"}
 
 
 @dataclass
@@ -72,11 +73,14 @@ def changed_symbols(good: Index | None, bad: Index, path: str) -> set[str]:
     return {n for n in differ if not any(other.startswith(n + ".") for other in differ)}
 
 
-def _links(index: Index | None, changed: set[str]) -> Iterable[tuple[str, str]]:
-    if index is None:
+def _links(index: Index | None, changed: Sequence[str], uneven: set[str]) -> Iterable[tuple[str, str]]:
+    if index is None or not uneven:
         return
-    rows = index.db.execute("SELECT DISTINCT src,dst FROM edges WHERE status='resolved' AND dst IS NOT NULL")
-    yield from ((src, dst) for src, dst in rows if src in changed and dst in changed)
+    yield from index.db.execute(
+        "SELECT DISTINCT src,dst FROM edges WHERE status='resolved' AND src IN (SELECT value FROM json_each(?))"
+        " AND dst IN (SELECT value FROM json_each(?))",
+        (json.dumps(list(changed)), json.dumps(sorted(uneven))),
+    )
 
 
 def group(git: Git, good: str, bad: str, good_index: Index | None, bad_index: Index) -> list[tuple[str, ...]]:
@@ -95,9 +99,8 @@ def group(git: Git, good: str, bad: str, good_index: Index | None, bad_index: In
         parent[root(before)] = root(after)
     uneven = {p for p, (_, a, b) in changes.items() if a is None or b is None}
     for index in (good_index, bad_index):
-        for src, dst in _links(index, set(changes)):
-            if dst in uneven:
-                parent[root(src)] = root(dst)
+        for src, dst in _links(index, tuple(changes), uneven):
+            parent[root(src)] = root(dst)
     out: dict[str, list[str]] = {}
     for path in sorted(changes):
         out.setdefault(root(path), []).append(path)
@@ -109,12 +112,24 @@ class Reach:
 
     def __init__(self, index: Index, path: str, test_id: str) -> None:
         self.index = index
-        self.symbols: dict[tuple[str, str], int] = {}
+        self.symbols: dict[tuple[str, str], tuple[int, int]] = {}
         self.files: dict[str, int] = {}
-        self._imports: dict[str, list[tuple[str, list[tuple[str, str]]]]] = {}
+        self.references: dict[str, int] = {}
+        self._edges: dict[str, list[tuple[str, str, int, str | None, str | None, str | None, str]]] = {}
         self._known: dict[str, dict[str, tuple[int, int]]] = {}
         self._walk_files(path)
         self._walk_symbols(path, test_id)
+
+    def _outgoing(self, path: str) -> list[tuple[str, str, int, str | None, str | None, str | None, str]]:
+        if path not in self._edges:
+            self._edges[path] = self.index.db.execute(
+                "SELECT kind,dst,line,caller,symbol,names,coalesce(target,'') FROM edges"
+                " WHERE src=? AND dst IS NOT NULL"
+                " AND (status='resolved' OR (status='lexical' AND kind IN ('file-ref', 'module-ref')))"
+                " ORDER BY dst,id",
+                (path,),
+            ).fetchall()
+        return self._edges[path]
 
     def _walk_files(self, path: str) -> None:
         queue = deque([(path, 0)])
@@ -123,11 +138,8 @@ class Reach:
             if at in self.files:
                 continue
             self.files[at] = depth
-            rows = self.index.db.execute(
-                "SELECT DISTINCT dst FROM edges WHERE src=? AND status='resolved' AND dst IS NOT NULL ORDER BY dst",
-                (at,),
-            )
-            queue.extend((dst, depth + 1) for (dst,) in rows.fetchall())
+            children = {dst for kind, dst, *_ in self._outgoing(at) if kind in IMPORTS or kind == "call"}
+            queue.extend((dst, depth + 1) for dst in sorted(children) if dst not in self.files)
 
     def _spans(self, path: str) -> dict[str, tuple[int, int]]:
         if path not in self._known:
@@ -139,16 +151,6 @@ class Reach:
             self._known[path] = {name: (start, end) for name, start, end in rows}
         return self._known[path]
 
-    def _imported(self, path: str) -> list[tuple[str, list[tuple[str, str]]]]:
-        if path not in self._imports:
-            rows = self.index.db.execute(
-                "SELECT DISTINCT dst,names FROM edges WHERE src=? AND kind='import' AND status='resolved'", (path,)
-            )
-            self._imports[path] = [
-                (dst, [(str(a), str(b)) for a, b in json.loads(names or "[]")]) for dst, names in rows
-            ]
-        return self._imports[path]
-
     def text(self, path: str, name: str | None = None) -> str:
         try:
             if name is None:
@@ -158,28 +160,45 @@ class Reach:
             return ""
 
     def _walk_symbols(self, path: str, test_id: str) -> None:
-        spans = self._spans(path)
-        last = test_id.rsplit(".", 1)[-1]
-        starts = [n for n in spans if n == last or n.endswith("." + last)] or list(spans)
-        owners = {n.rsplit(".", 1)[0] for n in starts if "." in n}
-        starts += [f"{o}.{m}" for o in owners for m in ("setUp", "setUpClass", "tearDown") if f"{o}.{m}" in spans]
-        queue = deque((path, n, 0) for n in starts)
-        while queue and len(self.symbols) < MAX_REACHED:
-            at, name, depth = queue.popleft()
-            if (at, name) in self.symbols:
+        test = self.index.test_symbol(path, test_id)
+        if test is None:
+            return
+        owner, sep, _ = test.name.rpartition(".")
+        hooks = (f"{owner}.{name}" for name in ("setUp", "setUpClass", "tearDown")) if sep else ()
+        exact = deque([(path, test.name, 0)])
+        inferred = deque((path, name, 0) for name in hooks if name in self._spans(path))
+        while (exact or inferred) and len(self.symbols) < MAX_REACHED:
+            strength = 0 if exact else 1
+            at, name, depth = (exact if exact else inferred).popleft()
+            bounds = self._spans(at).get(name)
+            if (at, name) in self.symbols or bounds is None:
                 continue
-            self.symbols[(at, name)] = depth
-            words = set(WORD.findall(self.text(at, name)))
+            self.symbols[(at, name)] = strength, depth
+            words = identifiers(at, self.text(at, name))
+            owner, _, _ = name.rpartition(".")
             for other in self._spans(at):
-                if other.rsplit(".", 1)[-1] in words and (at, other) not in self.symbols:
-                    queue.append((at, other, depth if at == path else depth + 1))
-            for dst, names in self._imported(at):
-                there = self._spans(dst)
-                for imported, local in names or [("*", "*")]:
-                    if imported in there and local in words:
-                        queue.append((dst, imported, depth + 1))
-                    elif imported not in there and (local in words or not names):  # the module itself was imported
-                        queue.extend((dst, n, depth + 1) for n in there if n.rsplit(".", 1)[-1] in words)
+                container, _, leaf = other.rpartition(".")
+                if leaf in words and container in ("", owner) and (at, other) not in self.symbols:
+                    inferred.append((at, other, depth + 1))
+            for kind, dst, line, caller, uid, names, specifier in self._outgoing(at):
+                if kind == "call" and caller and uid and _symbol(caller) == name and bounds[0] <= line <= bounds[1]:
+                    (inferred if strength else exact).append((dst, _symbol(uid), depth + 1))
+                elif kind in ("file-ref", "module-ref") and bounds[0] <= line <= bounds[1]:
+                    self.references.setdefault(dst, depth + 1)
+                elif kind in IMPORTS:
+                    pairs = import_bindings(kind, names, specifier)
+                    if not pairs:
+                        continue
+                    there = self._spans(dst)
+                    for imported, local in pairs:
+                        if local in words and imported in there:
+                            inferred.append((dst, imported, depth + 1))
+                        elif (imported == "*" and local == "*") or (imported in ("*module*", "*") and local in words):
+                            inferred.extend((dst, n, depth + 1) for n in there if n.rsplit(".", 1)[-1] in words)
+
+
+def _symbol(uid: str) -> str:
+    return uid.partition("#")[2].rsplit("@", 1)[0]
 
 
 def rank(
@@ -203,8 +222,9 @@ def rank(
 
     reach = Reach(bad_index, symptom.test_path, symptom.test_id)
     said = set(WORD.findall(symptom.message or ""))
-    texts = {p: reach.text(p) for p in reach.files}
-    spoken = {key: reach.text(*key) for key in reach.symbols}
+    names = {path for paths in groups for path in paths if kind_of(path) == "data" and path not in reach.files}
+    # A bare filename is weaker than an indexed reference and only applies beside the code that names it.
+    spoken = {key: reach.text(*key) for key in reach.symbols} if names else {}
     packages = report(git, good, bad, bad_index, reach.files) if any(reader(p) for g in groups for p in g) else None
     for paths in groups:
         kinds = [kind_of(p) for p in paths]
@@ -214,41 +234,43 @@ def rank(
         for path in paths:
             differ = changed_symbols(good_index, bad_index, path) if path.endswith(CODE) else set()
             symbols += sorted(differ)
-            hit = sorted((reach.symbols[(path, n)], n) for n in differ if (path, n) in reach.symbols)
+            hit = sorted((*reach.symbols[(path, n)], n) for n in differ if (path, n) in reach.symbols)
             if hit and good_index:
                 changes = {c["symbol"]: c["change"] for c in symbol_changes(good_index, bad_index, path)}
-                real = [h for h in hit if changes.get(h[1]) != "comments_or_layout"]
+                real = [h for h in hit if changes.get(h[2]) != "comments_or_layout"]
                 if not real and path != symptom.test_path:
-                    c.against.append(f"Only comments or layout differ in {hit[0][1]}"[:500])
+                    c.against.append(f"Only comments or layout differ in {hit[0][2]}"[:500])
                     best = max(best, 2)
                     continue
                 hit = real or hit
             base = posixpath.basename(path)
             if path == symptom.test_path:
-                own = symptom.test_id.rsplit(".", 1)[-1]
-                if any(n.rsplit(".", 1)[-1] == own for n in differ):
+                test = bad_index.test_symbol(path, symptom.test_id)
+                if test is not None and test.name in differ:
                     best = max(best, 45)
                     c.supports.append("The failing test itself changed")
                 else:
                     best = max(best, 20 if hit else 8)
                     c.against.append("The test file changed, but not the failing test")
             elif hit:
-                best = max(best, 60 - 4 * min(hit[0][0], 8))
-                c.supports.append(f"The failing test reaches changed {hit[0][1]} in {hit[0][0]} steps"[:500])
-            elif any(base in t for t in spoken.values()) and path not in reach.files:
+                strength, depth, symbol = hit[0]
+                best = max(best, (64 if strength == 0 else 56) - 4 * min(depth, 8))
+                evidence = "indexed calls" if strength == 0 else "lexical references"
+                c.supports.append(f"The failing test reaches changed {symbol} in {depth} steps via {evidence}"[:500])
+            elif path in reach.references:
+                best = max(best, 50)
+                c.supports.append(f"The reached code has an indexed reference to {path}"[:500])
+            elif path in names and any(path == posixpath.join(posixpath.dirname(src), base) and base in t
+                                       for (src, _), t in spoken.items()):  # fmt: skip
                 best = max(best, 50)
                 c.supports.append(f"Code that the failing test reaches names {base}"[:500])
-            elif any(base in t for p, t in texts.items() if p != path) and path not in reach.files:
-                best = max(best, 35)
-                c.supports.append(f"A file that the failing test loads names {base}"[:500])
             elif path in reach.files:
                 best = max(best, 25 - 2 * min(reach.files[path], 8))
                 c.supports.append(f"The failing test loads this file in {reach.files[path]} steps")
                 if differ:
                     c.against.append("It does not seem to reach what changed in it")
             if said & ({n.rsplit(".", 1)[-1] for n in differ} | {posixpath.splitext(base)[0]}):
-                best += 15
-                c.supports.append("The failure message names it")
+                c.against.append("The message mentions it. A message alone supplies no dependency evidence")
             if path.endswith(CODE) and not differ and path in reach.files:
                 best -= 10
                 c.against.append("No function, class or constant differs")

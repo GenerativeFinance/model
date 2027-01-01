@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import ast
+import io
 import re
 import textwrap
+import tokenize
 from typing import Any, Literal
 
 from gefi_model.adapters.repo.query import Index, QueryError
@@ -24,6 +26,18 @@ _RUST = re.compile(
 _MARKUP = re.compile(r"</|/>")
 _QUOTED = re.compile(r"[bc]?r?#*[\"'`].")
 _REGEX_START = re.compile(r"(?:^|[(,=:\[!&|?{};]|\breturn|=>)\s*/(?![/*])", re.MULTILINE)
+
+
+def identifiers(path: str, text: str) -> set[str]:
+    """Lexical leads for a language whose indexed call edges may be incomplete."""
+    if path.endswith(".py"):
+        try:
+            return {t.string for t in tokenize.generate_tokens(io.StringIO(textwrap.dedent(text)).readline)
+                    if t.type == tokenize.NAME}  # fmt: skip
+        except (tokenize.TokenError, IndentationError):
+            return set()
+    tokens = _RUST if path.endswith(".rs") else _SCRIPT
+    return {m[0] for m in tokens.finditer(text) if re.fullmatch(r"[A-Za-z_$][\w$]*", m[0])}
 
 
 def _texts(index: Index, path: str) -> dict[str, str]:
