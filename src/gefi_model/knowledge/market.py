@@ -63,10 +63,16 @@ CREATE TRIGGER market_series_no_replace BEFORE INSERT ON market_series WHEN EXIS
 ) BEGIN SELECT RAISE(ABORT, 'market_series_immutable'); END;
 """
 
+MARKET_CLOCKS = """
+ALTER TABLE market_events ADD COLUMN event_at TEXT;
+ALTER TABLE market_events ADD COLUMN available_at TEXT;
+"""
+
 _NEXT = """
-SELECT version, public_from, reference_start FROM market_events
-WHERE tenant = ? AND project = ? AND series = ? AND simulated = ? AND day = ? AND slot = ?
-ORDER BY version DESC LIMIT 1
+SELECT e.version, e.public_from, e.reference_start, e.event_at, b.admitted_at
+FROM market_events e JOIN market_batches b ON e.batch = b.id
+WHERE e.tenant = ? AND e.project = ? AND e.series = ? AND e.simulated = ? AND e.day = ? AND e.slot = ?
+ORDER BY e.version DESC LIMIT 1
 """
 _WINDOW = """
 SELECT e.day, e.slot, e.body, e.date_only, b.*
@@ -74,6 +80,8 @@ FROM market_events e JOIN market_batches b ON e.batch = b.id
 WHERE e.tenant = ? AND e.project = ? AND e.series = ? AND e.simulated = ? AND e.day BETWEEN ? AND ?
   AND e.public_from <= ? AND b.admitted_at <= ?
   AND (NOT ? OR b.admitted_at <= ?)
+  AND (e.event_at IS NULL OR e.event_at <= ?)
+  AND (? OR e.available_at IS NULL OR e.available_at <= ?)
 ORDER BY e.day, e.slot, e.version DESC
 LIMIT 200001
 """
@@ -211,7 +219,7 @@ class MarketStore:
             if admit:
                 approved = self._data.now
                 require(approved >= batch["received_at"], "market_clock_rolled_back")
-                self._index(access, batch)
+                self._index(access, batch, approved)
                 action = "admitted"
             self._db.execute(
                 "UPDATE market_batches SET state = ?, pending = NULL, admitted_at = ? WHERE id = ?",
@@ -219,7 +227,7 @@ class MarketStore:
             )
             self._data._audit(access.principal, f"market_tape_{action}", batch_id, {"content": content_sha256})
 
-    def _index(self, access: Access, batch: sqlite3.Row) -> None:
+    def _index(self, access: Access, batch: sqlite3.Row, admitted_at: str) -> None:
         authority = self._research.audit_head()
         known = self._source(batch["source"], batch["source_revision"], "storage")
         require(batch["policy"] == self._research.policy.digest(), "market_policy_changed")
@@ -232,7 +240,7 @@ class MarketStore:
         tape = self._tape(batch["pending"], series, access.tenant)
         for record in sorted(tape.records, key=lambda row: (row.effective_on, row.slot(), row.revision)):
             require(not record.simulated or "market:simulated" in access.clearances, "market_simulation_not_permitted")
-            public = record.public_from(series)
+            public = record.published_from(series)
             key = (
                 access.tenant,
                 self._project,
@@ -248,9 +256,14 @@ class MarketStore:
                 require(record.revision == previous["version"] + 1, "market_revision_not_next")
                 require(public > previous["public_from"], "market_revision_backdated")
                 require(record.reference_start == previous["reference_start"], "market_reference_period_changed")
+                require(record.event_at == previous["event_at"], "market_event_time_changed")
+                require(
+                    previous["admitted_at"] is None or admitted_at >= previous["admitted_at"],
+                    "market_revision_admission_backdated",
+                )
             try:
                 self._db.execute(
-                    "INSERT INTO market_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO market_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         *key,
                         record.revision,
@@ -260,6 +273,8 @@ class MarketStore:
                         record.reference_start,
                         batch["id"],
                         record.model_dump_json(),
+                        record.event_at,
+                        record.available_at,
                     ),
                 )
             except sqlite3.IntegrityError:
@@ -293,6 +308,9 @@ class MarketStore:
                 now,
                 request.mode == "as_received",
                 request.cutoff,
+                request.cutoff,
+                request.mode == "as_published",
+                knowledge_cutoff,
             ),
         )
         checked: dict[str, list[object]] = {}
@@ -424,7 +442,7 @@ def _permit(access: Access, series: MarketSeries, request: MarketRequest) -> Non
 
 def _valid_record(series: MarketSeries, record: MarketRecord, received: str) -> None:
     payload = record.payload
-    public = record.public_from(series)
+    public = record.published_from(series)
     zone = ZoneInfo(series.calendar.timezone)
     day = date.fromisoformat(record.effective_on)
     if record.published_on is None:
@@ -432,15 +450,29 @@ def _valid_record(series: MarketSeries, record: MarketRecord, received: str) -> 
     else:
         arrived_on = parse_timestamp(received).astimezone(zone).date().isoformat()
         require(record.published_on <= arrived_on, "market_publication_after_receipt")
+    if record.available_at is not None:
+        if record.published_on is None:
+            available_after_publication = record.available_at >= public
+        else:
+            available_after_publication = (
+                parse_timestamp(record.available_at).astimezone(zone).date().isoformat() >= record.published_on
+            )
+        require(available_after_publication, "market_availability_before_publication")
+    if record.event_at is not None:
+        require(parse_timestamp(record.event_at).astimezone(zone).date() == day, "market_event_day_mismatch")
     require(not record.simulated or series.integration == Integration.MOCK, "market_simulation_in_integrated_series")
     if isinstance(payload, MarketValue):
         require(payload.unit == series.unit, "market_unit_mismatch")
         if series.asset == "macro":
             released = record.published_on or parse_timestamp(public).astimezone(zone).date().isoformat()
-            require(released >= record.effective_on, "market_release_before_reference")
+            require(
+                released >= record.effective_on and (record.event_at is None or record.event_at <= public),
+                "market_release_before_reference",
+            )
         else:
             close = series.calendar.close(day)
             require(close is not None and public >= close and received >= close, "market_value_before_close_or_closed")
+            require(record.event_at is None or record.event_at == close, "market_value_event_off_close")
         if series.asset == "fx" and payload.amount is not None:
             require(Decimal(payload.amount) > 0, "market_fx_quote_not_positive")
         if series.basis == "raw":

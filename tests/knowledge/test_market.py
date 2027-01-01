@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from fractions import Fraction
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from knowledge.market_cases import (
@@ -29,12 +30,13 @@ from knowledge_support import refuses, right, source
 from pydantic import ValidationError
 
 from gefi_model.canonical import canonical_bytes, sha256_hex
-from gefi_model.contracts.common import Integration
+from gefi_model.contracts.common import Integration, format_timestamp, parse_timestamp
 from gefi_model.knowledge.datasets import DatasetStore
 from gefi_model.knowledge.market_records import (
     MarketCalendar,
     MarketReceipt,
     MarketRecord,
+    MarketTape,
     MarketValue,
     Membership,
     Split,
@@ -410,3 +412,172 @@ def test_release_on_receipt_day_is_still_day_resolution_only() -> None:
     assert desk.market.select(ACCESS, MACRO.series_id, ask(**day, cutoff="2026-03-09T20:00:00Z")).records == ()
     result = desk.market.select(ACCESS, MACRO.series_id, ask(**day, cutoff="2026-03-10T04:00:00Z"))
     assert len(result.records) == 1
+
+
+def test_provider_availability_is_separate_from_release_receipt_and_admission() -> None:
+    desk = MarketDesk()
+    day = "2026-02-28"
+    event = day + "T17:00:00Z"
+    first = quote(MACRO, day, "200.10", published="2026-03-09T14:00:00Z", period_start="2026-02-01")
+    first = first.model_copy(update={"event_at": event, "available_at": "2026-03-10T13:15:00Z"})
+    second = first.model_copy(
+        update={
+            "revision": 2,
+            "vintage": "corrected",
+            "published_at": "2026-03-11T14:00:00Z",
+            "available_at": "2026-03-13T13:15:00Z",
+            "payload": MarketValue(unit="index", amount="201.25"),
+        }
+    )
+    desk.add("first-delayed-distribution", MACRO, first, at="2026-03-09T15:00:00Z")
+    desk.add("next-delayed-distribution", MACRO, second, at="2026-03-11T15:00:00Z")
+    desk.clock.now = "2026-03-12T00:00:00Z"
+    request = ask(start=day, end=day, cutoff="2026-03-10T13:14:59Z")
+    assert desk.market.select(ACCESS, MACRO.series_id, request).records == ()
+    published = request.model_copy(update={"mode": "as_published", "role": "research"})
+    [theoretical] = desk.market.select(ACCESS, MACRO.series_id, published).records
+    assert theoretical.record == first
+    assert theoretical.received_at == theoretical.admitted_at == "2026-03-09T15:00:00Z"
+    assert theoretical.usable_from(MACRO) == "2026-03-10T13:15:00Z"
+    exact = request.model_copy(update={"cutoff": first.available_at})
+    original = desk.market.select(ACCESS, MACRO.series_id, exact)
+    assert original.records == (theoretical,)
+    latest = exact.model_copy(update={"mode": "latest", "role": "target"})
+    assert desk.market.select(ACCESS, MACRO.series_id, latest).records == (theoretical,)
+
+    desk.clock.now = "2026-03-18T00:00:00Z"
+    timeline = (("2026-03-10T13:15:00Z", first), ("2026-03-13T13:15:00Z", second))
+    for boundary, _ in timeline:
+        for offset in (-3600, -60, -1, 0, 1, 60, 3600):
+            cutoff = format_timestamp(parse_timestamp(boundary) + timedelta(seconds=offset))
+            records = desk.market.select(ACCESS, MACRO.series_id, exact.model_copy(update={"cutoff": cutoff})).records
+            eligible = [record for available, record in timeline if available <= cutoff]
+            assert [entry.record for entry in records] == eligible[-1:]
+    assert desk.market.open(ACCESS, original.receipt) == original
+    assert desk.market.select(ACCESS, MACRO.series_id, latest).records[0].record == second
+    desk.research.revoke("source:next-delayed-distribution", actor="rights-officer", reason="withdrawn")
+    desk.market.purge_withdrawn(actor="rights-officer")
+    assert desk.market.open(ACCESS, original.receipt) == original
+    refuses("source_revoked", desk.market.select, ACCESS, MACRO.series_id, latest)
+
+
+def test_tape_serialization_schema_keeps_typed_optional_clocks() -> None:
+    schema = MarketTape.model_json_schema(mode="serialization")["$defs"]["MarketRecord"]
+    for field in ("event_at", "available_at"):
+        assert field not in schema["required"]
+        assert {choice["type"] for choice in schema["properties"][field]["anyOf"]} == {"string", "null"}
+    assert schema["properties"]["payload"]["discriminator"]["propertyName"] == "kind"
+
+
+def test_future_same_day_action_is_withheld_until_the_effective_instant() -> None:
+    desk = MarketDesk()
+    day = "2026-03-09"
+    split = MarketRecord(
+        effective_on=day,
+        event_at=day + "T15:00:00Z",
+        published_at="2026-03-06T14:00:00Z",
+        vintage="planned",
+        payload=Split(old_shares=1, new_shares=2),
+    )
+    desk.add("announced-action", EQUITY, split, at="2026-03-06T14:00:00Z")
+    desk.clock.now = "2026-03-18T00:00:00Z"
+    early = ask(start=day, end=day, cutoff=day + "T14:59:59Z")
+    assert desk.market.select(ACCESS, EQUITY.series_id, early).records == ()
+    due = early.model_copy(update={"cutoff": split.event_at})
+    assert desk.market.select(ACCESS, EQUITY.series_id, due).records[0].record == split
+    moved = split.model_copy(
+        update={"event_at": day + "T16:00:00Z", "published_at": day + "T15:30:00Z", "revision": 2, "vintage": "moved"}
+    )
+    refuses("market_event_time_changed", desk.add, "moved-action", EQUITY, moved, at=day + "T16:00:00Z")
+
+
+@pytest.mark.parametrize(
+    ("updates", "reason"),
+    [
+        ({"event_at": "2026-03-09T19:59:59Z"}, "market_value_event_off_close"),
+        ({"event_at": "2026-03-08T20:00:00Z"}, "market_event_day_mismatch"),
+        ({"available_at": "2026-03-09T19:59:59Z"}, "market_availability_before_publication"),
+    ],
+)
+def test_source_clocks_do_not_relabel_daily_close_or_predate_release(updates: dict[str, str], reason: str) -> None:
+    desk = MarketDesk()
+    base = quote(EQUITY, "2026-03-09", "128", published="2026-03-09T20:00:00Z")
+    refuses(reason, desk.add, "wrong-clock", EQUITY, base.model_copy(update=updates), at="2026-03-10T01:00:00Z")
+
+
+def test_clock_migration_reopens_legacy_v1_tapes_and_receipts(tmp_path: Path) -> None:
+    path = tmp_path / "legacy-market.db"
+    desk = MarketDesk(path)
+    record = quote(EQUITY, "2026-03-06", "27.30")
+    desk.add("legacy-price", EQUITY, record, at="2026-03-06T22:00:00Z")
+    desk.clock.now = "2026-03-18T00:00:00Z"
+    before = desk.market.select(ACCESS, EQUITY.series_id, ask(end="2026-03-06"))
+    assert "event_at" not in record.to_wire()
+    assert "available_at" not in record.to_wire()
+    # The former physical layout, with its original stamped migration chain and unchanged rows.
+    desk.data.db.execute("ALTER TABLE market_events DROP COLUMN event_at")
+    desk.data.db.execute("ALTER TABLE market_events DROP COLUMN available_at")
+    desk.data.db.execute("DELETE FROM schema_migrations WHERE version = (SELECT MAX(version) FROM schema_migrations)")
+    desk.data.close()
+    with DatasetStore(path, desk.research) as migrated:
+        assert migrated.market.open(ACCESS, before.receipt) == before
+        row = migrated.db.execute("SELECT event_at, available_at FROM market_events").fetchone()
+        assert tuple(row) == (None, None)
+
+
+def test_a_clock_rollback_cannot_admit_a_correction_before_its_predecessor() -> None:
+    desk = MarketDesk()
+    day = "2026-03-06"
+    first = quote(EQUITY, day, "12.30")
+    desk.add("first-admitted-late", EQUITY, first, at="2026-03-14T22:00:00Z")
+    corrected = quote(EQUITY, day, "12.40", published="2026-03-11T21:00:00Z", vintage="correction", revision=2)
+    refuses(
+        "market_revision_admission_backdated",
+        desk.add,
+        "rollback-correction",
+        EQUITY,
+        corrected,
+        at="2026-03-12T22:00:00Z",
+    )
+    desk.clock.now = "2026-03-18T00:00:00Z"
+    earlier = ask(start=day, end=day, cutoff="2026-03-13T21:00:00Z")
+    assert desk.market.select(ACCESS, EQUITY.series_id, earlier).records == ()
+    later = earlier.model_copy(update={"cutoff": "2026-03-15T21:00:00Z"})
+    assert desk.market.select(ACCESS, EQUITY.series_id, later).records[0].record == first
+
+
+def test_generated_calendar_closes_keep_local_hours_across_dst_and_exceptions() -> None:
+    calendar = MarketCalendar(
+        calendar_id="synthetic-NY",
+        revision="v1",
+        timezone="America/New_York",
+        holidays=("2026-03-09",),
+        special_closes={"2026-10-31": "12:15"},
+    )
+    local = ZoneInfo(calendar.timezone)
+    for first in (date(2026, 2, 20), date(2026, 10, 20)):
+        for shift in range(32):
+            day = first + timedelta(days=shift)
+            actual = calendar.close(day)
+            if day == date(2026, 10, 31):
+                assert actual == "2026-10-31T16:15:00Z"
+            elif day.weekday() >= 5 or day == date(2026, 3, 9):
+                assert actual is None
+            else:
+                assert actual is not None
+                timestamp = parse_timestamp(actual)
+                local_close = timestamp.astimezone(local)
+                assert (local_close.date(), local_close.hour, local_close.minute) == (day, 16, 0)
+                is_summer = date(2026, 3, 8) <= day < date(2026, 11, 1)
+                assert timestamp.hour == (20 if is_summer else 21)
+
+
+def test_generated_fx_quotes_invert_as_exact_reciprocals() -> None:
+    for scale in (10, 100, 1000):
+        for numerator in range(1, 257, 7):
+            places = len(str(scale)) - 1
+            amount = f"{numerator // scale}.{numerator % scale:0{places}d}"
+            value = MarketValue(unit=FX.unit, amount=amount)
+            inverse, unit = inverse_fx(FX, value)
+            assert inverse * Fraction(numerator, scale) == 1
+            assert unit == f"{FX.base_currency}/{FX.quote_currency}"

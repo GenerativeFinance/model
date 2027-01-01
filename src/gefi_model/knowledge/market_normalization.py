@@ -260,7 +260,7 @@ def _marks(window: MarketWindow, *, invert: bool = False) -> Iterator[Mark]:
             amount = None
             if value.amount is not None:
                 amount = inverse_fx(series, value)[0] if invert else Fraction(value.amount)
-            when = max(close, record.public_from(series), item.received_at, item.admitted_at)
+            when = max(close, item.usable_from(series))
             require(when <= window.receipt.request.cutoff, "market_mark_not_available")
             yield Mark(day, close, amount, when, item)
 
@@ -286,6 +286,12 @@ def _authorize(receipts: tuple[MarketReceipt, ...], access: Access) -> None:
     )
 
 
+def _tenor_units(tenor: str) -> tuple[str, int]:
+    """Compare exact day/week or month/year units without assuming a month has a fixed day count."""
+    unit, scale = {"D": ("days", 1), "W": ("days", 7), "M": ("months", 1), "Y": ("months", 12)}[tenor[-1]]
+    return unit, int(tenor[:-1]) * scale
+
+
 def _incompatible(
     a: MarketWindow, b: MarketWindow, left: Convention, right: Convention, operation: Operation
 ) -> tuple[Status, str] | None:
@@ -295,7 +301,21 @@ def _incompatible(
         return "refuse", "market_calendars_incompatible"
     if left.quote != right.quote:
         return "explain_only", "incommensurate_quote_kinds"
-    if (left.tenor, left.day_count, left.compounding) != (right.tenor, right.day_count, right.compounding):
+    if (left.day_count, left.compounding) != (right.day_count, right.compounding):
+        return "explain_only", "fixed_income_basis_differs"
+    term_spread = operation == "spread" and left.quote == "yield"
+    if term_spread:
+        if (left.venue, left.exposure, a.series.provider, a.series.geography) != (
+            right.venue,
+            right.exposure,
+            b.series.provider,
+            b.series.geography,
+        ):
+            return "refuse", "yield_curves_differ"
+        first, second = _tenor_units(left.tenor or ""), _tenor_units(right.tenor or "")
+        if first[0] != second[0] or first[1] == second[1]:
+            return "refuse", "yield_spread_requires_distinct_comparable_tenors"
+    elif left.tenor != right.tenor:
         return "explain_only", "fixed_income_basis_differs"
     if a.series.basis != b.series.basis or left.roll_rule != right.roll_rule:
         return "explain_only", "return_basis_differs"
@@ -304,7 +324,11 @@ def _incompatible(
             return "refuse", "futures_exposure_differs"
         if left.contract_month != right.contract_month and operation != "spread":
             return "explain_only", "futures_maturities_differ"
-    if operation == "spread" and (left.quote != "future_contract" or left.contract_month == right.contract_month):
+    if (
+        operation == "spread"
+        and not term_spread
+        and (left.quote != "future_contract" or left.contract_month == right.contract_month)
+    ):
         return "refuse", "spread_requires_distinct_contracts"
     if left.quote == "future_continuous" and operation != "compare":
         return "explain_only", "continuous_series_is_not_investable"
@@ -472,6 +496,17 @@ def _endpoints(
 ) -> tuple[tuple[Fraction, ...], str | None]:
     if len(good) < 2 or len(good) != expected:
         return (), "comparison_window_has_gaps"
+    for window, marks in ((a, (row.inputs.left for row in good)), (b, (row.inputs.right for row in good))):
+        if window.series.basis == "split_adjusted":
+            horizons = {
+                mark.original.record.payload.adjusted_through
+                for mark in marks
+                if mark is not None
+                and mark.original is not None
+                and isinstance(mark.original.record.payload, MarketValue)
+            }
+            if len(horizons) != 1 or None in horizons:
+                return (), "split_adjustment_basis_differs"
     first, last = good[0], good[-1]
     dates = first.inputs.day.isoformat(), last.inputs.day.isoformat()
     for window in (a, b):

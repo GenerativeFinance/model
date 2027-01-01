@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from fractions import Fraction
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic.json_schema import JsonSchemaValue
 
 from gefi_model.canonical import digest
 from gefi_model.contracts.common import (
@@ -191,11 +192,22 @@ class Membership(Model):
 Payload = Annotated[MarketValue | Split | Dividend | Roll | Membership, Field(discriminator="kind")]
 
 
+_OPTIONAL_CLOCKS = ("event_at", "available_at")
+
+
+def _wire_optional_clocks(schema: JsonSchemaValue) -> None:
+    schema["required"] = [name for name in schema.get("required", ()) if name not in _OPTIONAL_CLOCKS]
+
+
 class MarketRecord(Model):
     """One exact vintage of a value or dated event, with a separate reference and publication clock."""
 
+    model_config = ConfigDict(json_schema_extra=_wire_optional_clocks)
+
     effective_on: Day
     reference_start: Day | None = None
+    event_at: Timestamp | None = None
+    available_at: Timestamp | None = None
     published_at: Timestamp | None = None
     published_on: Day | None = None
     vintage: Identifier
@@ -213,12 +225,28 @@ class MarketRecord(Model):
             raise inconsistent("a value's reference period must start on or before its end")
         return self
 
+    @model_serializer(mode="wrap")
+    def _wire_clocks(self, handler: SerializerFunctionWrapHandler):  # type: ignore[no-untyped-def]
+        """Keep existing v1 tape and receipt digests exact when no new clocks were supplied."""
+        # Without a return annotation, Pydantic keeps the declared model fields in the serialization schema.
+        fields: dict[str, Any] = handler(self)
+        for name in _OPTIONAL_CLOCKS:
+            if fields.get(name) is None:
+                fields.pop(name, None)
+        return fields
+
     def slot(self) -> str:
         if isinstance(self.payload, Membership):
             return f"membership:{self.payload.universe}"
         return self.payload.kind
 
     def public_from(self, series: MarketSeries) -> str:
+        """When a public observation can be used, including the provider's distribution clock."""
+        published = self.published_from(series)
+        return max(published, self.available_at) if self.available_at is not None else published
+
+    def published_from(self, series: MarketSeries) -> str:
+        """Conservative public release boundary for publication-only research."""
         if self.published_at is not None:
             return self.published_at
         if self.published_on is None:
@@ -263,6 +291,10 @@ class SelectedRecord(Model):
     content_sha256: Digest
     received_at: Timestamp
     admitted_at: Timestamp
+
+    def usable_from(self, series: MarketSeries) -> str:
+        """When this admitted observation can first be used as a feature."""
+        return max(self.record.public_from(series), self.record.event_at or "", self.received_at, self.admitted_at)
 
 
 class MarketReceipt(Model):
