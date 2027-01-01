@@ -460,6 +460,25 @@ Use `uv run pytest tests/isolation/test_assurance.py` to reproduce the synthetic
 A matching synthetic exchange supplies contract evidence. An approved real backend, real participant authorizations,
 and independent protocol review are still required for real-study assurance.
 
+For `gefi.model.federated-assurance-decision.v1` or `gefi.model.federated-decision.v1`, keep the book's latest
+head in the operator record. Supply it with `study-review --book ... --book-head ...`. An older backup that lacks
+the recorded head gives `head_missing`. A supported round that expires before the book commits gives
+`decision_expired`, and the book retains that observation after restart. `--reproduce` with a book refuses with
+`decision_superseded` if another review changes its head before the result returns. Reload the book and check the
+current consent and withdrawal records before retrying. A legacy round with a missing lookup entry returns
+`chain_broken` without appending a duplicate. The ledger format is unchanged. Reproduction binds the
+review-rule digest, so preserve the exact version for historical comparisons.
+
+```bash
+uv run pytest tests/isolation/test_study_time.py tests/isolation/test_assurance.py tests/isolation/test_federation_rounds.py
+GEFI_MODEL_PRODUCT_REPO=/path/to/read-only/gefi uv run pytest tests/isolation/test_protocols.py -m requires_gefi
+```
+
+The product compatibility checks read the existing pin, `a81d26931d59006789e1157a0260df00c39da205`. Its coordinator
+describes a [public synthetic simulation](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/services/fl-coordinator/coordinator.py#L1-L24),
+and the verifier [reports unavailable qualification](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/services/zk-verifier/README.md#L3-L15).
+Every synthetic study decision keeps `release: withheld`.
+
 The `assurance()` measurement in `tests/isolation/timing.py` checks synthetic cohorts at four sizes. On the shared
 Linux host, recomputing after a withdrawal took a median 5.2 ms for 10 participants, 335 ms for 1,000 and 3.97 s
 for 10,000. These runs measure the decision code's overhead and leave protocol qualification to independent review.
