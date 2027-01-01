@@ -1,0 +1,1771 @@
+{
+  "$defs": {
+    "Assessment": {
+      "additionalProperties": false,
+      "properties": {
+        "criteria": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScientificCriteria"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
+        "limitations": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "measurements": {
+          "$ref": "#/$defs/Measurements"
+        },
+        "package": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewPackage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "receipt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QualificationReceipt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewReceipt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scope": {
+          "$ref": "#/$defs/CapabilityScope"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        }
+      },
+      "required": [
+        "scope",
+        "started_at",
+        "finished_at",
+        "criteria",
+        "package",
+        "receipt",
+        "review",
+        "measurements",
+        "limitations"
+      ],
+      "title": "Assessment",
+      "type": "object"
+    },
+    "CandidateBinding": {
+      "additionalProperties": false,
+      "description": "The exact thing that was executed, reviewed or approved. Any changed byte is a different candidate.",
+      "properties": {
+        "base_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "patch_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Patch Digest",
+          "type": "string"
+        },
+        "plan_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "task_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Task Digest",
+          "type": "string"
+        },
+        "test_manifest_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Test Manifest Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_digest",
+        "plan_digest",
+        "repo",
+        "base_sha",
+        "patch_digest",
+        "test_manifest_digest"
+      ],
+      "title": "CandidateBinding",
+      "type": "object"
+    },
+    "CapabilityRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "assessments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Assessment"
+          },
+          "maxItems": 128,
+          "title": "Assessments",
+          "type": "array"
+        },
+        "contract": {
+          "const": "gefi.model.capability-request.v1",
+          "default": "gefi.model.capability-request.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "specialist": {
+          "$ref": "#/$defs/SpecialistBinding"
+        },
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/Target"
+          },
+          "maxItems": 64,
+          "title": "Targets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "contract",
+        "specialist",
+        "targets",
+        "assessments"
+      ],
+      "title": "CapabilityRequest",
+      "type": "object"
+    },
+    "CapabilityScope": {
+      "additionalProperties": false,
+      "properties": {
+        "benchmark": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Benchmark",
+          "type": "string"
+        },
+        "capability": {
+          "enum": [
+            "structured_chart_reading",
+            "visual_interpretation",
+            "deterministic_calculation",
+            "market_pattern_recognition",
+            "market_regime_classification",
+            "forecasting",
+            "economic_reasoning",
+            "scenario_analysis"
+          ],
+          "title": "Capability",
+          "type": "string"
+        },
+        "data": {
+          "items": {
+            "$ref": "#/$defs/DataBinding"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Data",
+          "type": "array"
+        },
+        "features": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Features",
+          "type": "string"
+        },
+        "horizon": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Horizon"
+        },
+        "market": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Market"
+        },
+        "question_type": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Question Type",
+          "type": "string"
+        },
+        "specialist": {
+          "$ref": "#/$defs/SpecialistBinding"
+        }
+      },
+      "required": [
+        "specialist",
+        "capability",
+        "market",
+        "horizon",
+        "question_type",
+        "data",
+        "features",
+        "benchmark"
+      ],
+      "title": "CapabilityScope",
+      "type": "object"
+    },
+    "DataBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "rights": {
+          "description": "Current decision covering this dataset and authorized use.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Rights",
+          "type": "string"
+        },
+        "snapshot": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Snapshot",
+          "type": "string"
+        }
+      },
+      "required": [
+        "snapshot",
+        "rights"
+      ],
+      "title": "DataBinding",
+      "type": "object"
+    },
+    "DataClass": {
+      "enum": [
+        "public",
+        "synthetic",
+        "internal",
+        "restricted"
+      ],
+      "title": "DataClass",
+      "type": "string"
+    },
+    "DriveLocator": {
+      "additionalProperties": false,
+      "description": "Points at a document revision. The document text itself is never carried.",
+      "properties": {
+        "file_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "File Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "drive",
+          "default": "drive",
+          "title": "Kind",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        }
+      },
+      "required": [
+        "kind",
+        "file_id",
+        "revision",
+        "section"
+      ],
+      "title": "DriveLocator",
+      "type": "object"
+    },
+    "EvidenceClass": {
+      "description": "How strong a result is. Never collapse these; see the programme epic.",
+      "enum": [
+        "production_measured",
+        "reproduced",
+        "synthetic_benchmark",
+        "demo",
+        "research_only",
+        "specification_only",
+        "unavailable",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceClass",
+      "type": "string"
+    },
+    "EvidenceReference": {
+      "additionalProperties": false,
+      "properties": {
+        "content_sha256": {
+          "description": "Digest of the exact cited bytes.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "contract": {
+          "const": "gefi.model.evidence-reference.v1",
+          "default": "gefi.model.evidence-reference.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "data_class": {
+          "$ref": "#/$defs/DataClass"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "locator": {
+          "discriminator": {
+            "mapping": {
+              "drive": "#/$defs/DriveLocator",
+              "fixture": "#/$defs/FixtureLocator",
+              "git": "#/$defs/GitLocator",
+              "github": "#/$defs/GitHubLocator",
+              "receipt": "#/$defs/ReceiptLocator"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/GitLocator"
+            },
+            {
+              "$ref": "#/$defs/DriveLocator"
+            },
+            {
+              "$ref": "#/$defs/GitHubLocator"
+            },
+            {
+              "$ref": "#/$defs/ReceiptLocator"
+            },
+            {
+              "$ref": "#/$defs/FixtureLocator"
+            }
+          ],
+          "title": "Locator"
+        },
+        "reference_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Reference Id",
+          "type": "string"
+        },
+        "retrieved_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "reference_id",
+        "title",
+        "locator",
+        "content_sha256",
+        "data_class",
+        "evidence_class",
+        "retrieved_at"
+      ],
+      "title": "EvidenceReference",
+      "type": "object"
+    },
+    "FailureReason": {
+      "additionalProperties": false,
+      "description": "Explicit reason for any result that is not a success.",
+      "properties": {
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "FailureReason",
+      "type": "object"
+    },
+    "FixtureLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "fixture_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Fixture Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "fixture",
+          "default": "fixture",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fixture_id"
+      ],
+      "title": "FixtureLocator",
+      "type": "object"
+    },
+    "GitHubLocator": {
+      "additionalProperties": false,
+      "description": "Issue or pull request snapshot. `updated_at` pins the version that was read.",
+      "properties": {
+        "item": {
+          "enum": [
+            "issue",
+            "pull_request"
+          ],
+          "title": "Item",
+          "type": "string"
+        },
+        "kind": {
+          "const": "github",
+          "default": "github",
+          "title": "Kind",
+          "type": "string"
+        },
+        "number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        },
+        "updated_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "repo",
+        "item",
+        "number",
+        "updated_at"
+      ],
+      "title": "GitHubLocator",
+      "type": "object"
+    },
+    "GitLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "blob_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Blob Sha",
+          "type": "string"
+        },
+        "commit_sha": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Commit Sha",
+          "type": "string"
+        },
+        "kind": {
+          "const": "git",
+          "default": "git",
+          "title": "Kind",
+          "type": "string"
+        },
+        "line_end": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line End"
+        },
+        "line_start": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line Start"
+        },
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!(?:.*/)?\\.[gG][iI][tT](?:/|$))[^\\x00-\\x1f\\x7f\\\\*?<>|\\\"]+$(?!\\n)",
+          "title": "Path",
+          "type": "string"
+        },
+        "repo": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$(?!\\n)",
+          "title": "Repo",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "repo",
+        "commit_sha",
+        "path",
+        "blob_sha",
+        "line_start",
+        "line_end"
+      ],
+      "title": "GitLocator",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "Measurements": {
+      "additionalProperties": false,
+      "properties": {
+        "calibration_error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cost_cases": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Cases"
+        },
+        "interval_bps": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interval Bps"
+        },
+        "latency_cases": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Cases"
+        },
+        "latency_ms_p95": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms P95"
+        },
+        "numeric_errors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "safe_coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "semantic_errors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "total_cost_microusd": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Cost Microusd"
+        },
+        "worst_group": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "safe_coverage",
+        "numeric_errors",
+        "semantic_errors",
+        "calibration_error",
+        "worst_group",
+        "interval_bps",
+        "total_cost_microusd",
+        "cost_cases",
+        "latency_ms_p95",
+        "latency_cases"
+      ],
+      "title": "Measurements",
+      "type": "object"
+    },
+    "Metric": {
+      "additionalProperties": false,
+      "description": "A ratio kept as integers. A zero denominator means not measured, never 100%.",
+      "properties": {
+        "denominator": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Denominator",
+          "type": "integer"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "numerator": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Numerator",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "numerator",
+        "denominator"
+      ],
+      "title": "Metric",
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "description": "Who acted. Claimed identity only: authentication belongs to the caller that accepts the document.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "agent",
+            "service",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Principal",
+      "type": "object"
+    },
+    "QualificationReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "blockers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FailureReason"
+          },
+          "maxItems": 64,
+          "title": "Blockers",
+          "type": "array"
+        },
+        "contract": {
+          "const": "gefi.model.qualification-receipt.v1",
+          "default": "gefi.model.qualification-receipt.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "evaluator": {
+          "$ref": "#/$defs/Principal"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceReference"
+          },
+          "maxItems": 256,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "evidence_class": {
+          "$ref": "#/$defs/EvidenceClass"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration"
+        },
+        "limits": {
+          "default": [],
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Limits",
+          "type": "array"
+        },
+        "metrics": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Metric"
+          },
+          "maxItems": 256,
+          "title": "Metrics",
+          "type": "array"
+        },
+        "outcome": {
+          "enum": [
+            "qualified",
+            "not_qualified",
+            "inconclusive"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "owner": {
+          "$ref": "#/$defs/Principal"
+        },
+        "receipt_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Receipt Id",
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/QualificationSubject"
+        },
+        "suite_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Suite Digest",
+          "type": "string"
+        },
+        "suite_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Suite Id",
+          "type": "string"
+        },
+        "valid_from": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_until": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Valid Until",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "receipt_id",
+        "subject",
+        "owner",
+        "evaluator",
+        "suite_id",
+        "suite_digest",
+        "outcome",
+        "metrics",
+        "blockers",
+        "limits",
+        "evidence",
+        "evidence_class",
+        "integration",
+        "valid_from",
+        "valid_until"
+      ],
+      "title": "QualificationReceipt",
+      "type": "object"
+    },
+    "QualificationSubject": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "Digest of the exact configuration that was qualified.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "model",
+            "tool",
+            "executor",
+            "evaluator",
+            "specialist",
+            "workflow"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "digest"
+      ],
+      "title": "QualificationSubject",
+      "type": "object"
+    },
+    "ReceiptLocator": {
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Contract",
+          "type": "string"
+        },
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "kind": {
+          "const": "receipt",
+          "default": "receipt",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "contract",
+        "digest"
+      ],
+      "title": "ReceiptLocator",
+      "type": "object"
+    },
+    "ReviewPackage": {
+      "additionalProperties": false,
+      "properties": {
+        "blockers": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Blockers",
+          "type": "array"
+        },
+        "claim": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Claim",
+          "type": "string"
+        },
+        "contract": {
+          "const": "gefi.model.scientific-review-package.v1",
+          "default": "gefi.model.scientific-review-package.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "criteria": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Criteria"
+        },
+        "custody_head": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Custody Head"
+        },
+        "decision": {
+          "const": "open",
+          "default": "open",
+          "title": "Decision",
+          "type": "string"
+        },
+        "generation": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Generation",
+          "type": "integer"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration"
+        },
+        "may_not_review": {
+          "items": {
+            "$ref": "#/$defs/Principal"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "May Not Review",
+          "type": "array"
+        },
+        "model": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Model",
+          "type": "string"
+        },
+        "not_checked": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Not Checked",
+          "type": "array"
+        },
+        "outcome": {
+          "enum": [
+            "qualified",
+            "not_qualified",
+            "inconclusive"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "receipt": {
+          "description": "The review receipt has to name exactly this digest.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Receipt",
+          "type": "string"
+        },
+        "rights": {
+          "description": "Open points about the use of each dataset.",
+          "patternProperties": {
+            "^[0-9a-f]{64}$(?!\\n)": {
+              "items": {
+                "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "propertyNames": {
+            "description": "SHA-256, lower-case hex."
+          },
+          "title": "Rights",
+          "type": "object"
+        },
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/StageEvidence"
+          },
+          "maxItems": 6,
+          "minItems": 6,
+          "title": "Stages",
+          "type": "array"
+        },
+        "to_check": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "To Check",
+          "type": "array"
+        },
+        "withdrawn_checked_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Withdrawn Checked At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "receipt",
+        "outcome",
+        "model",
+        "claim",
+        "criteria",
+        "custody_head",
+        "generation",
+        "stages",
+        "blockers",
+        "rights",
+        "withdrawn_checked_at",
+        "integration",
+        "may_not_review",
+        "to_check",
+        "not_checked",
+        "decision"
+      ],
+      "title": "ReviewPackage",
+      "type": "object"
+    },
+    "ReviewReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/CandidateBinding"
+        },
+        "contract": {
+          "const": "gefi.model.review-receipt.v1",
+          "default": "gefi.model.review-receipt.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "execution_receipt_digest": {
+          "description": "The writer's execution under review.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Execution Receipt Digest",
+          "type": "string"
+        },
+        "expires_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "finding_digests": {
+          "default": [],
+          "items": {
+            "description": "SHA-256, lower-case hex.",
+            "pattern": "^[0-9a-f]{64}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Finding Digests",
+          "type": "array"
+        },
+        "integration": {
+          "$ref": "#/$defs/Integration"
+        },
+        "kind": {
+          "enum": [
+            "independent_replay",
+            "specialist",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "proposer": {
+          "$ref": "#/$defs/Principal"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FailureReason"
+          },
+          "maxItems": 64,
+          "title": "Reasons",
+          "type": "array"
+        },
+        "receipt_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Receipt Id",
+          "type": "string"
+        },
+        "replay_receipt_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The reviewer's own execution, from clean bytes.",
+          "title": "Replay Receipt Digest"
+        },
+        "reviewed_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Reviewed At",
+          "type": "string"
+        },
+        "reviewer": {
+          "$ref": "#/$defs/Principal"
+        },
+        "verdict": {
+          "enum": [
+            "approved",
+            "rejected",
+            "inconclusive"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "receipt_id",
+        "kind",
+        "candidate",
+        "execution_receipt_digest",
+        "replay_receipt_digest",
+        "proposer",
+        "reviewer",
+        "verdict",
+        "reasons",
+        "finding_digests",
+        "integration",
+        "reviewed_at",
+        "expires_at"
+      ],
+      "title": "ReviewReceipt",
+      "type": "object"
+    },
+    "ScientificCriteria": {
+      "additionalProperties": false,
+      "description": "One decision of one person about one model and one claim. Another version needs another decision.",
+      "properties": {
+        "claim": {
+          "description": "The one task that the runs are about. Studies of other tasks do not count.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Claim",
+          "type": "string"
+        },
+        "contract": {
+          "const": "gefi.model.scientific-criteria.v1",
+          "default": "gefi.model.scientific-criteria.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "criteria_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Criteria Id",
+          "type": "string"
+        },
+        "custodian": {
+          "$ref": "#/$defs/Principal"
+        },
+        "decided_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Decided At",
+          "type": "string"
+        },
+        "decided_by": {
+          "$ref": "#/$defs/Principal"
+        },
+        "decision": {
+          "description": "Where the decision is recorded.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Decision",
+          "type": "string"
+        },
+        "expires_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "model": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Model",
+          "type": "string"
+        },
+        "stages": {
+          "items": {
+            "$ref": "#/$defs/StageCriterion"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Stages",
+          "type": "array"
+        }
+      },
+      "required": [
+        "contract",
+        "criteria_id",
+        "model",
+        "claim",
+        "stages",
+        "custodian",
+        "decided_by",
+        "decision",
+        "decided_at",
+        "expires_at"
+      ],
+      "title": "ScientificCriteria",
+      "type": "object"
+    },
+    "SpecialistBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "configuration": {
+          "description": "Exact model, runtime and configuration digest.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Configuration",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "product_revision": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Product Revision",
+          "type": "string"
+        },
+        "project": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Project",
+          "type": "string"
+        },
+        "purpose": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "tenant": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Tenant",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tenant",
+        "project",
+        "purpose",
+        "model_id",
+        "version",
+        "configuration",
+        "product_revision"
+      ],
+      "title": "SpecialistBinding",
+      "type": "object"
+    },
+    "StageCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "case_set": {
+          "description": "Digest of the frozen cases. Other cases are another question.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Case Set",
+          "type": "string"
+        },
+        "controls": {
+          "description": "Controls that have to run beside the cases, such as a baseline or shuffled labels.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Controls",
+          "type": "array"
+        },
+        "good": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Good",
+          "type": "integer"
+        },
+        "metric": {
+          "const": "representative_success",
+          "description": "Right answers among the representative cases. A case without an answer stays in the denominator.",
+          "title": "Metric",
+          "type": "string"
+        },
+        "min_cases": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Min Cases",
+          "type": "integer"
+        },
+        "min_families": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Min Families",
+          "type": "integer"
+        },
+        "of": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Of",
+          "type": "integer"
+        },
+        "stage": {
+          "enum": [
+            "s0_profile",
+            "s1_retrieval",
+            "s2_deterministic_tools",
+            "s3_blinded_competence",
+            "s4_composition",
+            "s5_change_control"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "metric",
+        "good",
+        "of",
+        "min_cases",
+        "min_families",
+        "case_set",
+        "controls"
+      ],
+      "title": "StageCriterion",
+      "type": "object"
+    },
+    "StageEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "abstained": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Abstained"
+        },
+        "blockers": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Blockers",
+          "type": "array"
+        },
+        "cases": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cases"
+        },
+        "failures": {
+          "default": [],
+          "description": "Opaque names of failed cases.",
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 200,
+          "title": "Failures",
+          "type": "array"
+        },
+        "families": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Families"
+        },
+        "good": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Good"
+        },
+        "interval_percent": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "95%, over families. As text, because a fraction has no canonical form.",
+          "title": "Interval Percent"
+        },
+        "replay": {
+          "enum": [
+            "reproduced",
+            "not_reproduced",
+            "not_run"
+          ],
+          "title": "Replay",
+          "type": "string"
+        },
+        "required": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "As good/of. Null if no owner decided.",
+          "title": "Required"
+        },
+        "runs": {
+          "items": {
+            "description": "SHA-256, lower-case hex.",
+            "pattern": "^[0-9a-f]{64}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "stage": {
+          "enum": [
+            "s0_profile",
+            "s1_retrieval",
+            "s2_deterministic_tools",
+            "s3_blinded_competence",
+            "s4_composition",
+            "s5_change_control"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "scored",
+            "not_run",
+            "several_runs"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "unavailable": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unavailable"
+        }
+      },
+      "required": [
+        "stage",
+        "state",
+        "runs",
+        "good",
+        "cases",
+        "families",
+        "interval_percent",
+        "required",
+        "abstained",
+        "unavailable",
+        "failures",
+        "replay",
+        "blockers"
+      ],
+      "title": "StageEvidence",
+      "type": "object"
+    },
+    "Target": {
+      "additionalProperties": false,
+      "properties": {
+        "blockers": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Blockers",
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/CapabilityScope"
+        }
+      },
+      "required": [
+        "scope",
+        "blockers"
+      ],
+      "title": "Target",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:specialist-availability-request:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "candidates": {
+      "items": {
+        "$ref": "#/$defs/CapabilityRequest"
+      },
+      "maxItems": 400,
+      "title": "Candidates",
+      "type": "array"
+    },
+    "contract": {
+      "const": "gefi.model.specialist-availability-request.v1",
+      "default": "gefi.model.specialist-availability-request.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "project": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Project",
+      "type": "string"
+    },
+    "purpose": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Purpose",
+      "type": "string"
+    },
+    "tenant": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Tenant",
+      "type": "string"
+    }
+  },
+  "required": [
+    "contract",
+    "tenant",
+    "project",
+    "purpose",
+    "candidates"
+  ],
+  "title": "PortfolioRequest",
+  "type": "object"
+}

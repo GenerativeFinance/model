@@ -1,0 +1,314 @@
+{
+  "contract": "gefi.model.specialist-availability-request.v1",
+  "tenant": "fixture-tenant",
+  "project": "fixture-project",
+  "purpose": "analysis",
+  "candidates": [
+    {
+      "contract": "gefi.model.capability-request.v1",
+      "specialist": {
+        "tenant": "fixture-tenant",
+        "project": "fixture-project",
+        "purpose": "analysis",
+        "model_id": "GF-M04",
+        "version": "fixture-v1",
+        "configuration": "4f8d7fddaac127e607ea7c846c0b93e2ccf5d3194a35e84571135810a7d07623",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      },
+      "targets": [
+        {
+          "scope": {
+            "specialist": {
+              "tenant": "fixture-tenant",
+              "project": "fixture-project",
+              "purpose": "analysis",
+              "model_id": "GF-M04",
+              "version": "fixture-v1",
+              "configuration": "4f8d7fddaac127e607ea7c846c0b93e2ccf5d3194a35e84571135810a7d07623",
+              "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+            },
+            "capability": "structured_chart_reading",
+            "market": "fixture-market",
+            "horizon": null,
+            "question_type": "maturity_spread_bps",
+            "data": [
+              {
+                "snapshot": "a31f39b9dac403df2351a26c9bad00a1b65d709507a3fb550864529476f04143",
+                "rights": "dd98ce24df4deb21a2074c689ed78d5f3e5111453357060d99b0a658ea96052b"
+              }
+            ],
+            "features": "c4ee9a7d3ff94d85d2e13bac52b17ad0c805d27404790c7e75ea445b46ccfa1a",
+            "benchmark": "068a29c7dc2b118e9cc07be226dc1f58eb8670a6d3adb7ca5b4066f8a7cf9f7c"
+          },
+          "blockers": [
+            "owner_not_verified"
+          ]
+        }
+      ],
+      "assessments": []
+    },
+    {
+      "contract": "gefi.model.capability-request.v1",
+      "specialist": {
+        "tenant": "fixture-tenant",
+        "project": "fixture-project",
+        "purpose": "analysis",
+        "model_id": "GF-M38",
+        "version": "fixture-v1",
+        "configuration": "80787984bd7292f8be684e30f7e3c19795bfe4dc720cfc9f54c913e0918ac736",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      },
+      "targets": [
+        {
+          "scope": {
+            "specialist": {
+              "tenant": "fixture-tenant",
+              "project": "fixture-project",
+              "purpose": "analysis",
+              "model_id": "GF-M38",
+              "version": "fixture-v1",
+              "configuration": "80787984bd7292f8be684e30f7e3c19795bfe4dc720cfc9f54c913e0918ac736",
+              "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+            },
+            "capability": "deterministic_calculation",
+            "market": "fixture-market",
+            "horizon": null,
+            "question_type": "runway_months",
+            "data": [
+              {
+                "snapshot": "b7081303a7bc7aabbf1925fbdd901b8e7934bfa61d3e4d370bc194b3ff96c735",
+                "rights": "dd98ce24df4deb21a2074c689ed78d5f3e5111453357060d99b0a658ea96052b"
+              }
+            ],
+            "features": "c4ee9a7d3ff94d85d2e13bac52b17ad0c805d27404790c7e75ea445b46ccfa1a",
+            "benchmark": "1be69b032261f9802948849d2ab777c7ea3a4c4566504cc0acf46c2b6f757ef9"
+          },
+          "blockers": [
+            "owner_not_verified"
+          ]
+        }
+      ],
+      "assessments": []
+    },
+    {
+      "contract": "gefi.model.capability-request.v1",
+      "specialist": {
+        "tenant": "fixture-tenant",
+        "project": "fixture-project",
+        "purpose": "analysis",
+        "model_id": "GF-M01",
+        "version": "fixture-v1",
+        "configuration": "a15d393afb3859e6d20d547247c94e2100a89a5760cc1441f20cbab7116ca5ec",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      },
+      "targets": [
+        {
+          "scope": {
+            "specialist": {
+              "tenant": "fixture-tenant",
+              "project": "fixture-project",
+              "purpose": "analysis",
+              "model_id": "GF-M01",
+              "version": "fixture-v1",
+              "configuration": "a15d393afb3859e6d20d547247c94e2100a89a5760cc1441f20cbab7116ca5ec",
+              "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+            },
+            "capability": "structured_chart_reading",
+            "market": "fixture-market",
+            "horizon": null,
+            "question_type": "select_vintage_as_of",
+            "data": [
+              {
+                "snapshot": "8f05a777b64058dd9ffae0a3d567fbe61e65de4111648db16f7377217011ce40",
+                "rights": "dd98ce24df4deb21a2074c689ed78d5f3e5111453357060d99b0a658ea96052b"
+              }
+            ],
+            "features": "c4ee9a7d3ff94d85d2e13bac52b17ad0c805d27404790c7e75ea445b46ccfa1a",
+            "benchmark": "1cc8b164cb6aa5afda4f9504f024f1e3c758edc542974e011eca9725bec0661b"
+          },
+          "blockers": [
+            "owner_not_verified",
+            "no_admitted_source_evidence"
+          ]
+        }
+      ],
+      "assessments": []
+    },
+    {
+      "contract": "gefi.model.capability-request.v1",
+      "specialist": {
+        "tenant": "fixture-tenant",
+        "project": "fixture-project",
+        "purpose": "analysis",
+        "model_id": "GF-M53",
+        "version": "fixture-v1",
+        "configuration": "2bf6fb8264fb3c59c54ee71f2234ab2d791a3b97afdd80ed15789d1485e562dd",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      },
+      "targets": [
+        {
+          "scope": {
+            "specialist": {
+              "tenant": "fixture-tenant",
+              "project": "fixture-project",
+              "purpose": "analysis",
+              "model_id": "GF-M53",
+              "version": "fixture-v1",
+              "configuration": "2bf6fb8264fb3c59c54ee71f2234ab2d791a3b97afdd80ed15789d1485e562dd",
+              "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+            },
+            "capability": "market_pattern_recognition",
+            "market": "fixture-market",
+            "horizon": null,
+            "question_type": "false_breakout",
+            "data": [
+              {
+                "snapshot": "6fd33cea4fd09e94d01f9920bffddcaeb7b761b1d0d30c399aea886569397b92",
+                "rights": "dd98ce24df4deb21a2074c689ed78d5f3e5111453357060d99b0a658ea96052b"
+              }
+            ],
+            "features": "c4ee9a7d3ff94d85d2e13bac52b17ad0c805d27404790c7e75ea445b46ccfa1a",
+            "benchmark": "5d08df5f2f6e6390978acee1a0d925021b19560e8e4796721426cc89874d7c23"
+          },
+          "blockers": [
+            "owner_not_verified",
+            "independent_pattern_labels_missing"
+          ]
+        }
+      ],
+      "assessments": []
+    },
+    {
+      "contract": "gefi.model.capability-request.v1",
+      "specialist": {
+        "tenant": "fixture-tenant",
+        "project": "fixture-project",
+        "purpose": "analysis",
+        "model_id": "GF-M55",
+        "version": "fixture-v1",
+        "configuration": "510a5bf6809ddcfd012e4be7d09e86aee18e7f2fad2dde71a195cc15ef6ec07e",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      },
+      "targets": [
+        {
+          "scope": {
+            "specialist": {
+              "tenant": "fixture-tenant",
+              "project": "fixture-project",
+              "purpose": "analysis",
+              "model_id": "GF-M55",
+              "version": "fixture-v1",
+              "configuration": "510a5bf6809ddcfd012e4be7d09e86aee18e7f2fad2dde71a195cc15ef6ec07e",
+              "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+            },
+            "capability": "economic_reasoning",
+            "market": "fixture-market",
+            "horizon": null,
+            "question_type": "compare_macro_methods",
+            "data": [
+              {
+                "snapshot": "ec2d5790794ad826b148dcbd545551d2666979efe5869ec28f17727631c1437e",
+                "rights": "dd98ce24df4deb21a2074c689ed78d5f3e5111453357060d99b0a658ea96052b"
+              }
+            ],
+            "features": "c4ee9a7d3ff94d85d2e13bac52b17ad0c805d27404790c7e75ea445b46ccfa1a",
+            "benchmark": "5b8976ea2a540581e73b5fc04b7ee1d5b01111cec7320f15719c2552399ccfd8"
+          },
+          "blockers": [
+            "owner_not_verified",
+            "comparable_methods_unresolved"
+          ]
+        }
+      ],
+      "assessments": []
+    },
+    {
+      "contract": "gefi.model.capability-request.v1",
+      "specialist": {
+        "tenant": "fixture-tenant",
+        "project": "fixture-project",
+        "purpose": "analysis",
+        "model_id": "GF-M89",
+        "version": "fixture-v1",
+        "configuration": "f373c9d34bedc9a64449af690d3aabab15dad9209c212689ade1ceb8e298be77",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      },
+      "targets": [
+        {
+          "scope": {
+            "specialist": {
+              "tenant": "fixture-tenant",
+              "project": "fixture-project",
+              "purpose": "analysis",
+              "model_id": "GF-M89",
+              "version": "fixture-v1",
+              "configuration": "f373c9d34bedc9a64449af690d3aabab15dad9209c212689ade1ceb8e298be77",
+              "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+            },
+            "capability": "visual_interpretation",
+            "market": "fixture-market",
+            "horizon": null,
+            "question_type": "interpret_implied_volatility",
+            "data": [
+              {
+                "snapshot": "8e05dcbdcc164e44889c6cdbb9b499325bbc48eb9a4908a2073b9c89b705f933",
+                "rights": "dd98ce24df4deb21a2074c689ed78d5f3e5111453357060d99b0a658ea96052b"
+              }
+            ],
+            "features": "c4ee9a7d3ff94d85d2e13bac52b17ad0c805d27404790c7e75ea445b46ccfa1a",
+            "benchmark": "b7f3d1899e6d5faccb42933c65d1285cb1ece1956b03de457759cd38483a287d"
+          },
+          "blockers": [
+            "owner_not_verified",
+            "verified_surface_lineage_needed"
+          ]
+        }
+      ],
+      "assessments": []
+    },
+    {
+      "contract": "gefi.model.capability-request.v1",
+      "specialist": {
+        "tenant": "fixture-tenant",
+        "project": "fixture-project",
+        "purpose": "analysis",
+        "model_id": "GF-M64",
+        "version": "fixture-v1",
+        "configuration": "f373540832cfb6f787dbef3b7e37b528953ebfbfda20d1f17c7bcfbc642311db",
+        "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+      },
+      "targets": [
+        {
+          "scope": {
+            "specialist": {
+              "tenant": "fixture-tenant",
+              "project": "fixture-project",
+              "purpose": "analysis",
+              "model_id": "GF-M64",
+              "version": "fixture-v1",
+              "configuration": "f373540832cfb6f787dbef3b7e37b528953ebfbfda20d1f17c7bcfbc642311db",
+              "product_revision": "cc38353703a7134e98afc50ff41cb3a9e31203db"
+            },
+            "capability": "scenario_analysis",
+            "market": "fixture-market",
+            "horizon": null,
+            "question_type": "option_volatility_stress",
+            "data": [
+              {
+                "snapshot": "857a3e60c9005684e65d6164fc53ae6c23cee518d67a1811b16a69028ac07f0b",
+                "rights": "dd98ce24df4deb21a2074c689ed78d5f3e5111453357060d99b0a658ea96052b"
+              }
+            ],
+            "features": "c4ee9a7d3ff94d85d2e13bac52b17ad0c805d27404790c7e75ea445b46ccfa1a",
+            "benchmark": "690df62f0dc24f9f8de3977ae817e80f99e23e5d4af6ec151367bbb74f4be5fa"
+          },
+          "blockers": [
+            "owner_not_verified",
+            "failed_evidence_and_unresolved_conflicts"
+          ]
+        }
+      ],
+      "assessments": []
+    }
+  ]
+}
