@@ -19,6 +19,7 @@ Record = dict[str, Any]
 _STEP = re.compile(r'(?:^|\.)([A-Za-z_]\w*)|\[([0-9]+)\]|\[("(?:[^"\\]|\\.)*")\]|\[([A-Za-z_]\w*)=([^\]]+)\]', re.ASCII)
 _DECIMAL = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]{1,4})?")
 _FRACTION = re.compile(r"-?(?:0|[1-9][0-9]*)/[1-9][0-9]*")
+_LABEL_FIELD = re.compile(r"\{([^}]+)\}")
 _MISSING = object()
 
 
@@ -308,6 +309,36 @@ def order_trace(
             parts += tail
         return CellTrace("verified", source=selection.index, pointer=pointer(parts))
     raise ChartError("chart_row_shape_invalid", "row order lacks a source position")
+
+
+def label_traces(
+    roots: dict[str, Any], selections: list[Selection], names: Any, rows: list[Record]
+) -> tuple[CellTrace, ...]:
+    """Verify displayed names without using them as row identities."""
+    if isinstance(names, dict) and set(names) != {row["order"] for row in rows}:
+        raise ChartError("chart_row_label_mismatch", "declared row names do not cover the recorded order keys")
+    citations: list[CellTrace] = []
+    for row in rows:
+        label = names.get(row["order"]) if isinstance(names, dict) else None
+        if isinstance(names, str):
+            part, at = next((part, at) for part, at in zip(selections, row["at"], strict=True) if at is not None)
+            path = (*part.steps, at)
+            source_row = _item(roots[part.index], path)
+
+            def expand(
+                match: re.Match[str], source_row: Any = source_row, source: str = part.index,
+                path: tuple[Position, ...] = path,
+            ) -> str:  # fmt: skip
+                value, tail = follow(source_row, match[1])
+                if value is _MISSING or (text := recorded(value)) is None:
+                    raise ChartError("chart_row_label_unresolved", "row name template has no source value")
+                citations.append(CellTrace("verified", source=source, pointer=pointer((*path, *tail))))
+                return text
+
+            label = _LABEL_FIELD.sub(expand, names)
+        if (names is not None and not isinstance(label, str)) or row.get("name") != label:
+            raise ChartError("chart_row_label_mismatch", "recorded row name differs from the declared one")
+    return tuple(citations)
 
 
 def trace(

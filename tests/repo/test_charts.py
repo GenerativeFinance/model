@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from repo.chart_cases import FILE, MODEL, SOURCE, VIEW, tree
+from repo.chart_cases import FILE, MODEL, SOURCE, VIEW, nested_tree, register_versions, tree
 from repo.support import Repo
 
+from gefi_model.adapters.repo import register
 from gefi_model.adapters.repo.chart_rows import ChartError
 from gefi_model.adapters.repo.charts import DEFINITIONS, ChartRepository
 from gefi_model.adapters.repo.git import Git, GitError
@@ -223,3 +225,128 @@ def test_synthetic_downstream_handoff(tmp_path: Path, capsys: pytest.CaptureFixt
     refused = json.loads(capsys.readouterr().out)
     assert refused["status"] == held["refused"]["status"]
     assert held["refused"]["reason"] in refused["reasons"]
+
+
+def test_batch_traces_nested_scenarios_strikes_and_repeated_labels(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = Repo(tmp_path)
+    revision = repo.commit("nested chart", nested_tree())
+    index = ChartRepository(Git(repo.path)).build(revision)
+    fields = ("strike", "late", "yield")
+    result = index.cells(MODEL, VIEW, fields, 0, 3)
+    assert result["status"] == "complete"
+    assert result["cells"] == [index.cell(MODEL, VIEW, key, row) for row in range(3) for key in fields]
+    first, second, third = result["cells"][:3]
+    root = "/result/curves~1~0/0/rows/0"
+    assert (first["pointer"], first["value"]) == (root + "/point/strike", "95")
+    assert (second["pointer"], second["value"]) == (root + "/outputs/1/value~1~0", "7.50")
+    assert (third["pointer"], third["value"]) == (root + "/outputs/0/value~1~0", "7.50")
+    assert [row["name"] for row in result["row_labels"]] == ["Market north", "Market north", "Market south"]
+    assert (
+        index.view(MODEL, VIEW)["references"]["row_label"][1]["pointer"] == "/result/curves~1~0/0/rows/1/point/market"
+    )
+    assert result["cells"][7]["reason"] == "source_null"
+    words = ["chart-index", "cells", "--repo", str(repo.path), "--sha", revision, "--model", MODEL, "--chart", VIEW,
+             "--select", "strike", "--select", "late", "--select", "yield", "--start", "0", "--stop", "3"]  # fmt: skip
+    assert main(words) == 0
+    assert json.loads(capsys.readouterr().out) == result
+    with pytest.raises(ChartError, match="chart_fields_invalid"):
+        index.cells(MODEL, VIEW, ("yield", "yield"), 0, 2)
+    with pytest.raises(ChartError, match="chart_range_invalid"):
+        index.cells(MODEL, VIEW, fields, 0, 401)
+    with pytest.raises(ChartError, match="chart_series_unknown"):
+        index.cells(MODEL, VIEW, ("target",), 0, 1)
+
+
+@pytest.mark.parametrize("mutation", ["label", "equal_cell", "claimed_pass"])
+def test_display_and_calculation_metadata_cannot_borrow_its_neighbours_evidence(tmp_path: Path, mutation: str) -> None:
+    files = nested_tree()
+    document = json.loads(str(files[FILE]))
+    (view,) = document["views"]
+    if mutation == "label":
+        view["rows"][1]["name"] = "Market south"
+        reason = "chart_row_label_mismatch"
+    elif mutation == "equal_cell":
+        view["series"][1]["field"] = 'outputs[0]["value/~"]'
+        reason = "source_field_mismatch"
+    else:
+        view["test"]["outcome"] = "passed"
+        reason = "chart_test_outcome_mismatch"
+    repo = Repo(tmp_path)
+    revision = repo.commit("changed chart metadata", files | {FILE: json.dumps(document)})
+    index = ChartRepository(Git(repo.path)).build(revision)
+    result = index.cells(MODEL, VIEW, ("late",), 0, 1)
+    assert reason in result["view_reasons"]
+    if mutation == "claimed_pass":
+        assert index.view(MODEL, VIEW)["references"]["test_outcome"] == [
+            {"status": "unresolved", "reason": reason, "pointer": None, "source": None},
+        ]
+    else:
+        assert result["status"] == "unresolved"
+        assert result["cells"][0]["pointer"] is None
+
+
+def test_trial_statement_binds_to_the_declared_source_pointer(tmp_path: Path) -> None:
+    files = nested_tree()
+    value = json.loads(str(files[SOURCE]))
+    value["test"] = {"outcome": "passed", "another": "passed"}
+    source = json.dumps(value)
+    definitions = json.loads(str(files[DEFINITIONS]))
+    definitions["models"][MODEL]["test"] = {"outcome": "data:test.outcome"}
+    document = json.loads(str(files[FILE]))
+    (view,) = document["views"]
+    view["sources"][0]["sha256"] = hashlib.sha256(source.encode()).hexdigest()
+    view["test"].update(recorded="passed", outcome="passed", source="data", place="test.another")
+    repo = Repo(tmp_path)
+    rejected = repo.commit("borrow a passing outcome", files | {
+        FILE: json.dumps(document), SOURCE: source, DEFINITIONS: json.dumps(definitions),
+    })  # fmt: skip
+    chart = ChartRepository(Git(repo.path))
+    assert chart.build(rejected).view(MODEL, VIEW)["references"]["test_outcome"][0]["reason"] == (
+        "chart_test_reference_unbound"
+    )
+    view["test"]["place"] = "test.outcome"
+    repaired = repo.commit("use the declared outcome", {FILE: json.dumps(document)})
+    assert chart.build(repaired).view(MODEL, VIEW)["references"]["test_outcome"][0]["pointer"] == "/test/outcome"
+
+
+def test_incremental_version_context_and_nested_source_revisions_match_fresh_index(tmp_path: Path) -> None:
+    repo = Repo(tmp_path)
+    files = nested_tree()
+    git = Git(repo.path)
+    indexer = ChartRepository(git)
+    old = repo.commit("one declaration", files | register_versions(files, ("yield-1.0.0",)))
+    first = indexer.build(old)
+    added = repo.commit("second declaration", register_versions(files, ("yield-1.0.0", "yield-2.0.0")))
+    second = indexer.build(added)
+    assert indexer.stats.rebuilt_models == 0
+    pinned = register.read(git, added)
+    matrix = second.matrix(pinned)
+    assert matrix["models"][MODEL]["version"] is None
+    assert set(matrix["models"][MODEL]["version_evidence"]) == {"yield-1.0.0", "yield-2.0.0"}
+    views = matrix["models"][MODEL]["views"][VIEW]
+    assert views["repeated_display_labels"] == 1
+    assert views["fields"]["late"]["recorded_numeric_observations"] == 2
+    assert views["fields"]["late"]["gaps"] == {"source_null": 1}
+    assert set(first.matrix(register.read(git, old))["models"][MODEL]["version_evidence"]) == {"yield-1.0.0"}
+    with pytest.raises(ChartError, match="chart_register_pin_mismatch"):
+        first.matrix(pinned)
+
+    new_source = nested_tree("7.60")
+    revisions: tuple[tuple[dict[str, str | bytes | None], str], ...] = (
+        ({SOURCE: new_source[SOURCE]}, "unresolved"),
+        ({FILE: new_source[FILE]}, "complete"),
+        ({SOURCE: None}, "unresolved"),
+    )
+    for changes, expected in revisions:
+        revision = repo.commit("update nested recording", changes)
+        fresh = ChartRepository(Git(repo.path)).build(revision)
+        incremental = indexer.build(revision)
+        assert (indexer.stats.rebuilt_models, indexer.stats.reused_models) == (1, 2)
+        selected = incremental.cells(MODEL, VIEW, ("yield", "late"), 0, 2)
+        assert selected == fresh.cells(MODEL, VIEW, ("yield", "late"), 0, 2)
+        assert selected["status"] == expected
+        report = register.read(git, revision)
+        assert incremental.matrix(report) == fresh.matrix(report)
+    assert first.cell(MODEL, VIEW, "yield", 0)["value"] == "7.50"

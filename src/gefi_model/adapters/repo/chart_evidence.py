@@ -19,6 +19,7 @@ from gefi_model.adapters.repo.chart_rows import (
     axis_key,
     expected_rows,
     follow,
+    label_traces,
     number_form,
     order_trace,
     pointer,
@@ -215,7 +216,7 @@ def _statement(
 
 
 def _checks(
-    view: View, definition: Record, roots: dict[str, Any], problems: dict[str, str]
+    view: View, definition: Record, default_test: Record, roots: dict[str, Any], problems: dict[str, str]
 ) -> dict[str, tuple[CellTrace, ...]]:
     units = [s for u in view.units for s in u.stated]
     data = [view.data.stated] if view.data.stated else []
@@ -225,10 +226,33 @@ def _checks(
     }
     levels = _field_map(definition, "levels")
     output["level"] = tuple(_level(item, levels.get(item.id), roots, problems) for item in view.levels)
-    test = view.test
-    if test.source is not None and test.place is not None and test.recorded is not None:
-        output["test_outcome"] = (_statement(test.source, test.place, test.recorded, roots, problems),)
+    test = definition.get("test", default_test)
+    if not isinstance(test, dict):
+        raise ChartError("chart_test_definition_invalid", "test definition must be an object")
+    outcome = _trial(view, test.get("outcome"), roots, problems)
+    if outcome is not None:
+        output["test_outcome"] = (outcome,)
     return output
+
+
+def _trial(view: View, expected: object, roots: dict[str, Any], problems: dict[str, str]) -> CellTrace | None:
+    test = view.test
+    sources = (test.source, test.place, test.recorded)
+    declared_outcome = (
+        test.recorded if test.recorded in {"not_run", "blocked", "failed", "passed", "inconclusive"} else None
+    )
+    if declared_outcome != test.outcome or (any(s is None for s in sources) and any(s is not None for s in sources)):
+        return CellTrace("unresolved", "chart_test_outcome_mismatch")
+    if expected is None and all(s is None for s in sources):
+        return None
+    if not isinstance(expected, str) or test.source is None or test.place is None or test.recorded is None:
+        return CellTrace("unresolved", "chart_test_reference_unbound")
+    name, place = reference(expected)
+    if name != test.source:
+        return CellTrace("unresolved", "chart_test_reference_unbound")
+    declared = _statement(name, place, test.recorded, roots, problems)
+    reported = _statement(name, test.place, test.recorded, roots, problems)
+    return reported if reported == declared else CellTrace("unresolved", "chart_test_reference_unbound")
 
 
 def _level(level: Level, definition: Record | None, roots: dict[str, Any], problems: dict[str, str]) -> CellTrace:
@@ -245,7 +269,9 @@ def _level(level: Level, definition: Record | None, roots: dict[str, Any], probl
     return _statement(level.source, level.place, level.value, roots, problems)
 
 
-def check_view(model: str, raw: Record, definition: Record, files: Record, blobs: dict[str, SourceBlob]) -> CheckedView:
+def check_view(
+    model: str, raw: Record, definition: Record, files: Record, blobs: dict[str, SourceBlob], default_test: Record
+) -> CheckedView:
     try:
         view = View.model_validate(raw)
         _validate_shape(view)
@@ -258,7 +284,7 @@ def check_view(model: str, raw: Record, definition: Record, files: Record, blobs
     refs: dict[str, tuple[CellTrace, ...]] = {}
     tracks: dict[str, tuple[CellTrace, ...]] = {}
     try:
-        refs = _checks(view, definition, roots, problems)
+        refs = _checks(view, definition, default_test, roots, problems)
         if raw["form"] != definition["form"] or raw["unit"] != definition.get("unit"):
             raise ChartError("chart_view_definition_mismatch", "view form or unit differs from definition")
         names = {reference(item["rows"])[0] for item in definition["lists"]}
@@ -266,6 +292,9 @@ def check_view(model: str, raw: Record, definition: Record, files: Record, blobs
             raise ChartError("chart_source_unavailable", "one or more row sources could not be verified")
         selected = _verify_positions(raw, view, definition, roots)
         refs["order"] = tuple(order_trace(roots, selected, definition["lists"], row.at) for row in view.rows)
+        labels = label_traces(roots, selected, definition["order"].get("names"), raw["rows"])
+        if labels:
+            refs["row_label"] = labels
         for key, values in (("series", "values"), ("columns", "cells")):
             fields = _field_map(definition, key)
             if list(fields) != [item["id"] for item in raw[key]]:

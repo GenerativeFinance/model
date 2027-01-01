@@ -586,7 +586,7 @@ def _score(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _chart_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("action", choices=("coverage", "model", "view", "search", "cell"))
+    parser.add_argument("action", choices=("coverage", "matrix", "model", "view", "search", "cell", "cells"))
     parser.add_argument("--repo", type=Path, help="local GeFi reference clone, read only")
     parser.add_argument("--sha", required=True, help="full product commit SHA")
     parser.add_argument("--previous", help="warm the chart index at this full product commit SHA")
@@ -596,6 +596,9 @@ def _chart_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--field", help="exact source field")
     parser.add_argument("--concept", help="match all words against chart and field metadata")
     parser.add_argument("--row", type=int, help="zero-based ordinal in the recorded view")
+    parser.add_argument("--select", action="append", help="select one field for cells, repeat for more")
+    parser.add_argument("--start", type=int, help="inclusive zero-based row for cells")
+    parser.add_argument("--stop", type=int, help="exclusive row for cells")
     parser.add_argument("--limit", type=int, default=20)
 
 
@@ -604,6 +607,7 @@ def _charts(args: argparse.Namespace, settings: Settings) -> int:
         "model": ("model",),
         "view": ("model", "chart"),
         "cell": ("model", "chart", "series", "row"),
+        "cells": ("model", "chart", "select", "start", "stop"),
     }
     missing = [key for key in required.get(args.action, ()) if getattr(args, key) is None]
     if missing:
@@ -614,12 +618,18 @@ def _charts(args: argparse.Namespace, settings: Settings) -> int:
     index = repository.build(args.sha)
     if args.action == "coverage":
         emit(index.coverage())
+    elif args.action == "matrix":
+        emit(index.matrix(register.read(repository.git, index.commit)))
     elif args.action == "model":
         emit(index.model(args.model))
     elif args.action == "view":
         emit(index.view(args.model, args.chart))
     elif args.action == "cell":
         answer = index.cell(args.model, args.chart, args.series, args.row)
+        emit(answer)
+        return 1 if answer["status"] == "unresolved" else 0
+    elif args.action == "cells":
+        answer = index.cells(args.model, args.chart, tuple(args.select), args.start, args.stop)
         emit(answer)
         return 1 if answer["status"] == "unresolved" else 0
     else:
