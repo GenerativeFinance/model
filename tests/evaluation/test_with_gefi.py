@@ -22,6 +22,7 @@ from gefi_model.evaluation import (
     credit,
     explanation,
     navigation,
+    portfolio,
     qualification,
     release,
     stats,
@@ -72,6 +73,18 @@ def test_kernels_match_hand_values_and_reference(product: Path) -> None:
     wrong = [row for row in result["cases"] if row["state"] == "failed"]
     assert [row["case_id"] for row in wrong] == ["W21-invoice-unknown-field"]
     assert wrong[0]["observed_errors"] == {"typescript": "INPUT_FIELDS", "python": "INVOICE_FIELDS"}
+
+
+def test_pinned_product_portfolio_is_reproducible(product: Path) -> None:
+    result = portfolio.run(product=product)
+    assert result["product_pin"] == GEFI_PIN
+    assert result["residuals"] == []
+    matrix = result["portfolio"]
+    assert len(matrix["models"]) == 92
+    by_id = {row["model"]: row for row in matrix["models"]}
+    assert by_id["GF-M01"]["declaration_binding"] == "no_pinned_declaration"
+    assert len(by_id["GF-M49"]["catalogue_versions"]) == 2
+    assert by_id["GF-M49"]["declaration_binding"] == "matches_pin"
 
 
 def test_shared_faults_are_seen_only_by_expected_values(product: Path) -> None:

@@ -18,6 +18,7 @@ CALLS = {
     "GF-M81/expected-loss": ("ecl", "ecl"),
     "GF-M48/schedule": ("debt", "debt_schedule"),
     "GF-M79/comparison": ("scenario_comparison", "scenario_comparison"),
+    "GF-M04/snapshot": ("yield_curve", "curve_snapshot"),
 }
 answers = []
 for request in json.load(sys.stdin):
