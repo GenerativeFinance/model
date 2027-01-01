@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from fractions import Fraction
 from itertools import pairwise
+from math import isqrt
 from typing import Any
 
 from gefi_model.canonical import digest
@@ -32,6 +33,7 @@ from .chart_types import (
     Response,
     ResponseItem,
     Result,
+    RiskWindow,
     SeriesKind,
     Statement,
     Turn,
@@ -40,6 +42,7 @@ from .chart_types import (
 )
 
 RULE = "gefi.model.independent-chart-score.v1"
+RISK_RULE = "gefi.model.independent-chart-score.v2"
 Cell = tuple[int, str]
 BASIS_POINTS = ChartUnit(code="basis_points", currency=None, minor_digits=None)
 PERCENT = ChartUnit(code="percent", currency=None, minor_digits=None)
@@ -199,6 +202,8 @@ class _Selected:
             result = _extremum(task, points)
         elif isinstance(task, Crossing):
             result = self._crossing(task, points)
+        elif isinstance(task, RiskWindow):
+            result = _risk(task, points)
         else:
             result = self._turning(points)
         return Expected(result, meanings, frozenset(point.cell.key() for point in points), _notes(task, meanings))
@@ -218,6 +223,10 @@ class _Selected:
         kinds = tuple(dict.fromkeys(point.kind for point in points))
         operation = task.operation
         if self.question.intent == "other":
+            raise _Unavailable("unsupported_semantics")
+        if isinstance(task, RiskWindow) and (
+            self.view.axis.kind != "date" or kinds != ("price",) or roles != ("actual",)
+        ):
             raise _Unavailable("unsupported_semantics")
         if len(kinds) != 1 or (
             self.plan.kind == "implied_volatility_surface"
@@ -341,18 +350,59 @@ def _wire_number(value: Fraction, places: int | None) -> str:
     if places is None:
         return str(value)
     # This rounds the exact rational to an integer at the declared decimal scale, with ties to even.
-    scaled = round(value * 10**places)
+    return _fixed(round(value * 10**places), places)
+
+
+def _fixed(scaled: int, places: int) -> str:
     absolute = str(abs(scaled)).rjust(places + 1, "0")
     result = f"{absolute[:-places]}.{absolute[-places:]}" if places else absolute
     return "-" + result if scaled < 0 else result
 
 
+def _sqrt_percent(variance: Fraction, places: int) -> ChartQuantity:
+    # Round sqrt(variance) in percentage space using exact midpoint comparisons.
+    scaled = variance * 10 ** (2 * (places + 2))
+    lower = isqrt(scaled.numerator // scaled.denominator)
+    side = 4 * scaled.numerator - scaled.denominator * (2 * lower + 1) ** 2
+    rounded = lower + (side > 0 or (side == 0 and lower % 2 == 1))
+    return _rendered(_fixed(rounded, places), PERCENT)
+
+
 def _quantity(value: Fraction, unit: ChartUnit, places: int | None) -> ChartQuantity:
-    rendered = _wire_number(value, places)
+    return _rendered(_wire_number(value, places), unit)
+
+
+def _rendered(rendered: str, unit: ChartUnit) -> ChartQuantity:
     # Ratios of extreme input values can exceed the exact-number wire limit, even with bounded input text.
     if len(rendered) > 96:
         raise _Unavailable("unsupported_selection")
     return ChartQuantity(value=rendered, unit=unit)
+
+
+def _risk(task: RiskWindow, points: list[Point]) -> Result:
+    if len(points) < (3 if task.operation == "realized_volatility" else 2):
+        raise _Unavailable("insufficient_points")
+    values = tuple(point.value for point in points)
+    if min(values) <= 0:
+        raise _Unavailable("nonpositive_denominator")
+    if task.operation == "realized_volatility":
+        dates = [date.fromisoformat(point.axis) for point in points]
+        if len({(b - a).days for a, b in pairwise(dates)}) != 1:
+            raise _Unavailable("irregular_spacing")
+        changes = [b / a - 1 for a, b in pairwise(values)]
+        mean = sum(changes, Fraction()) / len(changes)
+        variance = sum(((value - mean) ** 2 for value in changes), Fraction()) / (len(changes) - 1)
+        return Result(quantity=_sqrt_percent(variance, task.decimal_places))
+    maximum, peak = Fraction(), 0
+    locations: tuple[ChartCell, ...] = ()
+    for row, value in enumerate(values[1:], 1):
+        if value > values[peak]:
+            peak = row
+        decline = 1 - value / values[peak]
+        if decline > maximum:
+            maximum = decline
+            locations = (points[peak].cell, points[row].cell)
+    return Result(quantity=_quantity(maximum * 100, PERCENT, task.decimal_places), locations=locations)
 
 
 def _extremum(task: Extremum, points: list[Point]) -> Result:
@@ -382,7 +432,9 @@ def _notes(task: ChartTask, meaning: Meaning) -> frozenset[Note]:
         notes.add("endpoint_slope")
     if task.operation in ("cash_trend", "price_trend", "curve_inversion"):
         notes.add("endpoint_comparison")
-    if isinstance(task, Pair) and task.decimal_places is not None:
+    if isinstance(task, RiskWindow):
+        notes.add("sampled_drawdown" if task.operation == "max_drawdown" else "sample_return_volatility")
+    if isinstance(task, Pair | RiskWindow) and task.decimal_places is not None:
         notes.add("rounded_half_even")
     return frozenset(notes)
 
@@ -394,7 +446,7 @@ def _numeric(task: ChartTask, given: Result, expected: Result) -> bool:
         return given.quantity is expected.quantity
     if given.quantity.unit != expected.quantity.unit:
         return False
-    if isinstance(task, Observation) or (isinstance(task, Pair) and task.decimal_places is not None):
+    if isinstance(task, Observation) or (isinstance(task, Pair | RiskWindow) and task.decimal_places is not None):
         return given.quantity.value == expected.quantity.value
     return number(given.quantity.value) == number(expected.quantity.value)
 
@@ -474,7 +526,7 @@ def score(reference: Reference, authority: ChartAuthority, response: Response, *
     all_right = accepted + states["abstained_rightly"] == len(rows)
     state = ("passed" if answerable else "abstained") if all_right else "failed"
     return {
-        "rule": RULE,
+        "rule": RISK_RULE if any(isinstance(task, RiskWindow) for task in selected.plan.tasks) else RULE,
         "state": state,
         "integration": selected.view.scope.integration.value,
         "qualifies": "nothing",

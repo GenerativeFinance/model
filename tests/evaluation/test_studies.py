@@ -7,6 +7,7 @@ import json
 import time
 import tracemalloc
 from copy import deepcopy
+from datetime import date
 from typing import Any
 
 import pytest
@@ -19,6 +20,7 @@ from gefi_model.evaluation.venture.engines import MODELS
 
 COMMIT = "c" * 40
 PEOPLE = {"id": "invented-reviewer", "kind": "human"}
+REVIEW_DAY = date(2026, 12, 27)
 
 
 def sha(name: str) -> str:
@@ -45,7 +47,9 @@ def study(name: str, protocol: str, status: str | None, experiment: str = "X", d
 def model(code: str, status: str | None, versions: list[Any], *held: Any, routed: tuple[str, ...] = ()) -> Any:
     state = f"experiment_{status}" if status else "no_admitted_evidence"
     experiment = {"protocolVersion": "v1", "protocolSha256": sha(f"protocol {code}"), "status": status}
-    opposite = [s for s in held if s["outcome"] and {status, s["outcome"]["recordedStatus"]} == {"passed", "failed"}]
+    disagreements = [
+        s for s in held if status is not None and s["outcome"] and s["outcome"]["recordedStatus"] != status
+    ]
     return {
         "definitionId": f"model-{code.lower()}",
         "experimentId": code,
@@ -56,7 +60,7 @@ def model(code: str, status: str | None, versions: list[Any], *held: Any, routed
         "registeredStudies": list(held),
         "disagreements": [
             {"studyId": s["studyId"], "direction": f"experiment_{status}_study_{s['outcome']['recordedStatus']}"}
-            for s in opposite
+            for s in disagreements
         ],
         "routedApiVersions": list(routed),
     }
@@ -120,6 +124,7 @@ def made(state: str = "passed", name: str = "a", **key: Any) -> dict[str, Any]:
 def test_only_the_same_question_can_agree_or_conflict() -> None:
     assert studies.classify(made(), made(name="b"))[0] == "comparable_agreement"
     assert studies.classify(made(), made("failed", "b"))[0] == "comparable_conflict"
+    assert studies.classify(made(), made("inconclusive", "b"))[0] == "comparable_inconclusive"
     for part in studies.KEY:
         # The outcomes are opposite and the names are equal. Neither makes it a conflict.
         assert studies.classify(made(), made("failed", **{part: "other"}))[:2] == ("different_question", [part])
@@ -135,7 +140,7 @@ def test_only_the_same_question_can_agree_or_conflict() -> None:
 def test_an_equivalence_needs_a_person_and_covers_the_protocol_alone() -> None:
     one, two = sha("one"), sha("two")
     review = {"protocols": [one, two], "by": PEOPLE, "basis": sha("review"), "reviewed_at": "2026-12-27"}
-    same = studies.equivalences([review])
+    same = studies.equivalences([review], as_of=REVIEW_DAY)
     a, b = made(protocol=one), made("failed", "b", protocol=two)
     assert studies.classify(a, b)[0] == "different_question"
     assert studies.classify(a, b, same)[0] == studies.classify(b, a, same)[0] == "comparable_conflict"
@@ -149,9 +154,37 @@ def test_an_equivalence_needs_a_person_and_covers_the_protocol_alone() -> None:
     )
     refused("equivalence_fields", lambda: studies.equivalences([{**review, "protocols": [one, one]}]))
     refused("equivalence_fields", lambda: studies.equivalences([{**review, "basis": "they have the same name"}]))
+    refused("equivalence_as_of_required", lambda: studies.equivalences([review]))
+    refused("equivalence_review_from_future", lambda: studies.equivalences([review], as_of=date(2026, 12, 26)))
+    for bad_date in ("2026-02-31", "20261227", "2026-12-27T00:00:00Z", None):
+        refused(
+            "equivalence_review_date_invalid",
+            lambda: studies.equivalences([{**review, "reviewed_at": bad_date}], as_of=REVIEW_DAY),  # noqa: B023
+        )
 
 
 # ---------------------------------------------------------------- the register
+
+
+def test_new_product_disagreement_shapes_keep_both_recorded_outcomes() -> None:
+    rows = [
+        model("GF-M01", "passed", [], study("uncertain", "p-a", "inconclusive"), study("absent", "p-b", None)),
+        model("GF-M02", "blocked", [], study("pending", "p-c", "incomplete")),
+        model("GF-M03", "inconclusive", [], study("known", "p-d", "failed")),
+    ]
+    found = studies.report(read(rows))
+    assert found["schema"] == studies.EXPANDED_REPORT
+    cases = {item["direction"]: item for item in found["affected"]}
+    assert set(cases) == {
+        "experiment_passed_study_inconclusive",
+        "experiment_blocked_study_incomplete",
+        "experiment_inconclusive_study_failed",
+    }
+    held = cases["experiment_blocked_study_incomplete"]
+    assert [item["recorded_status"] for item in held["results"]] == ["blocked", "incomplete"]
+    assert held["class"] == "missing"
+    assert all(item["state"] == "open" for item in cases.values())
+    assert found["qualified"] is False
 
 
 def test_the_five_pairs_appear_once_with_both_outcomes() -> None:
@@ -216,6 +249,7 @@ def test_the_order_of_the_register_changes_nothing_but_its_own_digest() -> None:
 def test_one_name_with_two_protocols_is_two_results() -> None:
     rows = models()
     rows[5]["registeredStudies"].append(study("hedge", "p-hedge-2", "inconclusive", "GF-M64-HEDGE"))
+    rows[5]["disagreements"].append({"studyId": "hedge", "direction": "experiment_failed_study_inconclusive"})
     held = [r for r in read(rows)["results"] if r["source"]["name"] == "hedge"]
     assert len(held) == len({r["id"] for r in held}) == 2
     assert studies.classify(*held)[0] == "different_question"
@@ -245,7 +279,10 @@ def test_what_a_reader_took_from_a_protocol_makes_a_conflict_possible() -> None:
     }
 
     def kind(reviews: list[Any], more: dict[str, Any]) -> tuple[str, list[str]]:
-        found = studies.report(read(rows, stated=more), reviews)["affected"]
+        report = studies.report(read(rows, stated=more), reviews, as_of=REVIEW_DAY)
+        if reviews:
+            assert report["equivalence_reviews"] == {"as_of": "2026-12-27", "digests": [digest(review)]}
+        found = report["affected"]
         row = next(r for r in found if r["definition"] == "model-gf-m80")
         return row["class"], [q["id"] for q in row["questions"]]
 
