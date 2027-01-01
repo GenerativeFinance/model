@@ -2,7 +2,7 @@
 
 <!-- Written by docs/reference/generate.ts. Do not edit. -->
 
-Contract version 1, register `1526a9317151614b`. 18 tools. Every answer below came from the simulator (`integration: mock`).
+Contract version 1, register `b34404345dee26f3`. 18 tools. Every answer below came from the simulator (`integration: mock`).
 
 **Common input fields:** `requestId` (UUID), `profile`, `env`, `version` (always 1) and `deadlineMs` (1–30000). The host fills them, not the model.
 

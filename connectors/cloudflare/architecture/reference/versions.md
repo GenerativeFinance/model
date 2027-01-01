@@ -11,7 +11,7 @@
 | Official Cloudflare SDK | 7.5.0 | `package-lock.json` |
 | Provider API version sent with each request | 2026-12-24 | `registry/registry.ts` |
 | Published schema | `194ec6f335455631b89ae8d33a1ceb991831076b` | `registry/operations/snapshot.v1.json` |
-| Operation registry | `1526a9317151614b1de1d889ad77473a1c61b4e4ced6fde240a5438027bf2636` | Every result names it |
+| Operation registry | `b34404345dee26f346c536d320ae28d8007a43070df6c29ff8200b4d89adb516` | Every result names it |
 
 | Document | Read by this version |
 | --- | --- |
