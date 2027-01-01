@@ -61,16 +61,23 @@ from the same checkout.
 
 Prompt counting, generation and final validation share one request deadline. The response is committed under the same
 lock that orders cancellation. A refusal before that point withholds final output. If generation already started, the
-attempt charges reported usage when usable, or the reserved worst case otherwise. The supervisor skips a reload when the
-caller's entire token allowance has already been spent.
+attempt charges usable terminal usage, including when the final memory check refuses the reply. A stream without
+usable usage is charged its reservation. Actual token charges have to fit both the caller's remaining allowance and
+the cumulative session budget before the response is accepted. Exceeding the latter records
+`budget_exhausted:tokens` and keeps the full charge in the receipt. The supervisor skips a reload when the caller's
+entire token allowance has already been spent.
 
 A receipt has two fields for this. `request_id` is the name that the caller gave. `stream` holds what was
 counted here: `events`, `bytes`, `first_token_us`, `first_text_us` (the first text that a person could see) and `stop_us`
-(from the first stop to the end of the request). It is there for refused replies too, for which `usage` is null.
+(from the first stop to the end of the request). A refused reply can retain `usage` if its terminal counts passed
+protocol validation. An interrupted or malformed stream has null usage.
 
 The checks cost about 1 µs for an event. 100 simulated replies of 200 tokens each, three runs before and after on one
 Linux machine: median 1.1 to 1.2 ms before and 1.3 to 1.4 ms after, from cancel to end 0.4 ms in both, peak memory 36 MiB
 in both. This says nothing about a real model.
+
+Replay the scripted llama.cpp transport with `PYTHONPATH=tests uv run python tests/inference/benchmark_runtime.py`.
+The cancellation sample starts after the first provisional text so it measures the end of an active stream.
 
 ## Many texts at once
 

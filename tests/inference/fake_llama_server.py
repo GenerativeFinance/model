@@ -105,7 +105,9 @@ class Handler(BaseHTTPRequestHandler):
         def delta(finish: Any = None, **fields: Any) -> None:
             self.event({"choices": [{"index": 0, "delta": fields, "finish_reason": finish}]})
 
-        if fault == "hang":
+        if fault in ("hang", "hang_after_text"):
+            if fault == "hang_after_text":
+                delta(content="pending")
             while True:  # comments keep the socket busy but carry no event
                 self.event(b": ping\n\n")
                 time.sleep(0.05)
