@@ -578,6 +578,12 @@ class Coordinator:
         profiles = set(worker["profiles"]) if "inference" in worker["kinds"] else set()
         if "execution" in worker["kinds"]:
             profiles.add("")
+        if len(profiles) == 1:
+            # With one equality constraint, the index already provides position order.
+            return self.db.execute(
+                f"SELECT * FROM jobs WHERE state = 'queued' AND {_QUEUE_PROFILE} = ? ORDER BY position",  # noqa: S608
+                (next(iter(profiles)),),
+            )
         return self.db.execute(
             f"SELECT jobs.* FROM json_each(?) AS allowed CROSS JOIN jobs "  # noqa: S608 - values are bound
             f"WHERE jobs.state = 'queued' AND {_QUEUE_PROFILE} = allowed.value ORDER BY jobs.position",

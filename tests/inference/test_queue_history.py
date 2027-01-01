@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from inference.benchmark_queue_selectivity import JoinedPending, contention
 from inference.support import GIB, sha
 
 from gefi_model.adapters.inference.capacity import history
@@ -163,6 +164,24 @@ def test_mixed_workers_skip_manifests_they_cannot_use() -> None:
     assert new["claim"]["manifests_decoded"] * 10 < old["claim"]["manifests_decoded"]
     assert new["outlook"]["manifests_decoded"] == 0
     assert any("jobs_waiting_profile" in step for step in new["pending_query_plan"])
+
+
+@pytest.mark.parametrize("eligible_every", [1, 11])
+def test_one_profile_does_not_sort_matching_positions(eligible_every: int) -> None:
+    old = history.measure(200, False, 6, mixed=True, eligible_every=eligible_every, indexed=JoinedPending)
+    new = history.measure(200, False, 6, mixed=True, eligible_every=eligible_every)
+    assert new["answers_digest"] == old["answers_digest"]
+    assert new["claim"]["manifests_decoded"] == old["claim"]["manifests_decoded"]
+    assert new["claim"]["database_steps"] < old["claim"]["database_steps"]
+    assert any("TEMP B-TREE" in step for step in old["pending_query_plan"])
+    assert all("TEMP B-TREE" not in step for step in new["pending_query_plan"])
+
+
+def test_overlapping_workers_enforce_tenant_caps_and_cancel_without_requeue() -> None:
+    result = contention(Coordinator, 1_000, 6)
+    assert result["completed"] == 23
+    assert result["cancelled_while_leased"] == result["cancelled_while_waiting"] == 1
+    assert result["claims_per_tenant"] == dict.fromkeys(("t0", "t1", "t2", "t3"), 6)
 
 
 def test_pending_index_is_optional_for_ordered_placement(tmp_path: Path) -> None:

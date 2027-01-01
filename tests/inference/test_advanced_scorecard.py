@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from inference.benchmark_scorecard import regime_rehearsal
+from inference.benchmark_scorecard import regime_rehearsal, runtime_comparison
 
 HOLDS = (
     ("fold", "held_time"),
@@ -64,3 +64,23 @@ def test_a_single_class_holdout_uses_recall() -> None:
         arm["balanced_accuracy_ppm"] = None
     last["arms"]["compact"]["per_class_recall_ppm"] = {"volatile": 600_000}
     assert regime_rehearsal(raw)["smallest_nonregressing_alternative"] == "large"
+
+
+def test_scripted_evidence_has_scope_without_awarding_runtime_qualification() -> None:
+    comparison = runtime_comparison(
+        {"integration": "mock", "warm_requests": 100},
+        [{"runtime": "llama_cpp", "routable": False, "status": "unavailable"}],
+    )
+    runtimes = comparison["configurations"]
+    assert set(runtimes) == {"python_cpu", "rust_native_finance", "mlx", "llama_cpp"}
+    assert runtimes["llama_cpp"]["declared_status_counts"] == {"unavailable": 1}
+    assert runtimes["llama_cpp"]["scripted_samples"] == 100
+    assert all(row["live_selection"] is None and row["qualified_samples"] is None for row in runtimes.values())
+    assert all(row["measured_cost_per_accepted_microusd"] is None for row in runtimes.values())
+    assert "scripted_samples" not in runtimes["mlx"]
+
+
+@pytest.mark.parametrize(("integration", "routable"), [("live", False), ("mock", True)])
+def test_offline_runtime_comparison_rejects_live_inputs(integration: str, routable: bool) -> None:
+    with pytest.raises(ValueError, match="offline rehearsal evidence only"):
+        runtime_comparison({"integration": integration}, [{"routable": routable}])
