@@ -18,6 +18,7 @@ paths = [
   "src/gefi_model/plugins/rehearsal.py", "src/gefi_model/plugins/marketplace.py", "src/gefi_model/marketplace",
   "src/gefi_model/plugins/science.py", "src/gefi_model/science", "src/gefi_model/plugins/specialists.py",
   "src/gefi_model/plugins/specialist_rehearsal.py", "src/gefi_model/plugins/specialist_readiness.py",
+  "src/gefi_model/plugins/platform_read.py",
   "docs/marketplace.md",
   "src/gefi_model/adapters/__init__.py", "src/gefi_model/adapters/github", "src/gefi_model/adapters/mocks",
   "src/gefi_model/controller", "src/gefi_model/profiles/__init__.py", "src/gefi_model/profiles/typescript",
@@ -32,7 +33,8 @@ issues = [3, 9, 11, 15, 23, 38]
 paths = [
   "contracts/gefi-lock.json", "docs/upstream.md",
   "src/gefi_model/adapters/repo", "src/gefi_model/adapters/ci", "src/gefi_model/retrieval",
-  "src/gefi_model/planner", "src/gefi_model/diagnosis", "src/gefi_model/plugins/repository.py", "tests/repo",
+  "src/gefi_model/planner", "src/gefi_model/diagnosis", "src/gefi_model/plugins/repository.py",
+  "src/gefi_model/plugins/catalogue.py", "tests/repo",
   "schemas/answer.v1.schema.json", "schemas/ci-explanation.v1.schema.json",
   "schemas/ci-receipt.v1.schema.json", "schemas/investigation.v1.schema.json",
 ]

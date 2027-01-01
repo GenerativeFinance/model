@@ -50,6 +50,16 @@ def measure(task: str, size: int, individual: bool, rounds: int) -> dict[str, An
                     result_digest = found
         finally:
             session.unload()
+        measured_tokens: int | None = 0
+        with session.log.path.open(encoding="utf-8") as receipts:
+            for line in receipts:
+                batch = json.loads(line).get("batch")
+                if batch is not None:
+                    reported = batch["measured_tokens"]
+                    measured_tokens = (
+                        None if measured_tokens is None or reported is None else measured_tokens + reported
+                    )
+        charged_tokens = session.budget.spent["tokens"]
     elapsed.sort()
     return {
         "schema": SCHEMA,
@@ -66,6 +76,8 @@ def measure(task: str, size: int, individual: bool, rounds: int) -> dict[str, An
         "p50_us": elapsed[(len(elapsed) - 1) // 2] // 1000,
         "p95_us": elapsed[(len(elapsed) * 95 - 1) // 100] // 1000,
         "items_per_second": completed * size * 10**9 // sum(elapsed),
+        "fixture_reported_tokens": measured_tokens,
+        "charged_tokens": charged_tokens,
         "process_peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         * (1 if platform.system() == "Darwin" else 1024),
         "accepted_task_cost_microusd": None,

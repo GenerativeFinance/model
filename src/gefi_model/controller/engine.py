@@ -49,6 +49,7 @@ from gefi_model.controller.documents import (
     CONTROLLER_CONTRACTS,
     Authorization,
     Decision,
+    Feedback,
     Proposal,
     ReviewPacket,
     SpecialistRoster,
@@ -160,6 +161,8 @@ class Controller:
             if row is not None:
                 if row["task_digest"] != task.digest():
                     raise PolicyError(ReasonCode.CONFLICT, "another task already has this task_id")
+                if snapshot is not None and snapshot.digest() != row["snapshot_digest"]:
+                    raise PolicyError(ReasonCode.CONFLICT, "this task already records another intake snapshot")
                 return self._view(row)
             check_task(task, self._settings, tx.moment)
             tx.sql.execute(
@@ -175,6 +178,7 @@ class Controller:
                 ),
             )
             self._record(tx, task.task_id, "submit", None, State.RECEIVED, 0, task.requested_by, [task.digest()])
+            self._fault("before-commit:submit")
             return self._view(self._row(tx, task.task_id))
 
     def scope(self, task_id: str) -> TaskView:
@@ -508,6 +512,7 @@ class Controller:
             proposal = self._load(tx, Proposal, row["proposal_digest"])
             execution = self._load(tx, ExecutionReceipt, row["execution_digest"])
             replay = self._load(tx, ExecutionReceipt, review.replay_receipt_digest or "")
+            authorization = self._live_authorization(tx, row)
             if runs != [execution, replay]:
                 raise PolicyError(ReasonCode.CONFLICT, "the candidate changed in the meantime")
             if said := [tx.put(answer.canonical()) for answer, _ in answers if answer is not None]:
@@ -516,7 +521,7 @@ class Controller:
                 task=self._load(tx, Task, row["task_digest"]),
                 plan=self._load(tx, Plan, row["plan_digest"]),
                 test_manifest=self._manifest(tx, row),
-                authorization=self._load(tx, Authorization, row["authorization_digest"]),
+                authorization=authorization,
                 proposal=proposal,
                 execution=execution,
                 replay=replay,
@@ -528,7 +533,7 @@ class Controller:
                     *objections(answers, proposal.changed_paths, tx.moment),
                 ),
                 created_at=self._stamp(tx.now),
-                expires_at=min(review.expires_at, self._stamp(row["expires_at"])),
+                expires_at=min(review.expires_at, authorization.expires_at, self._stamp(row["expires_at"])),
             )
             tx.sql.execute("DELETE FROM leases WHERE task_id = ?", (task_id,))
             return self._apply(
@@ -545,8 +550,30 @@ class Controller:
     def decide(
         self, task_id: str, operator: Principal, *, packet_digest: str, base_sha: str, accept: bool, reason: str
     ) -> TaskView:
-        """Record a person's decision about the exact packet they read, on the base they observed."""
+        """Record a local decision. Published acceptance requires the publication desk's fresh feedback."""
+        return self._decide(
+            task_id,
+            operator,
+            packet_digest=packet_digest,
+            base_sha=base_sha,
+            accept=accept,
+            reason=reason,
+        )
+
+    def _decide(
+        self,
+        task_id: str,
+        operator: Principal,
+        *,
+        packet_digest: str,
+        base_sha: str,
+        accept: bool,
+        reason: str,
+        publication_feedback: tuple[str, str] | None = None,
+    ) -> TaskView:
         self._require_operator(operator)
+        if accept:
+            self._journal.require_sound()
         event = Event.ACCEPT if accept else Event.REJECT
         with self._journal.transaction() as tx:
             row = self._begin(tx, task_id)
@@ -560,12 +587,14 @@ class Controller:
             self._require_independent(operator, packet.proposal.proposer)
             self._require_independent(operator, packet.review.reviewer)
             if accept:
+                self._live_authorization(tx, row)
                 if tx.moment >= parse_timestamp(packet.expires_at):
                     raise PolicyError(ReasonCode.EXPIRED, "the review packet has expired")
                 if base_sha != candidate.base_sha:
                     raise PolicyError(ReasonCode.IDENTITY_MISMATCH, "the base commit has moved")
                 tx.get(candidate.patch_digest)
                 check_review(packet.review, packet.execution, candidate, tx.moment)
+                self._check_publication_acceptance(tx, row, packet_digest, operator, publication_feedback)
             decision = Decision(
                 task_id=task_id,
                 packet_digest=packet_digest,
@@ -573,10 +602,47 @@ class Controller:
                 decided_by=operator,
                 verdict="accepted" if accept else "rejected",
                 reason=reason,
-                integration=packet.integration,
+                integration=Integration.MOCK if row["mock"] else packet.integration,
                 decided_at=self._stamp(tx.now),
             )
             return self._apply(tx, row, event, operator, [packet_digest], decision_digest=tx.put(decision.canonical()))
+
+    def _check_publication_acceptance(
+        self,
+        tx: Transaction,
+        row: sqlite3.Row,
+        packet_digest: str,
+        operator: Principal,
+        observation: tuple[str, str] | None,
+    ) -> None:
+        task_id = row["task_id"]
+        if (
+            tx.sql.execute(
+                "SELECT 1 FROM effects WHERE task_id = ? AND kind IN ('branch', 'commit', 'pull', 'notice') LIMIT 1",
+                (task_id,),
+            ).fetchone()
+            is None
+        ):
+            return
+        if observation is None:
+            raise PolicyError(
+                "publication_feedback_required", "accept this published packet through the publication desk"
+            )
+        feedback, request = observation
+        latest = tx.sql.execute(
+            "SELECT json_extract(body, '$.refs[0]'), json_extract(body, '$.refs[1]')"
+            " FROM events WHERE task_id = ? AND json_extract(body, '$.event') = 'feedback_read'"
+            " ORDER BY sequence DESC LIMIT 1",
+            (task_id,),
+        ).fetchone()
+        if latest is None or tuple(latest) != (feedback, packet_digest):
+            raise PolicyError("feedback_changed", "newer feedback arrived before the decision")
+        proof = self._load(tx, Feedback, feedback)
+        if proof.observation_digest is None or proof.outcome != "person_decides" or not proof.independent_approvals:
+            raise PolicyError(
+                "publication_review_incomplete", "required checks and independent approval must be current"
+            )
+        self._note(tx, row, "publication_acceptance", operator, [packet_digest, proof.head_sha, feedback, request])
 
     # Stopping and recovering -------------------------------------------------------------------------------------
 

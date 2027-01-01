@@ -126,10 +126,13 @@ class LocalForge:
         self._mine(repo)
         return Seen(tuple(self._reviews.get(number, ())))
 
-    def create_branch(self, repo: str, branch: str, commit_sha: str) -> None:
+    def create_branch(
+        self, repo: str, branch: str, commit_sha: str, still_allowed: Callable[[], object] = lambda: None
+    ) -> None:
         with self._write(repo, "create_branch"):
             if self.head(repo, branch) is not None:
                 raise PolicyError(ReasonCode.CONFLICT, "the branch exists")
+            still_allowed()
             _git(self.repository, "update-ref", f"refs/heads/{branch}", commit_sha, _ZERO)
 
     def commit(
@@ -151,14 +154,24 @@ class LocalForge:
             _git(self.repository, "update-ref", f"refs/heads/{branch}", new, parent)
             return new
 
-    def open_draft(self, repo: str, branch: str, base: str, title: str, body: str) -> int:
+    def open_draft(
+        self,
+        repo: str,
+        branch: str,
+        base: str,
+        title: str,
+        body: str,
+        still_allowed: Callable[[], object] = lambda: None,
+    ) -> int:
         with self._write(repo, "open_draft"):
             if any(pull.branch == branch for pull in self._pulls.values()):
                 raise PolicyError(ReasonCode.CONFLICT, "the branch already has an open pull request")
+            still_allowed()
             return self._open(branch, base, self.identity, body, draft=True)
 
-    def comment(self, repo: str, number: int, body: str) -> None:
+    def comment(self, repo: str, number: int, body: str, still_allowed: Callable[[], object] = lambda: None) -> None:
         with self._write(repo, "comment"):
+            still_allowed()
             self._comments[number].append((self.identity, body))
 
     # What other people and services do ---------------------------------------------------------------------------
