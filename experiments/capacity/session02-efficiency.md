@@ -52,7 +52,11 @@ count execution in a separate pass and are the primary comparison.
 The exact base binary used 15,199 instructions with 1,000 active jobs and 151,324 with 10,000. The same-file scan
 arm includes the explicit sort and null predicates in the new SQL. Index overhead grows with indexed active
 jobs. Initial index creation still visits the table, and processing an actual burst of expirations remains
-proportional to the number expiring.
+proportional to the number expiring. In a separate in-memory run where all 10,000 start deadlines were due,
+SQLite used about 1.28 million instructions with the scan and 1.79 million with the indexes, including updates
+to the job state and audit log. Both completed exactly 10,000 transitions with the same event digest, and the next
+sweep processed zero. The indexes favor frequent checks with few due jobs and add write and ordering work to
+large synchronized bursts.
 
 Planning-only comparisons covered 16, 256 and 64 items at 512, 4,096 and 65,536 characters per item,
 respectively. Both arms used the same synthetic texts, 101 timed rounds per case, and traced Python allocations
@@ -87,6 +91,7 @@ runs a same-file control with the three new indexes removed, after compacting ea
 ```bash
 export PYTHONPATH="$PWD/src:$PWD/tests"
 uv run python -m inference.benchmark_queue_deadlines
+uv run python -m inference.benchmark_queue_deadlines --burst
 uv run python -m inference.benchmark_batch_planning
 uv run python -m inference.benchmark_advanced context
 uv run python -m inference.benchmark_queue_selectivity --histories 1000 10000 100000
