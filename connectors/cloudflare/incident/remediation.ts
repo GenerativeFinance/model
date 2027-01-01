@@ -51,6 +51,19 @@ const LADDER: Readonly<Record<Cause | "undetermined", { readonly steps: readonly
   undetermined: { steps: ["collect_missing_evidence", "review_competing_explanations"], withheld: "cause_not_determined" },
 };
 
+/** More concurrency needs a fresh backlog, a sound consumer, and no competing monitored use of the queue. */
+export function queueChangeHold(snapshot: Snapshot, ref: string): "shared_queue" | "queue_consumer_evidence_incomplete" | null {
+  const facts = snapshot.services.get(ref);
+  const queue = facts?.spec.kind === "worker" ? facts.spec.policy.queue : null;
+  if (!queue || !facts) return "queue_consumer_evidence_incomplete";
+  if ([...snapshot.services].some(([name, { spec }]) => name !== ref && spec.kind === "worker" && spec.policy.queue?.ref === queue.ref)) return "shared_queue";
+  const checks = facts.verdict.checks;
+  if (!checks.some((c) => c.name === "queue" && c.result === "degraded") ||
+    !["availability", "probe"].every((name) => checks.some((c) => c.name === name && c.result === "ok")) ||
+    checks.some((c) => c.name.startsWith("dependency:") && c.result !== "ok")) return "queue_consumer_evidence_incomplete";
+  return null;
+}
+
 function proposeChange(file: CaseFile, snapshot: Snapshot, declared: DeclaredService | undefined, release: string | null): Change | null {
   const leading = file.diagnosis.leading;
   if (!leading || !declared || declared.ref !== leading.ref) return null;
@@ -85,11 +98,12 @@ export function planRemediation(file: CaseFile, fingerprint: string, snapshot: S
   const cause = leading?.cause ?? "undetermined";
   const mine = leading ? declared.get(leading.ref) : undefined;
   const release = leading?.cause === "release" ? releaseVersion(snapshot, leading.ref, file.symptoms) : null;
-  const change = proposeChange(file, snapshot, mine, release);
+  const queueHold = leading?.cause === "queue_congestion" ? queueChangeHold(snapshot, leading.ref) : null;
+  const change = queueHold === null ? proposeChange(file, snapshot, mine, release) : null;
   const { steps, withheld } = LADDER[cause];
   const body = {
-    case: fingerprint, cause, change, withheld: change ? null : cause === "release" && release === null ? "release_revision_unconfirmed" : withheld,
-    baseline: digest(mine ?? null), steps,
+    case: fingerprint, cause, change, withheld: change ? null : cause === "release" && release === null ? "release_revision_unconfirmed" : queueHold ?? withheld,
+    baseline: digest(mine ?? null), steps: queueHold === null ? steps : ["verify_queue_consumer_inventory", "check_downstream_capacity", "observe_two_windows"],
     tests: change ? ["declared_state_validates", "fixture_reproduces_symptom", "simulation_removes_symptom", "no_other_service_changes"] : [],
     rollback: change ? [`restore_${change.kind.slice(4)}_to_recorded_value`, "observe_two_windows"] : [],
     owner, risk: change === null ? "none" : change.kind === "set_concurrency" ? "low" : "high",

@@ -1,6 +1,6 @@
 import { DAY, HOUR, MINUTE, SignalError, byText, must, type Window } from "../metrics/basics.ts";
 import { assessHealth, type BindingState, type HealthPolicy, type HealthState, type HealthVerdict, type Probe } from "../metrics/health.ts";
-import { query, slice, type CallBudget, type Clock, type Series, type SignalPort, type Usage } from "../metrics/query.ts";
+import { peak, query, slice, type CallBudget, type Clock, type Series, type SignalPort, type Usage } from "../metrics/query.ts";
 import { deploymentReading, isAvailable, queueReading, type DeploymentReading, type QueueReading, type ReadPort, type ReleaseStatus, type Unavailable } from "../metrics/readings.ts";
 import { authorize, permits, type Scope } from "../metrics/scope.ts";
 import { TYPICAL_DELAY, type DatasetSettings, type TemplateId } from "../metrics/templates.ts";
@@ -34,6 +34,25 @@ export interface ServiceFacts {
   readonly queue: QueueReading | Unavailable | null;
   readonly deployment: DeploymentReading | Unavailable | null;
   readonly usageAnomalies: { readonly found: readonly Anomaly[]; readonly undecided: number } | null;
+  readonly runtime?: RuntimeEvidence;
+}
+
+interface RuntimePeak {
+  readonly peak: ReturnType<typeof peak>;
+  readonly coverageBps: number;
+  readonly sampling: Series["sampling"];
+  readonly reason: Series["reason"];
+}
+
+export interface RuntimeEvidence {
+  readonly window: Window;
+  readonly cpu: RuntimePeak;
+  readonly wall: RuntimePeak;
+}
+
+function runtimePeak(series: Series | undefined): RuntimePeak {
+  return series ? { peak: peak(series), coverageBps: series.coverageBps, sampling: series.sampling, reason: series.reason }
+    : { peak: null, coverageBps: 0, sampling: "unknown", reason: "not_reported" };
 }
 
 export interface Snapshot {
@@ -114,6 +133,7 @@ export async function observe(scope: Scope, specs: readonly ServiceSpec[], ports
   const missing = (ref: string): Unavailable => ({ ref, observedAt: now, unavailable: "budget_or_transport" });
   const services = new Map<string, ServiceFacts>();
   const states = new Map<string, HealthState>();
+  const slow = new Map<string, Series>();
   for (const spec of ordered(specs)) {
     const probe = await once(() => ports.probe(spec.checkId), null);
     if (spec.kind === "external") {
@@ -130,7 +150,7 @@ export async function observe(scope: Scope, specs: readonly ServiceSpec[], ports
     const { policy, ref } = spec;
     const volume = await read(ref, "worker_volume", day);
     const requests = must(volume[0], "requests"), errors = must(volume[1], "errors");
-    const duration = policy.latency ? await read(ref, "worker_duration", window) : [];
+    const duration = policy.latency ? (await read(ref, "worker_duration", window)).find((s) => s.statistic === "p99") : undefined;
     const queueRule = policy.queue;
     const queue = queueRule ? await once(() => queueReading(scope, queueRule.ref, ports.reads, now), missing(queueRule.ref)) : null;
     const deployment = await once(() => deploymentReading(scope, ref, ports.reads, now), missing(ref));
@@ -138,9 +158,10 @@ export async function observe(scope: Scope, specs: readonly ServiceSpec[], ports
     const samples = await once(() => ports.usage(ref), null);
     const verdict = assessHealth(policy, {
       now, requests: slice(requests, window), errors: slice(errors, window), status: null,
-      latency: duration.find((s) => s.statistic === "p99") ?? null,
+      latency: duration ?? null,
       budgetRequests: requests, budgetErrors: errors, probe, queue, deployment, review: ports.review(ref), bindings, dependencies: states,
     });
+    if (duration && verdict.checks.some((check) => check.name === "latency" && check.result === "degraded")) slow.set(ref, duration);
     states.set(ref, verdict.state);
     const hour = Math.floor(now / HOUR) * HOUR;
     services.set(ref, {
@@ -149,6 +170,11 @@ export async function observe(scope: Scope, specs: readonly ServiceSpec[], ports
     });
   }
   const timeline = await collectTimeline(scope, { from: now - EVENT_PERIOD, to: now }, ports.events, now, regions, takeRead);
+  // Read diagnostic CPU only after the primary signals and event streams have used their share of the budget.
+  for (const [ref, duration] of slow) {
+    const cpu = (await read(ref, "worker_cpu", window)).find((series) => series.statistic === "p99");
+    services.set(ref, { ...must(services.get(ref), "worker_not_observed"), runtime: { window, cpu: runtimePeak(cpu), wall: runtimePeak(duration) } });
+  }
   return { project: scope.project, env: scope.env, at: now, window, services, timeline, usage: { calls, bytes, retries } };
 }
 

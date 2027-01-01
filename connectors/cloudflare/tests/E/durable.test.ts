@@ -45,6 +45,8 @@ async function together(folder: string, job: string, each: readonly (readonly st
   writeFileSync(gate, "");
   return Promise.all(running);
 }
+function breakBudget(): never { throw new Error("disk"); }
+
 const effectsIn = (folder: string): string[] => (existsSync(join(folder, "effects")) ? readFileSync(join(folder, "effects"), "utf8").trim().split("\n") : []);
 
 test("of four processes with the same three requests, one starts each", () => inFolder(async (folder) => {
@@ -238,7 +240,7 @@ test("a restart keeps the money and the calls that were used, and a stop", () =>
   });
   await next((g) => { assert.deepEqual([g.stopped, g.reserve("c", usd("0"), 1, NOW)], ["cost_above_reservation", { granted: false, reason: "shut_down" }]); });
   await next((g) => { assert.deepEqual([g.stopped, text(g.spent(NOW))], [null, "0.5"]); }, { approval: "newer" });
-  const broken = new BudgetGuard(policy, { update: () => { throw new Error("disk"); } });
+  const broken = new BudgetGuard(policy, { readBudget: breakBudget, update: breakBudget });
   assert.deepEqual(broken.reserve("a", usd("0"), 1, NOW), { granted: false, reason: "memory_unavailable" });
 }));
 
@@ -250,7 +252,7 @@ test("four processes together never go over one budget", () => inFolder(async (f
 
 test("a budget that cannot be read stops the automation before the effect", async () => {
   const store = new MonitorStore(":memory:", OWNER);
-  const s = engineOn(store, { budget: new BudgetGuard({ project: OWNER.project, limit: money("1", "USD"), maxCalls: 5, approval: "a", expiresAt: NOW + DAY }, { update: () => { throw new Error("disk"); } }) });
+  const s = engineOn(store, { budget: new BudgetGuard({ project: OWNER.project, limit: money("1", "USD"), maxCalls: 5, approval: "a", expiresAt: NOW + DAY }, { readBudget: breakBudget, update: breakBudget }) });
   await enable(s.autonomy);
   assert.equal((await s.engine.handle(ask("r1"))).reason, "budget_memory_unavailable");
   assert.deepEqual([s.runs, s.autonomy.haltedBy], [[], "ledger"]);
@@ -394,4 +396,27 @@ test("a failed patrol write returns only the halt, and a restarted observer keep
   const after = await observer(reopened).round(2, "sick");
   assert.deepEqual([after.state, after.cause, after.cases.length, after.effects], ["halted", "ledger", 0, 0]);
   reopened.close();
+}));
+
+test("shadow budget reads and refusals leave an earlier approval's halt intact after restart", () => inFolder(async (folder) => {
+  const path = join(folder, "m.db"), dollars = money("1", "USD");
+  const policy = { project: OWNER.project, limit: dollars, maxCalls: 1, approval: "current", expiresAt: NOW + DAY };
+  const initial = new MonitorStore(path, OWNER);
+  const original = new BudgetGuard(policy, initial);
+  assert.deepEqual(original.reserve("started", dollars, 1, NOW), { granted: true, id: "started" });
+  original.shutDown("review_required");
+  initial.close();
+  const observing = new MonitorStore(path, OWNER);
+  const other = new BudgetGuard({ ...policy, approval: "candidate" }, observing);
+  assert.equal(text(other.spent(NOW)), "1");
+  assert.equal(other.stopped, null);
+  assert.deepEqual(other.preview("shadow", dollars, 1, NOW), { granted: false, reason: "calls_exhausted" });
+  assert.deepEqual(other.reserve("refused", dollars, 1, NOW), { granted: false, reason: "calls_exhausted" });
+  observing.close();
+  const reopened = new MonitorStore(path, OWNER);
+  try {
+    const guard = new BudgetGuard(policy, reopened);
+    assert.deepEqual([guard.stopped, guard.preview("repeat", dollars, 1, NOW)], ["review_required", { granted: false, reason: "shut_down" }]);
+    reopened.verify();
+  } finally { reopened.close(); }
 }));

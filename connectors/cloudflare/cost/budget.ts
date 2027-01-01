@@ -22,7 +22,8 @@ interface Entry {
 
 /** Keeps the use of a budget beyond the end of a process. `update` reads, decides and writes in one step for all processes. */
 export interface BudgetMemory {
-  update<T>(work: (body: string | null) => { readonly body: string; readonly result: T }): T;
+  readBudget(): string | null;
+  update<T>(work: (body: string | null) => { readonly body?: string; readonly result: T }): T;
 }
 
 interface Kept {
@@ -56,13 +57,18 @@ export class BudgetGuard {
   }
 
   /** One step: what every process used so far, the change, and the result on the disk. */
-  #shared<T>(work: () => T): T {
+  #shared<T>(work: () => T, changed: (result: T) => boolean = () => true): T {
     if (!this.#memory) return work();
     return this.#memory.update((body) => {
       this.#read(body);
       const result = work();
-      return { body: this.#text(), result };
+      return changed(result) ? { body: this.#text(), result } : { result };
     });
+  }
+
+  #inspect<T>(work: () => T): T {
+    if (this.#memory) this.#read(this.#memory.readBudget());
+    return work();
   }
 
   #read(body: string | null): void {
@@ -84,11 +90,11 @@ export class BudgetGuard {
   }
 
   get stopped(): string | null {
-    return this.#shared(() => this.#stopped);
+    return this.#inspect(() => this.#stopped);
   }
 
   spent(now: number): Money {
-    return this.#shared(() => this.#spent(now));
+    return this.#inspect(() => this.#spent(now));
   }
 
   #spent(now: number): Money {
@@ -107,7 +113,10 @@ export class BudgetGuard {
   }
 
   #admit(id: string, cost: Money | null, calls: number, now: number, reserve: boolean): Reservation {
-    try { return this.#shared(() => this.#check(id, cost, calls, now, reserve)); } catch (error) {
+    try {
+      return reserve ? this.#shared(() => this.#check(id, cost, calls, now, true), (result) => result.granted)
+        : this.#inspect(() => this.#check(id, cost, calls, now, false));
+    } catch (error) {
       // Use that cannot be read is not zero.
       if (!this.#memory || (error instanceof SignalError && error.code === "conflict")) throw error;
       return { granted: false, reason: "memory_unavailable" };

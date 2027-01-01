@@ -311,10 +311,12 @@ export class MonitorStore implements ReceiptPort, LeaseStore, HaltMemory, Patrol
     return String(row["body"]);
   }
 
-  update<T>(work: (body: string | null) => { readonly body: string; readonly result: T }): T {
+  readBudget(): string | null { return this.#look(() => this.#used()); }
+
+  update<T>(work: (body: string | null) => { readonly body?: string; readonly result: T }): T {
     return this.#atomic(() => {
       const before = this.#used(), { body, result } = work(before);
-      if (body !== before) {
+      if (body !== undefined && body !== before) {
         this.#db.prepare("INSERT INTO budget VALUES (1, ?) ON CONFLICT (one) DO UPDATE SET body = excluded.body").run(body);
         this.#db.prepare("UPDATE anchor SET budget = ?").run(digest(body));
       }

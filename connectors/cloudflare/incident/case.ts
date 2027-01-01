@@ -1,6 +1,6 @@
 import { DAY, SignalError, digest, stamp } from "../metrics/basics.ts";
 import { diagnose, type Diagnosis } from "./causes.ts";
-import { deploymentOf, type Snapshot } from "./observe.ts";
+import { deploymentOf, type RuntimeEvidence, type Snapshot } from "./observe.ts";
 import { group, securityWindow, suppress, symptoms, type Alert, type Group } from "./symptoms.ts";
 
 export interface CaseFile {
@@ -15,6 +15,7 @@ export interface CaseFile {
   readonly diagnosis: Diagnosis;
   readonly timeline: readonly { readonly at: string; readonly what: string; readonly ref: string; readonly version?: string; readonly kind: "observation" }[];
   readonly gaps: Snapshot["timeline"]["gaps"];
+  readonly runtime?: readonly { readonly ref: string; readonly evidence: RuntimeEvidence }[];
   readonly nextSteps: readonly string[];
   readonly evidence: string;
 }
@@ -40,21 +41,26 @@ function caseFile(snapshot: Snapshot, members: Group): CaseFile {
   }
   const lines = [
     ...members.symptoms.flatMap((s) => (s.onset === null ? [] : [{ at: s.onset, what: `symptom_${s.kind}`, ref: s.ref, version: null }])),
-    ...snapshot.timeline.entries.filter((e) => e.code !== "ok" && !e.skewed && e.observedTime <= snapshot.at && related.has(e.ref))
+    ...snapshot.timeline.entries.filter((e) => e.code !== "ok" && !e.skewed && e.observedTime <= snapshot.at && e.eventTime < snapshot.at && related.has(e.ref))
       .map((e) => ({ at: e.eventTime, what: `${e.category}_${e.code}`, ref: e.ref, version: e.version })),
   ].sort((a, b) => a.at - b.at);
   // The first of each run of equal lines says when it began. Repeats add nothing.
   const distinct = lines.filter((line, i) => i === 0 || lines[i - 1]?.what !== line.what || lines[i - 1]?.ref !== line.ref || lines[i - 1]?.version !== line.version);
   const steps = [diagnosis.leading, ...diagnosis.alternatives].flatMap((h) => (h && !h.ruledOut ? [`${h.nextStep}:${h.ref}`] : []));
   const reads = snapshot.timeline.gaps.flatMap((g) => (g.next ? [g.next] : []));
+  const runtime = members.refs.flatMap((ref) => {
+    const evidence = snapshot.services.get(ref)?.runtime;
+    return evidence ? [{ ref, evidence }] : [];
+  });
+  const runtimeReads = runtime.map(({ ref }) => `compare_cpu_and_wall_latency:${ref}`);
   return {
     fingerprint: digest({ project: snapshot.project, env: snapshot.env, refs: members.refs, kinds: [...new Set(members.symptoms.map((s) => s.kind))].sort() }).slice(0, 32),
     project: snapshot.project, env: snapshot.env, at: snapshot.at,
     disposition: only ? (diagnosis.leading?.cause === "telemetry_delay" ? "telemetry" : "undetermined") : "incident",
     refs: [root, ...members.refs.filter((r) => r !== root)], symptoms: members.symptoms, diagnosis,
     timeline: distinct.slice(0, MOST_LINES).map((l) => ({ at: stamp(l.at), what: l.what, ref: l.ref, ...(l.version === null ? {} : { version: l.version }), kind: "observation" })),
-    gaps: snapshot.timeline.gaps, nextSteps: [...new Set([...steps.slice(0, 3), ...reads])],
-    evidence: digest({ timeline: snapshot.timeline.digest, deployments: [...related].sort().map((ref) => [ref, deploymentOf(snapshot.services.get(ref))]), verdicts: members.refs.map((r) => snapshot.services.get(r)?.verdict.digest ?? null), symptoms: members.symptoms.map((s) => s.digest) }),
+    gaps: snapshot.timeline.gaps, ...(runtime.length ? { runtime } : {}), nextSteps: [...new Set([...steps.slice(0, 3), ...runtimeReads, ...reads])],
+    evidence: digest({ timeline: snapshot.timeline.digest, deployments: [...related].sort().map((ref) => [ref, deploymentOf(snapshot.services.get(ref))]), verdicts: members.refs.map((r) => snapshot.services.get(r)?.verdict.digest ?? null), symptoms: members.symptoms.map((s) => s.digest), ...(runtime.length ? { runtime } : {}) }),
   };
 }
 

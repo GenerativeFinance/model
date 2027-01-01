@@ -354,3 +354,61 @@ test("good health with the usage spike still there is not a recovery", async () 
   assert.deepEqual(await check(false), { result: "not_recovered", reasons: ["worker-c:usage_spike"], simulated: true });
   assert.equal((await check(true)).result, "recovered");
 });
+
+test("a deployment after a complete failed bucket cannot explain that onset", async () => {
+  const of = spec({ faults: [{ kind: "release", ref: "worker-c", ago: 60, share: 3_000 }] });
+  const { snapshot, file } = await open(of);
+  const facts = snapshot.services.get("worker-c")!;
+  assert.ok(facts.deployment && "deployments" in facts.deployment);
+  const firstBad = file.symptoms.find((s) => s.kind === "errors")!.onset!;
+  const [fresh, ...rest] = facts.deployment.deployments;
+  const late = { ...fresh!, at: firstBad + facts.requests!.bucketMs };
+  const changed = { ...snapshot, services: new Map([...snapshot.services, ["worker-c", { ...facts, deployment: { ...facts.deployment, deployments: [late, ...rest] } }]]) };
+  const result = review(changed).cases[0]!;
+  assert.notEqual(result.diagnosis.leading?.cause, "release");
+  assert.equal(planRemediation(result, result.fingerprint, changed, declaredOf(of), "operations").change, null);
+});
+
+test("an earlier usage spike remains a competing explanation without moving the release error onset", async () => {
+  const { file, plan } = await open(spec({ faults: [
+    { kind: "usage", ref: "worker-c", ago: 180 }, { kind: "release", ref: "worker-c", ago: 60, share: 3_000 },
+  ] }));
+  assert.deepEqual([file.diagnosis.leading?.cause, plan.change?.kind], ["release", "set_version"]);
+  assert.ok(file.diagnosis.alternatives.some((h) => h.cause === "usage_growth" && !h.ruledOut));
+});
+
+test("a shared backlog and an unavailable consumer both hold a concurrency recommendation", async () => {
+  const of = spec({ faults: [{ kind: "queue", ref: "worker-b", ago: 50 }] });
+  const { snapshot, file, plan } = await open(of);
+  assert.deepEqual([file.diagnosis.leading?.cause, plan.change?.kind], ["queue_congestion", "set_concurrency"]);
+  const worker = snapshot.services.get("worker-b")!, other = snapshot.services.get("worker-c")!;
+  assert.ok(worker.spec.kind === "worker" && other.spec.kind === "worker");
+  const shared = { ...other, spec: { ...other.spec, policy: { ...other.spec.policy, queue: worker.spec.policy.queue } } };
+  const missingProbe = { ...worker, verdict: { ...worker.verdict, checks: worker.verdict.checks.filter(({ name }) => name !== "probe") } };
+  for (const [ref, facts, reason] of [["worker-c", shared, "shared_queue"], ["worker-b", missingProbe, "queue_consumer_evidence_incomplete"]] as const) {
+    const changed = { ...snapshot, services: new Map([...snapshot.services, [ref, facts]]) };
+    const held = planRemediation(file, file.fingerprint, changed, declaredOf(of), "operations");
+    assert.deepEqual([held.change, held.withheld, held.executed], [null, reason, false]);
+    assert.ok(held.steps.includes("verify_queue_consumer_inventory"));
+  }
+});
+
+test("an incident records CPU and wall-clock measurements as separate bounded observations", async () => {
+  const { snapshot } = await open(spec({ faults: [], wallP99Us: 80_000 }));
+  const file = review(snapshot).cases.find((entry) => entry.refs.includes("worker-c"))!;
+  const runtime = file.runtime?.find(({ ref }) => ref === "worker-c")?.evidence;
+  assert.ok(runtime?.cpu.peak && runtime.cpu.peak.value < 16_000);
+  assert.equal(runtime.wall.peak?.value, 80_000);
+  assert.deepEqual(runtime.window, snapshot.window);
+  assert.equal(file.diagnosis.established, false);
+  assert.ok(file.nextSteps.includes("compare_cpu_and_wall_latency:worker-c"));
+  const plan = planRemediation(file, file.fingerprint, snapshot, declaredOf(spec({ faults: [] })), "operations");
+  assert.match(draftIssue(file, file.fingerprint, plan, REPO, true).body, /Highest observed bucket p99 for CPU.*Wall duration 80000 microseconds/);
+  const world = new World(spec({ faults: [], wallP99Us: 80_000 }));
+  const maxCalls = snapshot.usage.calls - 3;
+  const limited = await observe(scope(), world.specs(), world, world.clock, { ...LIMIT, maxCalls, deadline: NOW + 30_000 }, REGIONS);
+  const facts = limited.services.get("worker-c")!;
+  assert.equal(limited.usage.calls, maxCalls);
+  assert.equal(facts.verdict.state, "degraded");
+  assert.deepEqual([facts.runtime?.cpu.peak, facts.runtime?.cpu.reason, facts.runtime?.wall.peak?.value], [null, "budget_exhausted", 80_000]);
+});
