@@ -129,11 +129,15 @@ record scopes, the first import asks for the same decision (`scope_not_recorded`
    malware or spam, and the import never overrides that), `source_too_large` (more than Google exports),
    `source_not_downloadable` or `source_gone`. A quota, a rate limit or a reason this version does not know stops the
    import, and the previous generation stays, without the files that step 1 stopped.
+   Partial HTTP bodies and inconsistent duplicate metadata stop the attempt as provider errors. A definite refusal,
+   including a digest mismatch, makes that exact Drive revision stale immediately, even if another request later fails.
 4. **Check again.** Verify the current metadata of accepted files and the path from each folder to the configured
    root. A file from a listing that names a different parent, or a file whose folder moved out of scope, is refused.
    Newly read files also get a metadata check before the body is opened. Folder checks are shared within each pass.
-5. **Publish.** In one transaction, remove and add only the files that differ. An interruption before this point leaves
-   the previous generation, without the files that step 1 stopped.
+5. **Publish.** In one index transaction, remove and add only the files that differ. Recheck rights and renew the
+   research freshness of verified revisions at the end of publication. A metadata-only listing or an interrupted
+   download cannot extend the prior freshness window. A retry at the same timestamp records no duplicate freshness
+   events. A dry run checks metadata and permissions without certifying the file body or extending freshness.
 
 A repeat with the same result keeps the same generation and manifest. Two imports at once cannot overwrite each other:
 the second one to finish gets `concurrent_import`. So does an import whose text was purged or cleared meanwhile. Run it
@@ -142,10 +146,12 @@ again.
 `DriveIndex.generation(alias)` names what answers now. Its `identity` differs when the content, the scope, the admission
 policy, the guard or the previous generation differs. It is private, like the scope, and never part of a public manifest.
 
-The index and the research store are two databases. The research store is always written first, so a crash between them
-makes less available, never more. The index also remembers the state of the research store at its import. If an older
-copy of that store is put back, answers stop with `research_store_older_than_import` until the next import. **A withdrawal
-recorded after the last import and lost with such a copy cannot be noticed.**
+The index and the research store use separate transactions. A crash after the research commit and before the index
+commit leaves the prior index generation and may retain renewed freshness for revisions whose content, final scope and
+rights were checked. A definite denial can already have made the old revision unavailable. The index remembers the
+research audit head at publication. If the restored research copy lacks that head, answers stop with
+`research_store_older_than_import` until the next import. Detecting loss of a later withdrawal requires retaining a
+trusted checkpoint from after that withdrawal.
 
 ### What an import costs
 
@@ -189,6 +195,20 @@ At 100,000 chunks, metadata calls rose from 2,002 to 3,006 for the first import 
 refresh. At each size an unchanged refresh parsed zero files and wrote one index row. Editing one file parsed one file.
 Both implementations wrote the same number of index rows and occupied the same database space in these runs. Single runs
 on a shared cloud instance include timing variation and exclude network latency.
+
+The freshness checks were replayed against model revision `699019d6e04992da2be629201796fd5bb1ca2e40` on
+disk-backed temporary storage. The clock stayed fixed between refreshes so this measures duplicate writes.
+
+| Synthetic chunks | First import, baseline → candidate | Unchanged refresh, baseline → candidate | One file edited, baseline → candidate | Unchanged research rows written | Edited research rows written |
+|---|---:|---:|---:|---:|---:|
+| 1,000 | 2.890 → 1.831 s | 0.177 → 0.049 s | 0.364 → 0.453 s | 20 → 0 | 24 → 2 |
+| 10,000 | 36.444 → 21.800 s | 0.161 → 0.058 s | 0.330 → 0.236 s | 200 → 0 | 204 → 2 |
+| 100,000 | 303.370 → 184.410 s | 3.235 → 0.695 s | 2.430 → 1.019 s | 2,000 → 0 | 2,004 → 2 |
+
+Both versions parsed zero files on an unchanged refresh and one file on an edit. At 100,000 chunks the candidate
+peaked at 77 MiB RSS and used 182.4 MiB across the two databases after the edit, compared with 78 MiB and 183.7 MiB.
+Freshness windows that advance with time still require writes for verified revisions. All elapsed times were measured
+on a shared host running other checks and exclude live Drive latency.
 
 ## Locations and formats
 

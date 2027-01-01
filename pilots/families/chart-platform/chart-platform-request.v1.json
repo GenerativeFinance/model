@@ -1,0 +1,24 @@
+{
+  "budget_ms": 10000,
+  "contract": "gefi.model.chart-explain-request.v1",
+  "model_id": "GF-M38",
+  "model_version": "synthetic-1",
+  "origin": {
+    "digest": "8e4bc76a6b76479301e94d92e40fdec921964e9bce64e16d9d2c48eae942bf93",
+    "id": "recording",
+    "kind": "recorded_view"
+  },
+  "question": "Calculate the change in cash from first row to 2026-02-01",
+  "request_id": "GF-M38",
+  "rows": {
+    "start": 0,
+    "stop": 3
+  },
+  "series": [
+    "cash"
+  ],
+  "view": {
+    "digest": "cfc81ffd9c8445ea0cbbfca36798993ebb5f799c6f1a73cb77a4f349c115ca65",
+    "id": "recording"
+  }
+}

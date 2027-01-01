@@ -117,8 +117,8 @@ def investigate(
             withheld_lessons=tuple(withheld[:32]), integration=Integration.MOCK if mocked else Integration.INTEGRATED,
         )  # fmt: skip
 
-    if bad_index.commit != git.commit(bad):
-        return close("abstained", "index_of_another_commit", "The index is not of the failing commit.")
+    if bad_index.commit != bad or bad_index.repo.casefold() != REPOSITORY.casefold():
+        return close("abstained", "index_of_another_commit", "The index is not of the failing repository and commit.")
     try:
         check_cutoff(git, symptom.seen_at, [bad, *([good] if good else [])])
     except CutoffError as error:
@@ -129,6 +129,11 @@ def investigate(
         return close("abstained", "base_unavailable", "No commit is known to have passed this check.")
     try:
         git.commit(good)
+        if good_index is not None and (good_index.commit, good_index.repo.casefold()) != (
+            good,
+            bad_index.repo.casefold(),
+        ):
+            return close("abstained", "index_of_another_commit", "The comparison index is not of the last good commit.")
         ancestor = git.is_ancestor(good, bad)
         changes = git.changes(good, bad)
         git.blobs(b for _, b, _ in changes.values() if b)

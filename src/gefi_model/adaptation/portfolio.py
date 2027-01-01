@@ -192,7 +192,13 @@ def _cost(item: Candidate, domain: Domain, before: Effort | None, limits: Limits
 
 
 def decide_portfolio(
-    baseline: Candidate, candidates: Iterable[Candidate], limits: Limits, *, decision_id: str, now: str
+    baseline: Candidate,
+    candidates: Iterable[Candidate],
+    limits: Limits,
+    *,
+    decision_id: str,
+    now: str,
+    eligible: tuple[Domain, ...] = DOMAINS,
 ) -> PortfolioDecision:
     """One decision for each domain. Speed is recorded with the effort, and it never justifies a change."""
     require(baseline.approach == "deterministic_lookup", "baseline_not_deterministic")
@@ -214,6 +220,7 @@ def decide_portfolio(
                 continue
             reasons = [
                 *_standing(item, limits, now),
+                *(["outside_trial_domain"] if domain not in eligible else []),
                 *(["control_evidence_unusable"] if control_unusable else []),
                 *_against(item, domain, present.manifest_digest),
                 *_cost(item, domain, present.effort.get(domain), limits),
