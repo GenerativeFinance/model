@@ -157,19 +157,48 @@ export class Inventory {
     const start = await this.#resolve(ref, "traverse");
     if (start === null) return failure("denied");
     const follow = (kind: EdgeKind): boolean => (edges === undefined ? EDGE_RULES[kind].dependency === "forward" : edges.includes(kind));
+    const { policy, profile, snapshot } = this.#options;
+    const keyOf = (kind: ResourceKind, account: string, zone: string | null, subject: Ref | null): string => JSON.stringify([kind, account, zone, subject]);
+    const decisions = new Map<string, boolean>([[keyOf(start.kind, start.account, start.zone, start.ref), true]]);
+    let limited = false;
+    let withheld = false;
+    const check = async (kind: ResourceKind, account: string, zone: string | null, subject: Ref | null): Promise<boolean> => {
+      const key = keyOf(kind, account, zone, subject);
+      const known = decisions.get(key);
+      if (known !== undefined) return known;
+      if (decisions.size >= MAX_TRAVERSE_NODES + 1) {
+        limited = true;
+        return false;
+      }
+      const allow = await authorized(policy, { project: snapshot.project, profile, action: "traverse", operation: null, kind, account, zone, ref: subject });
+      decisions.set(key, allow);
+      if (!allow) withheld = true;
+      return allow;
+    };
     const walk = await this.graph.traverseWithPolicy(
       ref,
       { direction, follow: (edge) => follow(edge.kind), maxDepth, maxNodes: MAX_TRAVERSE_NODES },
-      (node) => node.ref === ref || this.#may("traverse", node),
+      (node) => check(node.kind, node.account, node.zone, node.ref),
       MAX_TRAVERSE_NODES + 1, // The root has already been checked.
     );
-    const reached = new Set<Ref>([ref, ...walk.visits.map((visit) => visit.node.ref)]);
-    const gaps = this.#options.snapshot.unresolved
-      .filter((item) => reached.has(item.from) && follow(item.edge) && direction === "out")
-      .map((item): PublicGap => ({ code: GAP_FOR_STATUS[item.status], kind: item.targetKind, account: start.account, zone: null, operation: null }));
-    if (direction === "in") gaps.push(...this.#open(evidence(this.graph, start, walk.visits, edges === undefined ? {} : { edges: new Set(edges) })));
-    if (walk.withheld) gaps.push({ code: "target_hidden", kind: start.kind, account: start.account, zone: null, operation: null });
-    if (walk.truncated) gaps.push({ code: "page_limit", kind: start.kind, account: start.account, zone: null, operation: null });
+    const gaps: PublicGap[] = [];
+    if (!walk.truncated) {
+      const missing = direction === "in" ? evidence(this.graph, start, walk.visits, edges === undefined ? {} : { edges: new Set(edges) }) :
+        [start, ...walk.visits.map(({ node }) => node)].flatMap((node) => this.graph.unresolvedFrom(node.ref).filter((item) => follow(item.edge)).map((item): MissingEvidence =>
+          ({ kind: item.targetKind, account: node.account, zone: node.zone, reason: item.status, operation: null, subject: node.ref })));
+      for (const item of missing) {
+        const node = item.subject === null ? undefined : this.graph.node(item.subject);
+        // A coverage check can name a different kind from the resource that owns it. Both scopes must be visible.
+        if (node !== undefined && !(await check(node.kind, node.account, node.zone, node.ref))) {
+          if (limited) break;
+          continue;
+        }
+        if (await check(item.kind, item.account, item.zone, item.subject)) gaps.push(...this.#open([item]));
+        if (limited) break;
+      }
+    }
+    if (withheld || walk.withheld) gaps.push({ code: "target_hidden", kind: start.kind, account: start.account, zone: null, operation: null });
+    if (limited || walk.truncated) gaps.push({ code: "page_limit", kind: start.kind, account: start.account, zone: null, operation: null });
     const visits = walk.visits.map((visit) => ({ resource: card(visit.node), depth: visit.depth, via: visit.path.map((edge) => edge.kind) }));
     return this.#ok({ start: card(start), visits }, null, distinct(gaps), gaps.length === 0);
   }

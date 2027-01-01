@@ -39,7 +39,7 @@ export type EvidenceReason = "absent" | "state_unknown" | "not_recorded" | "expi
 export interface EvidenceRecord extends EvidenceBody {
   readonly digest: string;
 }
-type Source = Pick<History, "stateAt" | "revisionOf" | "versions" | "servingAt" | "maxAgeMs" | "integration" | "numberOf">;
+type Source = Pick<History, "stateAt" | "revisionOf" | "versions" | "versionAt" | "servingEvidenceAt" | "maxAgeMs" | "integration" | "numberOf">;
 export interface EvidenceSubject {
   readonly handle: string;
   readonly kind: string;

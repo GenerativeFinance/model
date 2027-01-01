@@ -340,3 +340,6 @@ To scan through a real transport, map `ProviderRequest { operation, path, query 
 
 Refs #65 and #122. The [capacity report](inventory-capacity.md) records synthetic graph and history costs at four sizes,
 pagination and incremental recovery regressions, and the authority-floor transaction and rollback test.
+
+The [inventory evidence report](inventory-evidence-freshness.md) records bounded authorization for coverage gaps,
+historical Worker and Pages evidence expiry, backup restoration under the current authority floor, and scale measurements.

@@ -34,18 +34,42 @@ const VERSION_READS = ["workers.versions", "workers.deployments"] as const;
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 const numberOf = (node: ResourceNode): number | null => (typeof node.attrs["number"] === "number" ? node.attrs["number"] : null);
 
-export function servingOf(graph: ResourceGraph, ref: Ref): Serving {
+function servingInputs(graph: ResourceGraph, ref: Ref) {
   const node = graph.node(ref);
   if (node === undefined || (node.kind !== "worker" && node.kind !== "pages_project")) throw new InventoryError("invalid", "only a Worker or a Pages project serves code");
-  const nothing = (doubt: ServingDoubt, newest: Ref | null = null): Serving => ({ active: [], newest, doubts: [doubt] });
-  const deployments = graph.neighbours(ref, "out", "serves_via");
-  const [deployment] = deployments;
-  const { cells, gaps, unresolved } = graph.snapshot;
+  const deploymentEdges = graph.edges(ref, "out", "serves_via");
+  const versionEdges = node.kind === "worker" ? graph.edges(ref, "out", "has_version") : [];
+  const deployments = deploymentEdges.map((edge) => graph.node(edge.to)!);
+  const versions = versionEdges.map((edge) => graph.node(edge.to)!);
   const reads: readonly string[] = node.kind === "worker" ? VERSION_READS : ["pages.deployments"];
-  // A version or deployment that was not read could be the one that serves.
-  const own = new Set([ref, ...deployments.map((item) => item.ref)]);
-  const complete = reads.every((operation) => cells.some((cell) => cell.operation === operation && cell.parent === ref && cell.state === "complete"));
-  const readAll = complete && !gaps.some((gap) => gap.subject !== null && own.has(gap.subject) && reads.includes(gap.operation ?? ""));
+  const cells = graph.coverageOf(ref).filter((cell) => reads.includes(cell.operation));
+  return { node, deployments, versions, deploymentEdges, versionEdges, reads, cells };
+}
+
+/** A serving answer depends on the visibility of the deployment itself and the versions it compares. */
+export function observeServing(graph: ResourceGraph, ref: Ref, visible: (node: ResourceNode) => boolean): { serving: Serving | null; observedAt: string | null } {
+  const inputs = servingInputs(graph, ref);
+  const { node, deployments, versions, cells, deploymentEdges, versionEdges } = inputs;
+  if (![node, ...deployments, ...versions].every(visible)) return { serving: null, observedAt: null };
+  const time = (earliest: string, observed: string): string => Date.parse(observed) < Date.parse(earliest) ? observed : earliest;
+  const cellsById = new Map(cells.map((cell) => [cell.id, cell.observedAt]));
+  const observations = [
+    ...cells.map((cell) => cell.observedAt),
+    ...[...deployments, ...versions].map((item) => cellsById.get(item.cell) ?? item.provenance.observedAt),
+    ...[...deploymentEdges, ...versionEdges, ...deployments.flatMap((item) => graph.edges(item.ref, "out", "activates"))].map((edge) => edge.provenance.observedAt),
+  ];
+  return { serving: calculateServing(graph, inputs), observedAt: observations.reduce(time, node.provenance.observedAt) };
+}
+
+export function servingOf(graph: ResourceGraph, ref: Ref): Serving {
+  return calculateServing(graph, servingInputs(graph, ref));
+}
+
+function calculateServing(graph: ResourceGraph, { node, deployments, versions, reads, cells }: ReturnType<typeof servingInputs>): Serving {
+  const nothing = (doubt: ServingDoubt, newest: Ref | null = null): Serving => ({ active: [], newest, doubts: [doubt] });
+  const [deployment] = deployments;
+  const complete = reads.every((operation) => cells.some((cell) => cell.operation === operation && cell.state === "complete"));
+  const readAll = complete && ![node, ...deployments].some(({ ref }) => graph.gapsOf(ref).some((gap) => reads.includes(gap.operation ?? "")));
   if (deployment === undefined || deployments.length > 1) return nothing("active_version_unknown");
 
   if (node.kind === "pages_project") {
@@ -56,7 +80,6 @@ export function servingOf(graph: ResourceGraph, ref: Ref): Serving {
     return failed ? nothing("active_version_unknown") : { active: [{ ref: deployment.ref, number: null, commit, percentage: 100 }], newest: null, doubts };
   }
   if (!readAll) return nothing("versions_not_fully_read");
-  const versions = graph.neighbours(ref, "out", "has_version");
   const numbers = versions.map(numberOf);
   const max = numbers.reduce<number>((best, number) => number === null ? best : Math.max(best, number), -Infinity);
   const newest = numbers.includes(null) || numbers.indexOf(max) < 0 || numbers.indexOf(max) !== numbers.lastIndexOf(max)
@@ -66,7 +89,7 @@ export function servingOf(graph: ResourceGraph, ref: Ref): Serving {
   const percentages = shares.map((edge) => edge.attrs["percentage"]);
   if (shares.some((edge) => !ownVersions.has(edge.to)) || new Set(shares.map((edge) => edge.to)).size !== shares.length ||
     percentages.some((value) => typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) ||
-    unresolved.some((item) => item.from === deployment.ref && item.edge === "activates")) return nothing("active_version_unknown", newest);
+    graph.unresolvedFrom(deployment.ref).some((item) => item.edge === "activates")) return nothing("active_version_unknown", newest);
   const total = (percentages as number[]).reduce((sum, value) => sum + value, 0);
   if (Math.abs(total - 100) > 0.01) return nothing("active_version_unknown", newest);
   const active = shares.filter((edge) => edge.attrs["percentage"] !== 0).map((edge): ServingVersion => {
@@ -98,16 +121,18 @@ export interface ResourceEvidence {
   readonly usable: boolean;
 }
 
-export function resourceEvidence(history: Pick<History, "stateAt" | "revisionOf" | "versions" | "servingAt">, ref: Ref, at: string): ResourceEvidence {
+export function resourceEvidence(history: Pick<History, "stateAt" | "revisionOf" | "versionAt" | "servingEvidenceAt">, ref: Ref, at: string): ResourceEvidence {
   const state = history.stateAt(ref, at);
   const { basis } = state;
   const node = state.status === "present" ? state.node : null;
   const runs = node !== null && (node.kind === "worker" || node.kind === "pages_project");
-  const serving = runs ? history.servingAt(ref, at) : null;
-  const expired = "expired" in state ? state.expired : false;
+  const observed = runs ? history.servingEvidenceAt(ref, at) : null;
+  // Preflight distinguishes resources that run no code from a Worker or Pages project whose serving evidence failed.
+  const serving: Serving | null = runs ? observed?.serving ?? { active: [], newest: null, doubts: ["active_version_unknown"] } : null;
+  const expired = ("expired" in state && state.expired) || observed?.expired === true;
   return {
-    ref, state: state.status, snapshot: basis?.snapshot ?? null, version: basis?.version ?? null, chain: history.versions.find((item) => item.number === basis?.version)?.chain ?? null,
-    observedAt: "observedAt" in state ? state.observedAt : null, expired, configuration: node?.revision ?? null, revision: node === null ? null : history.revisionOf(ref, at), serving,
+    ref, state: state.status, snapshot: basis?.snapshot ?? null, version: basis?.version ?? null, chain: history.versionAt(at)?.chain ?? null,
+    observedAt: observed?.observedAt ?? ("observedAt" in state ? state.observedAt : null), expired, configuration: node?.revision ?? null, revision: node === null ? null : history.revisionOf(ref, at), serving,
     usable: node !== null && !expired && (!runs || (serving !== null && serving.active.length > 0 && !serving.doubts.includes("versions_not_fully_read"))),
   };
 }

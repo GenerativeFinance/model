@@ -1,7 +1,7 @@
 import { compareText } from "./canonical.ts";
 import { InventoryError } from "./errors.ts";
 import { graphProblems, type SnapshotBody } from "./snapshot.ts";
-import { EDGE_RULES, type EdgeKind, type Ref, type ResourceEdge, type ResourceNode } from "./types.ts";
+import { EDGE_RULES, type CoverageCell, type EdgeKind, type Gap, type Ref, type ResourceEdge, type ResourceNode, type UnresolvedReference } from "./types.ts";
 
 export type Direction = "out" | "in";
 
@@ -36,6 +36,10 @@ export class ResourceGraph {
   readonly #out = new Map<Ref, ResourceEdge[]>();
   readonly #in = new Map<Ref, ResourceEdge[]>();
 
+  #coverageByParent?: ReadonlyMap<Ref | null, readonly CoverageCell[]>;
+  #gapsBySubject?: ReadonlyMap<Ref | null, readonly Gap[]>;
+  #unresolvedBySource?: ReadonlyMap<Ref, readonly UnresolvedReference[]>;
+
   constructor(snapshot: SnapshotBody) {
     const [problem] = graphProblems(snapshot);
     if (problem !== undefined) throw new InventoryError("invalid", `graph is not valid: ${problem}`);
@@ -65,6 +69,21 @@ export class ResourceGraph {
     return this.edges(ref, direction, kind)
       .map((edge) => this.#nodes.get(direction === "out" ? edge.to : edge.from))
       .filter((node): node is ResourceNode => node !== undefined);
+  }
+
+  coverageOf(parent: Ref): readonly CoverageCell[] {
+    this.#coverageByParent ??= Map.groupBy(this.snapshot.cells, (cell) => cell.parent);
+    return this.#coverageByParent.get(parent) ?? [];
+  }
+
+  gapsOf(subject: Ref): readonly Gap[] {
+    this.#gapsBySubject ??= Map.groupBy(this.snapshot.gaps, (gap) => gap.subject);
+    return this.#gapsBySubject.get(subject) ?? [];
+  }
+
+  unresolvedFrom(ref: Ref): readonly UnresolvedReference[] {
+    this.#unresolvedBySource ??= Map.groupBy(this.snapshot.unresolved, (link) => link.from);
+    return this.#unresolvedBySource.get(ref) ?? [];
   }
 
   /** Breadth-first walk. Each node is visited once, from the nearest start, so cycles end, and equal inputs give equal order. */

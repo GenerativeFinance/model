@@ -15,7 +15,7 @@ import { ResourceGraph, isDependency, type Direction, type Visit } from "./graph
 import { edgeKey } from "./identity.ts";
 import { evidence, type MissingEvidence } from "./impact.ts";
 import { pictureOf, type Picture, type PictureOptions } from "./infrastructure.ts";
-import { servingOf, type Serving } from "./serving.ts";
+import { observeServing, type Serving } from "./serving.ts";
 import { freeze, graphProblems, verifySnapshot, type Snapshot } from "./snapshot.ts";
 import { EDGE_RULES, type AttrValue, type CoverageCell, type EdgeKind, type Integration, type Ref, type ResourceKind, type ResourceNode } from "./types.ts";
 
@@ -277,13 +277,12 @@ export class History {
     if (state.status !== "present") return null;
     const { graph, observedAt } = this.#load(this.versionAt(at) as Version);
     const { visits, withheld, truncated } = graph.traverse(ref, { direction, follow: isDependency, visible: (node) => !this.#isRevoked(node), ...limits });
-    const refs = new Set([ref, ...visits.map((visit) => visit.node.ref)]);
-    const missing = direction === "in" ? evidence(graph, state.node, visits) : graph.snapshot.unresolved.filter((item) => refs.has(item.from)).map((item): MissingEvidence => {
-      const from = graph.node(item.from) as ResourceNode;
-      return { kind: item.targetKind, account: from.account, zone: from.zone, reason: item.status, operation: null, subject: item.from };
-    });
+    const reached = [state.node, ...visits.map(({ node }) => node)];
+    const missing = direction === "in" ? evidence(graph, state.node, visits) : reached.flatMap((node) =>
+      graph.unresolvedFrom(node.ref).map((item): MissingEvidence =>
+        ({ kind: item.targetKind, account: node.account, zone: node.zone, reason: item.status, operation: null, subject: node.ref })));
     const shown = missing.filter((item) => !this.#isRevoked({ ref: item.subject ?? "", account: item.account }));
-    const expired = [state.node, ...visits.map((visit) => visit.node)].some((node) => this.#isExpired(observedAt.get(node.cell) ?? node.provenance.observedAt, at));
+    const expired = reached.some((node) => this.#isExpired(observedAt.get(node.cell) ?? node.provenance.observedAt, at));
     const hidden = withheld || shown.length < missing.length;
     return {
       basis: state.basis, expired, withheld: hidden, missingEvidence: shown, complete: !expired && !hidden && !truncated && missing.length === 0,
@@ -291,11 +290,22 @@ export class History {
     };
   }
 
-  /** Which code a Worker or Pages project served then. Null when it was not present, or when a part of the answer is revoked. */
+  /** Which code served then, provided the underlying deployment observations can still be used. */
   servingAt(ref: Ref, at: string): Serving | null {
-    if (this.stateAt(ref, at).status !== "present") return null;
-    const serving = servingOf(this.#load(this.versionAt(at) as Version).graph, ref);
-    return serving.active.some((version) => this.#isHidden(version.ref)) || (serving.newest !== null && this.#isHidden(serving.newest)) ? null : serving;
+    return this.servingEvidenceAt(ref, at)?.serving ?? null;
+  }
+
+  /** The expiry of a serving claim is limited by the oldest observation used by it. */
+  servingEvidenceAt(ref: Ref, at: string): { serving: Serving | null; observedAt: string | null; expired: boolean } | null {
+    const state = this.stateAt(ref, at);
+    if (state.status !== "present") return null;
+    const { graph } = this.#load(this.versionAt(at) as Version);
+    const finding = observeServing(graph, ref, (node) => !this.#isRevoked(node));
+    const { observedAt } = finding;
+    if (observedAt === null) return { ...finding, expired: state.expired };
+    const oldest = time(observedAt) < time(state.observedAt) ? observedAt : state.observedAt;
+    const expired = this.#isExpired(oldest, at);
+    return { serving: expired ? null : finding.serving, observedAt: oldest, expired };
   }
 
   /**
@@ -331,7 +341,13 @@ export class History {
     if (state.status !== "present") return null;
     const { graph } = this.#load(this.versionAt(at) as Version);
     const { basis, observedAt, expired } = state;
-    return { ...pictureOf(graph, state.node, { ...options, visible: (node) => !this.#isRevoked(node) }), basis, observedAt, expired };
+    const visible = (node: ResourceNode): boolean => !this.#isRevoked(node);
+    const picture = pictureOf(graph, state.node, { ...options, visible });
+    const servingEvidence = picture.serving === null ? null : this.servingEvidenceAt(ref, at);
+    if (servingEvidence?.expired === true) {
+      return { ...picture, serving: null, open: { ...picture.open, serving: ["expired"] }, basis, observedAt, expired: true };
+    }
+    return { ...picture, basis, observedAt, expired };
   }
 
   /** Every resource in any version that a decision about `subject` covers: itself and what it contained. */
@@ -463,7 +479,8 @@ export class History {
   }
 
   #isExpired(observedAt: string, at: string): boolean {
-    return !(time(at) - time(observedAt) <= this.#options.maxAgeMs);
+    const age = time(at) - time(observedAt);
+    return !(age >= 0 && age <= this.#options.maxAgeMs);
   }
 
   #begin(next: Snapshot, version: number): void {
