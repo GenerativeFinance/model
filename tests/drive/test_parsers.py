@@ -4,18 +4,23 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
 
 import pytest
-from drive_support import World
+from drive_support import NOTE, World
+from knowledge_support import refuses
 
 import gefi_model.adapters.drive.parsers as parsers
 from gefi_model.adapters.drive.chunks import MAX_CHARS, chunk, warnings
+from gefi_model.adapters.drive.index import DriveIndex
 from gefi_model.adapters.drive.parsers import Block, ParseError, parse, parse_isolated
 from gefi_model.adapters.drive.source import CSV, DOCX, MARKDOWN, PDF, XLSX
+from gefi_model.contracts.evidence import DriveLocator
+from gefi_model.knowledge.holdout import HoldoutGuard
 
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 S = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
@@ -351,3 +356,102 @@ def test_changed_spreadsheet_validation_replaces_a_cached_extraction(tmp_path: P
     assert world.index.trace(hit.chunk_id).source.reference.locator == hit.source.reference.locator
     assert world.sync() == second
     assert world.read_bytes() == [name]
+
+
+def word_row(*cells: str, header: bool = False) -> str:
+    props = "<w:trPr><w:tblHeader/></w:trPr>" if header else ""
+    return f"<w:tr>{props}" + "".join(f"<w:tc>{cell}</w:tc>" for cell in cells) + "</w:tr>"
+
+
+def test_word_rows_keep_blanks_headers_and_following_paragraph_positions() -> None:
+    raw = word(
+        para("Forecast")
+        + "<w:tbl>"
+        + word_row(para("Month"), para("Cash (USD)"), para("Capex (USD)"), header=True)
+        + word_row(para("April"), "<w:p/>", para("1250.00"))
+        + "</w:tbl>"
+        + para("Assumptions")
+    )
+    first, header, row, last = parse(raw, DOCX)
+    assert (first.value, last.value) == ("1", "8")
+    assert (header.value, row.value) == ("T1!A1:C1", "T1!A2:C2")
+    assert row.text == "Column A (Month):\n  April\nColumn B (Cash (USD)):\n  \nColumn C (Capex (USD)):\n  1250.00"
+    assert row.source_text == "April\n\n1250.00"
+    assert parse_isolated(raw, DOCX) == [first, header, row, last]
+    assert [piece.section for piece in chunk("word", "rev-1", [first, header, row, last])] == [
+        "paragraph 1",
+        "range T1!A1:C1",
+        "range T1!A2:C2",
+        "paragraph 8",
+    ]
+
+
+def test_word_does_not_infer_headers_or_merged_coordinates() -> None:
+    table = "<w:tbl>" + word_row(para("Maybe field")) + word_row(para("180")) + "</w:tbl>"
+    [_, data] = parse(word(table), DOCX)
+    assert data.text == "Column A:\n  180"
+    merged = table.replace("<w:tc>", '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>', 1)
+    found = parse(word(merged), DOCX)
+    assert [(block.kind, block.text, block.flags) for block in found] == [
+        ("paragraph", "Maybe field", ("table_layout_unresolved",)),
+        ("paragraph", "180", ("table_layout_unresolved",)),
+    ]
+    nested = table.replace(para("180"), table + para("180"))
+    assert all(block.kind == "paragraph" for block in parse(word(nested), DOCX))
+
+
+def test_word_equation_structure_is_preserved_and_deleted_content_does_not_escape() -> None:
+    math = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+    formula = (
+        f"<m:oMath {math}><m:f><m:num><m:r><m:t>cash</m:t></m:r></m:num>"
+        "<m:den><m:r><m:t>burn</m:t></m:r></m:den></m:f></m:oMath>"
+    )
+    raw = word(
+        f"<w:p><w:r><w:t>Runway </w:t></w:r>{formula}</w:p>"
+        f"<w:del><w:tbl>{word_row(para('Removed estimate'))}</w:tbl></w:del>"
+    )
+    [block] = parse(raw, DOCX)
+    assert block.flags == ("office_math",)
+    assert block.source_text == "Runway  cash burn"
+    assert re.search(r":f>.*:num>.*cash.*:den>.*burn", block.text)
+    assert parse_isolated(raw, DOCX) == [block]
+
+
+def test_word_sync_reparses_only_changed_extraction_and_keeps_precise_citations(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    raw = word("<w:tbl>" + word_row(para("April"), para("1250.00")) + "</w:tbl>")
+    name = world.add("file-word", "Cash schedule", raw, media_type=DOCX)
+    world.approve(name)
+    world.approve(NOTE)
+    first = world.sync()
+    world.index.db.execute("UPDATE documents SET chunker = 'chunks-2' WHERE file_id = ?", (name,))
+    world.drive.calls.clear()
+    second = world.sync()
+    assert second.generation == first.generation + 1
+    assert world.sync() == second
+    assert world.read_bytes() == [name]
+    [hit] = world.index.find("April")
+    locator = world.index.trace(hit.chunk_id).source.reference.locator
+    assert isinstance(locator, DriveLocator)
+    assert locator.section == "range T1!A1:B1"
+
+
+def test_word_guard_change_rechecks_the_text_before_column_labels(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    raw = word("<w:tbl>" + word_row(para("violet"), para("zebra"), para("puzzle")) + "</w:tbl>")
+    name = world.add("file-word", "Cash schedule", raw, media_type=DOCX)
+    world.approve(name)
+    world.sync()
+    [hit] = world.index.find("violet")
+    guard = HoldoutGuard.seal(b"Q" * 32, {"synthetic": "violet zebra puzzle"})
+    assert not guard.overlaps(hit.source.content.decode())
+    world.index.close()
+    with DriveIndex(
+        tmp_path / "drive.db", world.research, guard=guard, actor="importer", parser=parse, clock=world.clock
+    ) as index:
+        assert index.find("violet") == []
+        refuses("drive_guard_recheck_required", index.trace, hit.chunk_id)
+        world.drive.calls.clear()
+        report = index.sync(world.drive, world.scope)
+        assert world.read_bytes() == [name]
+        assert next(item.reason for item in report.items if item.file_id == name) == "holdout_content"

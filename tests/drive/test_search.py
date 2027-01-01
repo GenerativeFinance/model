@@ -208,3 +208,24 @@ def test_a_denied_search_never_materializes_its_chunks(world: World, monkeypatch
 
     monkeypatch.setattr(world.index, "_chunk", unexpected)
     assert world.index.find("cash") == []
+
+
+def test_trace_work_does_not_scale_with_chunks_in_an_alias(world: World) -> None:
+    file_id = world.add("file-large-note", "Separate notes", text(*(f"Example citation{n}" for n in range(1_000))))
+    grant(world, [file_id])
+    world.sync()
+    [hit] = world.index.find("citation999")
+    steps = 0
+
+    def tick() -> int:
+        nonlocal steps
+        steps += 1
+        return 0
+
+    world.index.db.set_progress_handler(tick, 1)
+    try:
+        assert world.index.trace(hit.chunk_id).source.reference == hit.source.reference
+        refuses("citation_withdrawn", world.index.trace, "absent-citation")
+    finally:
+        world.index.db.set_progress_handler(None, 0)
+    assert steps < 500

@@ -343,3 +343,56 @@ and import again.
 
 Delete the state directory's `drive.db` to remove all imported text. `research.db` holds decisions and the audit trail,
 so keep it. To withdraw one source, call `ResearchStore.revoke` with `source:<file id>`.
+
+## Word tables and equations
+
+For a rectangular DOCX table, each row has a range such as `T1!A2:C2`, where `T1` is the first table in the document.
+Columns retain their physical positions, including blank cells. A single first row explicitly marked as a Word header
+supplies labels to later rows. The extractor does not infer a header from bold text or a first data row. Merged cells,
+nested tables, irregular row layouts and tracked table edits fall back to paragraph citations marked
+`table_layout_unresolved`. Prose outside tables keeps its original paragraph numbering.
+
+Native Word equations are retained as inert Office Math XML. This keeps fraction, subscript and other structural markup
+with the surrounding paragraph. Nothing evaluates or interprets the equation. Google Docs are still exported as
+Markdown, and evidence in a format that drops an equation or its structure needs another authorized source.
+
+The importer checks both the rendered excerpt and the original word sequence against the holdout guard. After a guard
+change the new DOCX extraction must be verified from source bytes before search and trace can serve it again. The next
+successful sync replaces older DOCX extractions even when the file revision is unchanged. The cache for other formats
+keeps its existing version. In a long row the citation can identify a fragment rather than the whole row.
+
+`DriveIndex.claim_evidence` prepares a private `ClaimEvidence` record from the exact complete chunk returned by trace.
+It records the source revision, opaque chunk identifier, quote digest and stance using the existing knowledge contract.
+Callers supply the expected integration class. `confirm_claim_evidence` rechecks the citation at review time and on
+reuse. It rejects withdrawn citations, changed digests and mock/live mismatches. The handoff refuses unresolved table
+layout and partial structured rows or equations. Existing storage and indexing rights govern ingestion. Retrieval rights
+govern this handoff. An independently reviewed admission and separate use rights still govern each specialist package.
+Keep the citation and source data in private state and export only the package's public summary.
+
+```bash
+PYTHONPATH=tests uv run python -m drive.benchmark_word 100 1000 10000
+```
+
+This replay generates ten fictional DOCX files at each size, imports them, repeats the unchanged import, searches for
+known rows and revises one file. It records counts, timing and memory from the local process. Provider latency and live
+research coverage require an authorized connection.
+
+The comparison starts at model commit `a9b092be2666ca94630866321841e7b743fd895a`. Times below are wall time on
+the shared Linux runner while other checks were running. Disk includes the two private databases after the first
+import. Each arm found all 20 sampled rows and reproduced the trace of each returned chunk. Zero baseline hits
+and all 20 structured hits included the explicit cash-column label.
+
+| Invented rows | First import, baseline / structured | Unchanged refresh | Single-file edit | Initial disk | Peak RSS |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 0.541 / 0.283 s | 0.019 / 0.006 s | 0.148 / 0.027 s | 272 / 396 KiB | 39 / 38 MiB |
+| 1,000 | 1.981 / 2.792 s | 0.058 / 0.015 s | 0.107 / 0.520 s | 404 / 1,592 KiB | 39 / 41 MiB |
+| 10,000 | 10.319 / 24.406 s | 0.035 / 0.058 s | 2.282 / 3.746 s | 1,688 / 13,884 KiB | 45 / 48 MiB |
+
+At 10,000 rows, 20 searches took 92 / 104 ms and publication produced 230 / 10,020 chunks. A separately citable
+row and its column labels cost more disk space and index writes than a flattened paragraph group. An unchanged
+refresh parsed zero files in both arms. One edited file parsed once in both arms.
+
+Exact citation lookup now uses the existing `(alias, chunk_id)` index once per candidate alias. At eight aliases and
+100,000 synthetic chunk rows, the lookup SQL for a hit in the last alias fell from 400,018 to 72 SQLite instructions.
+An absent citation fell from 400,010 to 61. The full trace still checks current rights, scope freshness and the holdout
+under an index snapshot. The lookup preserves first-alias ordering and skips quarantined chunks.
