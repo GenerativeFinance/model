@@ -16,6 +16,7 @@ from pathlib import Path
 from threading import Event
 from time import perf_counter, sleep
 from typing import Any
+from unittest.mock import patch
 
 from isolation.research_support import COMPANY, OUTPUT, ResearchDesk
 from isolation.test_research_isolation import _interrupt
@@ -87,6 +88,25 @@ def measure(path: Path, count: int) -> dict[str, Any]:
         assert result.payload is None
         assert result.receipt["reason"] == "grant_revoked"
 
+    late = desk.plan(count=count, retain=True)
+    withdrawn_after_cleanup = 0.0
+    with closing(desk.runner(late)) as runner:
+        clean = runner._clean
+
+        def finish_inputs(run_id: str, *, discard_artifact: bool) -> None:
+            nonlocal withdrawn_after_cleanup
+            clean(run_id, discard_artifact=discard_artifact)
+            if not withdrawn_after_cleanup:
+                desk.world.revoke(late.parents[-1].grant)
+                withdrawn_after_cleanup = perf_counter()
+
+        with patch.object(runner, "_clean", finish_inputs):
+            result = runner.run(COMPANY, late, "after-cleanup")
+            withheld = perf_counter()
+        assert result.payload is None
+        assert result.receipt["reason"] == "grant_revoked"
+        assert withdrawn_after_cleanup > 0
+
     return {
         "integration": "mock",
         "parents": count,
@@ -96,6 +116,7 @@ def measure(path: Path, count: int) -> dict[str, Any]:
         "active_poll": summary(polls),
         "configured_poll_ms": POLL_SECONDS * 1000,
         "revocation_to_withheld_ms": round((stopped - revoked) * 1000, 3),
+        "cleanup_revocation_to_withheld_ms": round((withheld - withdrawn_after_cleanup) * 1000, 3),
         "restart_and_orphan_cleanup_ms": round(recovered * 1000, 3),
         "checkpoint_resume_ms": round(resumed * 1000, 3),
     }

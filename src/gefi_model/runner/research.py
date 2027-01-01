@@ -121,10 +121,13 @@ class StudyRunner:
 
     def _clean(self, run_id: str, *, discard_artifact: bool) -> None:
         path = self._scratch / run_id
-        if path.exists():
-            shutil.rmtree(path)
-        if discard_artifact:
-            (self._artifacts / run_id).unlink(missing_ok=True)
+        try:
+            if path.exists():
+                shutil.rmtree(path)
+            if discard_artifact:
+                (self._artifacts / run_id).unlink(missing_ok=True)
+        except OSError as error:
+            raise CleanupIncomplete() from error
 
     def run(self, caller: Caller, plan: StudyPlan, attempt: str, *, checkpoint: str | None = None) -> StudyResult:
         """Run one accepted attempt. Resuming a prior retained step uses a fresh attempt and the same plan."""
@@ -200,6 +203,8 @@ class StudyRunner:
                 raise Denied("artifact_limit_exceeded")
             # Results and logs remain private. Only the structured JSON artifact is eligible for publication.
             _parse_rows_or_result(payload, expect_rows=False)
+            # Input cleanup can outlive a permission. Finish it before the final authorization.
+            self._clean(run_id, discard_artifact=False)
             with self._authority.permit(caller, plan, "publish"):
                 if self._journal.cancelled(run_id):
                     raise Denied("run_cancelled")
@@ -220,9 +225,16 @@ class StudyRunner:
         finally:
             if not leave_open:
                 try:
-                    self._clean(run_id, discard_artifact=not result.receipt.get("retained"))
-                    self._journal.finish(run_id, result.receipt)
-                except OSError as error:
+                    if result.payload is not None and not self._journal.finish(
+                        run_id, result.receipt, unless_cancelled=True
+                    ):
+                        if not self._journal.cancelled(run_id):
+                            raise CleanupIncomplete()
+                        result = StudyResult(self._receipt(run_id, request, "run_cancelled"))
+                    if result.payload is None:
+                        self._clean(run_id, discard_artifact=True)
+                        self._journal.finish(run_id, result.receipt)
+                except (CleanupIncomplete, OSError, sqlite3.Error) as error:
                     self._needs_recovery = True
                     raise CleanupIncomplete() from error
         return result
