@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import contextlib
 import fcntl
 import os
@@ -10,6 +11,7 @@ import textwrap
 import threading
 import time
 import unittest
+from array import array
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -17,13 +19,48 @@ from unittest import mock
 import pytest
 from inference import support as s
 
+from gefi_model.adapters.inference.batches import MAX_DIMENSIONS
 from gefi_model.adapters.inference.launch import RuntimeProcess
-from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend
+from gefi_model.adapters.inference.llama_cpp import LlamaCppBackend, _vector
 from gefi_model.adapters.inference.profiling.canon import Refusal
 from gefi_model.adapters.inference.profiling.hardware import binary_identity, sha256_file
 from gefi_model.adapters.inference.transport import Endpoint
 
 FAKE = Path(__file__).with_name("fake_llama_server.py")
+
+
+def test_wire_vector_preserves_exact_rounding_at_dimension_limit() -> None:
+    numbers = array("f", [0.0078125, 0.0234375, -0.0234375, -0.0] * (MAX_DIMENSIONS // 4))
+    payload = base64.b64encode(numbers).decode()
+    assert _vector(payload) == [7812, 23438, -23438, 0] * (MAX_DIMENSIONS // 4)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    ["", "%", None, base64.b64encode(b"123").decode(),
+     *(base64.b64encode(array("f", [value])).decode() for value in (float("nan"), float("inf"), float("-inf")))],
+)  # fmt: skip
+def test_wire_vector_rejects_malformed_and_non_finite_samples(payload: str | None) -> None:
+    with pytest.raises(ValueError, match=r"embedding (size|value)|base64|NaN"):
+        _vector(payload)
+
+
+def test_wire_vector_caps_encoded_size_before_decoding() -> None:
+    payload = base64.b64encode(array("f", [1.0]) * (MAX_DIMENSIONS + 1)).decode()
+    with (
+        mock.patch("gefi_model.adapters.inference.llama_cpp.base64.b64decode") as decoder,
+        pytest.raises(ValueError, match="embedding size"),
+    ):
+        _vector(payload)
+    decoder.assert_not_called()
+
+
+def test_wire_vector_rejects_an_extra_byte_inside_the_encoded_limit() -> None:
+    raw = (array("f", [1.0]) * MAX_DIMENSIONS).tobytes()
+    payload = base64.b64encode(raw + b"\x00").decode()
+    assert len(payload) == len(base64.b64encode(raw))
+    with pytest.raises(ValueError, match="embedding size"):
+        _vector(payload)
 
 
 class LlamaCpp(unittest.TestCase):

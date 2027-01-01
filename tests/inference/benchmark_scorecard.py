@@ -5,12 +5,21 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import platform
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from gefi_model.adapters.inference.profiling.canon import strict_loads
+from gefi_model.canonical import digest
+
 ROOT = Path(__file__).resolve().parents[2]
 FILES = ("queue", "context", "runtime", "routing", "batches", "arms", "regimes", "fleet", "reliability")
+PORTFOLIO = "gefi.model.capability-portfolio.v1"
+CONTRACTS = ROOT / "experiments" / "capacity" / "next-stage-contracts.v1.json"
+SUPPLEMENTS = ("amount", "chart_image", "retrieval", "patterns", "forecast", "vectors")
+OPTIONAL_SUPPLEMENTS = ("forecast-study", "scenarios")
 GROUPS = {"fold", "held_asset", "held_regime"}
 ENGINE_LIMITS = (
     "approved_model_and_rights",
@@ -23,7 +32,7 @@ ENGINE_LIMITS = (
 
 def _read(path: Path) -> tuple[Any, str]:
     raw = path.read_bytes()
-    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+    return strict_loads(raw), hashlib.sha256(raw).hexdigest()
 
 
 def explanation(arms: dict[str, Any]) -> dict[str, Any]:
@@ -255,12 +264,236 @@ def build(directory: Path) -> dict[str, Any]:
     }
 
 
+def optimization_pairs(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """Compare only identical fixture outputs. Timings carry no live model evidence."""
+    for arm in (before, after):
+        if arm["vectors"]["integration"] != "mock" or arm["regimes"]["integration"] != "mock":
+            raise ValueError("optimization measurements must be offline")
+    vectors = []
+    for old, new in zip(before["vectors"]["runs"], after["vectors"]["runs"], strict=True):
+        keys = ("dimensions", "vectors", "rounds", "wire_sha256", "result_sha256")
+        if any(old[key] != new[key] for key in keys):
+            raise ValueError("vector workload or output changed")
+        vectors.append(
+            {key: new[key] for key in keys}
+            | {
+                "before_ms": {key: old[key] for key in ("p50_ms", "p95_ms")},
+                "after_ms": {key: new[key] for key in ("p50_ms", "p95_ms")},
+            }
+        )
+    old, new = before["regimes"], after["regimes"]
+    regime_keys = ("study_sha256", "predictions_sha256", "evidence_sha256")
+    if not vectors or any(not new.get(key) or old.get(key) != new[key] for key in regime_keys):
+        raise ValueError("optimization comparison is missing evidence or regime outcomes changed")
+    return {
+        "vector_decoding": vectors,
+        "regime_study": {key: new[key] for key in regime_keys}
+        | {
+            "before_cpu_ms": old["study_cpu_ms"],
+            "after_cpu_ms": new["study_cpu_ms"],
+        },
+    }
+
+
+def forecast_cells(study: dict[str, Any], report_digest: str) -> dict[str, Any]:
+    if study.get("integration") != "mock" or digest(study) != report_digest:
+        raise ValueError("forecast study does not match the offline benchmark")
+    economy = study["held_out_economy"]
+    counts: dict[str, Counter[str]] = {}
+    for cell in study["evaluation"]["cells"]:
+        if cell["economy"] == economy:
+            paired = cell["paired_vs_last"]
+            difference = paired["paired_mae_difference"]
+            result = "incomplete"
+            if paired["complete_comparison"] and difference is not None:
+                delta = Decimal(difference)
+                result = "lower_mae" if delta < 0 else "higher_mae" if delta > 0 else "tie"
+            counts.setdefault(cell["method"], Counter())[result] += 1
+    return {"held_out_economy": economy, "paired_cells_vs_last_available": counts}
+
+
+def capability_evidence(
+    core: dict[str, Any], data: dict[str, Any], pin: str, scenario_source: str | None = None
+) -> dict[str, Any]:
+    amount = data["amount"]
+    if (amount.get("evidence_class"), amount.get("qualified"), amount["source"]["commit"]) != (
+        "synthetic_benchmark",
+        False,
+        pin,
+    ):
+        raise ValueError("amount evidence must be a synthetic benchmark at the locked product commit")
+    if any(data[name].get("integration") != "mock" for name in SUPPLEMENTS if name != "amount"):
+        raise ValueError("supplemental measurements must be offline")
+    reading = core["capabilities"]
+    retrieval = data["retrieval"]
+    regime = reading["market_regime"]
+    forecast = data["forecast"]
+    heldout = forecast_cells(data["forecast-study"], forecast["report_digest"]) if "forecast-study" in data else None
+    scenarios = data.get("scenarios")
+    scenario: dict[str, Any] = {"kind": "not_run", "observations": None}
+    if scenarios is not None:
+        if (
+            scenarios.get("hypothetical") is not True
+            or scenarios.get("evidence_class") != "synthetic_benchmark"
+            or scenarios.get("judged") != "product"
+            or not scenario_source
+            or scenarios.get("source_sha256") != scenario_source
+        ):
+            raise ValueError("scenario replay must be synthetic and match the pinned artifact")
+        scenario = {
+            "kind": "pinned_product_software_on_synthetic_inputs",
+            "observations": {
+                "state": scenarios["state"], "commit": pin, "source_sha256": scenario_source,
+                "cases": len(scenarios["rows"]), "mismatches": sum(bool(row["problems"]) for row in scenarios["rows"]),
+                "latency_ms": None,
+            },
+        }  # fmt: skip
+    return {
+        "exact_amount": {
+            "kind": "pinned_product_software_on_synthetic_inputs",
+            "observations": {
+                "state": amount["state"],
+                "commit": pin,
+                "digest": amount["digest"],
+                "capabilities": [
+                    {key: row[key] for key in ("capability", "cases", "with_hand_value", "report_digest")}
+                    for row in amount["capabilities"]
+                ],
+                "latency_ms": None,
+            },
+        },
+        "chart_reading": {
+            "kind": "synthetic_native_table_fixture",
+            "observations": [
+                {key: row[key] for key in ("size", "queries", "table_only_median_ms", "combined_verified_table_cells")}
+                for row in data["chart_image"]["runs"]
+            ],
+        },
+        "question_routing": {"kind": "measured_rules_on_synthetic_inputs", "observations": reading["routing"]},
+        "economic_retrieval": {
+            "kind": "measured_synthetic_retrieval",
+            "observations": {
+                "questions": retrieval["questions"],
+                "k": retrieval["k"],
+                "context_byte_cap": retrieval["context_byte_cap"],
+                "sizes": [
+                    {
+                        "sources": row["sources"],
+                        "arms": {
+                            name: {
+                                key: arm[key]
+                                for key in (
+                                    "recall_at_5",
+                                    "citation_support",
+                                    "counterevidence",
+                                    "unsupported_causal_claims",
+                                    "latency_ms",
+                                )
+                            }
+                            for name, arm in row["arms"].items()
+                        },
+                    }
+                    for row in retrieval["comparisons"]
+                ],
+            },
+        },
+        "embedding": {
+            "kind": "scripted_batch_and_measured_wire_decode",
+            "observations": {
+                "decoder": data["vectors"]["runs"],
+                "batches": [row for row in reading["vector_processing"] if row["capability"] == "embedding"],
+            },
+        },
+        "reranking": {
+            "kind": "scripted_batches",
+            "observations": [row for row in reading["vector_processing"] if row["capability"] == "reranking"],
+        },
+        "market_patterns": {"kind": "measured_synthetic_processing", "observations": data["patterns"]["runs"]},
+        "market_regimes": {"kind": "measured_synthetic_fits_and_holdouts", "observations": regime},
+        "macro_forecast": {
+            "kind": "measured_synthetic_forecast_lab",
+            "observations": forecast | {"heldout": heldout},
+        },
+        "scenario_analysis": scenario,
+        "image_interpretation": {
+            "kind": "scripted_ocr_with_measured_processing",
+            "observations": data["chart_image"]["runs"],
+        },
+        "narrative_reasoning": {"kind": "scripted_claim_comparison", "observations": reading["explanation"]},
+    }
+
+
+def portfolio(directory: Path, baseline: Path | None = None) -> dict[str, Any]:
+    """Extend the existing benchmark report with review targets and per-capability evidence."""
+    core = build(directory)
+    loaded = {name: _read(directory / f"{name}.json") for name in SUPPLEMENTS}
+    for name in OPTIONAL_SUPPLEMENTS:
+        path = directory / f"{name}.json"
+        if path.is_file():
+            loaded[name] = _read(path)
+    data = {name: report for name, (report, _) in loaded.items()}
+    policy, identity = _read(CONTRACTS)
+    if policy["budget_status"] != "proposed" or policy["schema"] != "gefi.model.capability-rehearsal-contracts.v1":
+        raise ValueError("expected proposed architecture contracts")
+    locked, _ = _read(ROOT / "contracts" / "gefi-lock.json")
+    if locked["base"]["commit"] != policy["pinned_product"]:
+        raise ValueError("portfolio contracts need review for the current GeFi lock")
+    measured = capability_evidence(core, data, policy["pinned_product"], policy["scenario_artifact_sha256"])
+    if set(measured) != set(policy["capabilities"]):
+        raise ValueError("portfolio capabilities and contracts must agree")
+    paired = None
+    baseline_hashes = {}
+    if baseline:
+        old = {name: _read(baseline / f"{name}.json") for name in ("vectors", "regimes")}
+        paired = optimization_pairs(
+            {name: item[0] for name, item in old.items()},
+            {"vectors": data["vectors"], "regimes": _read(directory / "regimes.json")[0]},
+        )
+        baseline_hashes = {f"baseline_{name}": item[1] for name, item in old.items()}
+    return {
+        "schema": PORTFOLIO,
+        "integration": "mock",
+        "qualified": False,
+        "pinned_product": policy["pinned_product"],
+        "observed_product": policy["observed_product"],
+        "contract_sha256": identity,
+        "budget_status": policy["budget_status"],
+        "report_generator": {
+            "python": platform.python_version(),
+            "system": platform.system(),
+            "machine": platform.machine(),
+        },
+        "sources_sha256": (
+            core["sources_sha256"] | {name: value[1] for name, value in loaded.items()} | baseline_hashes
+        ),
+        "capabilities": {
+            name: contract
+            | {
+                "offline_evidence": measured[name],
+                "live_selection": None,
+                "enabled": False,
+                "real_model_measurements": None,
+                "measured_cost_per_accepted_microusd": None,
+            }
+            for name, contract in policy["capabilities"].items()
+        },
+        "runtime_comparison": core["runtime_comparison"],
+        "runtime_fixture": core["local_software"]["runtime"],
+        "paired_optimizations": paired,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--portfolio", action="store_true", help="add capability contracts and next-stage observations")
+    parser.add_argument("--baseline", type=Path, help="directory with the before vector and regime benchmark JSON")
     args = parser.parse_args()
-    rendered = json.dumps(build(args.evidence), indent=2, allow_nan=False) + "\n"
+    if args.baseline and not args.portfolio:
+        parser.error("--baseline requires --portfolio")
+    report = portfolio(args.evidence, args.baseline) if args.portfolio else build(args.evidence)
+    rendered = json.dumps(report, indent=2, allow_nan=False) + "\n"
     if args.out:
         args.out.write_text(rendered, encoding="utf-8")
     else:

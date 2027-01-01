@@ -23,13 +23,16 @@ from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import Any
 
-from gefi_model.adapters.inference.batches import Rows, in_order
+from gefi_model.adapters.inference.batches import MAX_DIMENSIONS, Rows, in_order
 from gefi_model.adapters.inference.contract import wire_message, wire_tools
 from gefi_model.adapters.inference.launch import RuntimeProcess
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal
 from gefi_model.adapters.inference.profiling.hardware import process_peak_bytes
 from gefi_model.adapters.inference.protocol import Fragments, max_events
 from gefi_model.adapters.inference.transport import Endpoint, HttpTransport
+
+_VECTOR_BYTES = 4 * MAX_DIMENSIONS
+_VECTOR_BASE64 = 4 * ((_VECTOR_BYTES + 2) // 3)
 
 
 def _rows(value: Any) -> list[Record]:
@@ -66,9 +69,16 @@ def _scaled(value: Any) -> int:
 
 def _vector(value: Any) -> list[int]:
     """32-bit numbers in the byte order of this machine, which is also that of the server."""
-    numbers = array("f")
-    numbers.frombytes(base64.b64decode(value, validate=True))
-    return [_scaled(number) for number in numbers]
+    if not isinstance(value, str) or not 0 < len(value) <= _VECTOR_BASE64:
+        raise ValueError("embedding size")
+    raw = base64.b64decode(value, validate=True)
+    if not 0 < len(raw) <= _VECTOR_BYTES or len(raw) % 4:
+        raise ValueError("embedding size")
+    # Array elements are floats. Rounding already rejects NaN and infinity.
+    try:
+        return [round(number * 1_000_000) for number in array("f", raw)]
+    except OverflowError as error:
+        raise ValueError("embedding value") from error
 
 
 class LlamaCppBackend:

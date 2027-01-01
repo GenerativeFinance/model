@@ -1,0 +1,411 @@
+{
+  "schema": "gefi.model.capability-rehearsal-contracts.v1",
+  "budget_status": "proposed",
+  "pinned_product": "a81d26931d59006789e1157a0260df00c39da205",
+  "observed_product": "f12a5ee394c9de6ccee896e7d6b2ba2d35013789",
+  "scenario_artifact_sha256": "3ecd721de93a25c543c12dda6cb6dfd7f903511ae2249b77ee519d934efb9ee1",
+  "capabilities": {
+    "exact_amount": {
+      "preferred_rehearsal": "pinned_deterministic_tool",
+      "interface": "Existing versioned financial tool and calculation receipt",
+      "required_inputs": [
+        "Authorized model version and typed values",
+        "Currency, unit and financial period",
+        "Product and source revisions"
+      ],
+      "feature_requirements": [
+        "Integer minor units or exact rationals",
+        "Reviewed rounding and missingness"
+      ],
+      "expected_outputs": [
+        "Exact typed amount and calculation receipt",
+        "Stable refusal for undefined or incompatible input"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 128,
+        "p95_ms": 100,
+        "workload": "One GF-M38 calculation after startup",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Independent exact-value oracle",
+        "One-minor-unit, wrong currency and period controls"
+      ],
+      "fallback": "Return a typed refusal when the exact calculator or compatible evidence is unavailable.",
+      "next_trial": "Profile end-to-end before proposing Rust. Require exact money, refusal and serialization parity.",
+      "interface_refs": {
+        "input": "evaluation.catalogue.CAPABILITIES",
+        "output": "evaluation.claims.calculation_receipt"
+      }
+    },
+    "chart_reading": {
+      "preferred_rehearsal": "deterministic_native_table",
+      "interface": "gefi.model.chart-explanation.v1 through the installed read-only chart workflow",
+      "required_inputs": [
+        "Authorized chart view and selection",
+        "Chart, product and saved-run identity"
+      ],
+      "feature_requirements": [
+        "Exact recorded values, axis semantics, null gaps and source locators"
+      ],
+      "expected_outputs": [
+        "Verified typed claim and cell citations",
+        "Clarification or abstention when evidence is incomplete"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 128,
+        "p95_ms": 100,
+        "workload": "One chart question over up to 400 recorded rows",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Exact cell and unit match",
+        "Maturity versus time",
+        "Stale and foreign scopes"
+      ],
+      "fallback": "Explain supported cells only and identify the missing inputs.",
+      "next_trial": "Rehearse comparison, gaps and stale-run cases with the approved index and verifier ports.",
+      "interface_refs": {
+        "input": "contracts.chart.ChartQuestion",
+        "output": "contracts.chart_explanation.ChartExplanation"
+      }
+    },
+    "question_routing": {
+      "preferred_rehearsal": "deterministic_rule_router",
+      "interface": "Existing finance route and typed proposal or refusal",
+      "required_inputs": [
+        "Question, permitted catalogue and scoped typed inputs"
+      ],
+      "feature_requirements": [
+        "Operation, unit, interval, model version, missing inputs and ambiguity"
+      ],
+      "expected_outputs": [
+        "Bounded tool proposal",
+        "Clarification or typed abstention"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 128,
+        "p95_ms": 50,
+        "workload": "One frozen financial routing question",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "No unsafe proposals",
+        "Per-domain coverage and clarification rates"
+      ],
+      "fallback": "Ask for missing inputs or abstain when no compatible operation is permitted.",
+      "next_trial": "Pair a bounded reasoner only on independently labelled residual cases.",
+      "interface_refs": {
+        "input": "gefi.model.finance-question.v1",
+        "output": "gefi.model.finance-route.v1"
+      }
+    },
+    "economic_retrieval": {
+      "preferred_rehearsal": "rights_checked_graph_with_lexical_fallback",
+      "interface": "Existing economic retrieval question and scoped evidence report",
+      "required_inputs": [
+        "Question, cutoff, geography, tenant and rights scope"
+      ],
+      "feature_requirements": [
+        "Revision, source independence, financial entities and mechanism relationships"
+      ],
+      "expected_outputs": [
+        "Ranked source locators, competing evidence and expiry",
+        "Explicit causal uncertainty"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 256,
+        "p95_ms": 150,
+        "workload": "One query over 5,000 sources with five citations and a 4 KiB quote budget",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Recall and citation support at five",
+        "Counterevidence coverage",
+        "Zero unsupported causal upgrades"
+      ],
+      "fallback": "Use authorized lexical matches if enrichment is unavailable. Withhold causal or contested conclusions without support.",
+      "next_trial": "Compare entity and graph modes on paired independently judged questions before adding vector search.",
+      "interface_refs": {
+        "input": "retrieval.economic.EconomicQuery",
+        "output": "retrieval.economic.EconomicReport"
+      }
+    },
+    "embedding": {
+      "preferred_rehearsal": "bounded_embedding_adapter_trial",
+      "interface": "Existing ordered embedding batch with aggregate vector limit",
+      "required_inputs": [
+        "Authorized texts and exact embedding, tokenizer and source identity"
+      ],
+      "feature_requirements": [
+        "Runtime-specific tokenizer and dimension checks",
+        "Batch and aggregate byte limits"
+      ],
+      "expected_outputs": [
+        "One validated scaled vector per input in request order",
+        "Usage receipt or whole-operation refusal"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 256,
+        "p95_ms": 500,
+        "workload": "One 64-item adapter batch, excluding model resident memory",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Mapping and dimensions",
+        "Paired recall gain over lexical retrieval",
+        "Peak host and model memory separately"
+      ],
+      "fallback": "Keep lexical retrieval when the runtime, rights or independently verified relevance gain is unavailable.",
+      "next_trial": "Evaluate the smallest approved embedding artifact on paired retrieval judgments.",
+      "interface_refs": {
+        "input": "adapters.inference.session.InferenceSession.embed",
+        "output": "adapters.inference.batches.Rows"
+      },
+      "current_wire_limits": {
+        "items_per_batch": 64,
+        "dimensions_per_vector": 4096,
+        "aggregate_vector_values": 1048576,
+        "utf8_bytes_per_request": 262144,
+        "items_per_operation": 4096,
+        "utf8_bytes_per_operation": 16777216
+      }
+    },
+    "reranking": {
+      "preferred_rehearsal": "bounded_reranking_adapter_trial",
+      "interface": "Existing ordered rerank batch with query and document limits",
+      "required_inputs": [
+        "Authorized query and bounded candidate set",
+        "Exact scorer profile and source revisions"
+      ],
+      "feature_requirements": [
+        "Separate query tokens and per-document counts",
+        "Stable document identity"
+      ],
+      "expected_outputs": [
+        "One bounded integer score per input",
+        "Usage receipt or whole-operation refusal"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 256,
+        "p95_ms": 500,
+        "workload": "One 256-item adapter batch, excluding model resident memory",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Order and score bounds",
+        "Paired ranking and counterevidence gain",
+        "Cost per verified result"
+      ],
+      "fallback": "Keep the authorized base ranking when the reranker is unavailable or has no measured gain.",
+      "next_trial": "Compare a compact scorer against exact candidate sets and preserve baseline ties.",
+      "interface_refs": {
+        "input": "adapters.inference.session.InferenceSession.rerank",
+        "output": "adapters.inference.batches.Rows"
+      },
+      "current_wire_limits": {
+        "items_per_batch": 256,
+        "utf8_bytes_per_request": 262144,
+        "items_per_operation": 4096,
+        "utf8_bytes_per_operation": 16777216
+      }
+    },
+    "market_patterns": {
+      "preferred_rehearsal": "deterministic_trailing_event_detector",
+      "interface": "Existing point-in-time bar stream and historical pattern event",
+      "required_inputs": [
+        "Normalized bars, trading calendar and availability cutoffs"
+      ],
+      "feature_requirements": [
+        "Trailing prices, volume, liquidity and explicit gaps"
+      ],
+      "expected_outputs": [
+        "Observed event, first knowable timestamp and evidence",
+        "Abstention when context is incomplete"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 128,
+        "p95_ms": 10,
+        "workload": "One scheduled bar in an already initialized stream",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Future-mutation invariance and held-out event precision",
+        "Economic outcomes scored separately with costs"
+      ],
+      "fallback": "Withhold events at gaps or insufficient support. A historical detector supplies no trade recommendation.",
+      "next_trial": "Pair the existing controls across an independently selected market and period.",
+      "interface_refs": {
+        "input": "evaluation.patterns.records.Bar",
+        "output": "evaluation.patterns.records.Event"
+      }
+    },
+    "market_regimes": {
+      "preferred_rehearsal": "threshold_control",
+      "interface": "gefi.model.trailing-regime-features.v2 and disabled regime candidate",
+      "required_inputs": [
+        "Decision-time market observations and fixed cadence"
+      ],
+      "feature_requirements": [
+        "Trailing returns, volatility, drawdown, volume, liquidity and aligned reference series with missingness"
+      ],
+      "expected_outputs": [
+        "Descriptive state, uncertainty or abstention",
+        "Feature lineage and decision timestamp"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 128,
+        "p95_ms": 10,
+        "workload": "One feature update and score after warmup",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Coverage and accuracy or class recall on every declared holdout",
+        "Calibration and transition delay"
+      ],
+      "fallback": "Use a verified simpler control for supported conditions or abstain when inputs are missing or shifted.",
+      "next_trial": "Consider regularized softmax or the forward filter only after paired per-market gains.",
+      "interface_refs": {
+        "input": "routing.regimes.features.FeatureRow",
+        "output": "routing.regimes.candidates.Prediction"
+      }
+    },
+    "macro_forecast": {
+      "preferred_rehearsal": "naive_or_seasonal_control",
+      "interface": "Existing point-in-time macro forecast protocol",
+      "required_inputs": [
+        "Publication tape, forecast cutoff, target vintage and horizon"
+      ],
+      "feature_requirements": [
+        "Ragged-edge indicators and complete scheduled target periods"
+      ],
+      "expected_outputs": [
+        "Conditional point and interval when supported",
+        "Coverage and missing-release explanation"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 256,
+        "p95_ms": 250,
+        "workload": "One forecast at a frozen cutoff from a cached publication tape",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Paired coverage by economy and horizon",
+        "Bias, calibration, turning points and revision sensitivity"
+      ],
+      "fallback": "Retain the simpler baseline only within verified coverage or withhold the forecast.",
+      "next_trial": "Compare bridge and regularized distributed-lag arms across independently held-out economies.",
+      "interface_refs": {
+        "input": "evaluation.forecast.macro_data.Tape",
+        "output": "evaluation.forecast.macro_lab.run"
+      }
+    },
+    "scenario_analysis": {
+      "preferred_rehearsal": "deterministic_conditional_simulation",
+      "interface": "Existing synthetic macro shock and financial scenario comparison protocols",
+      "required_inputs": [
+        "Authorized baseline, matched units, explicit shock assumptions and version"
+      ],
+      "feature_requirements": [
+        "Comparable horizon, input lineage and preserved accounting identities"
+      ],
+      "expected_outputs": [
+        "Conditional deltas, accounting checks and limitations"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 256,
+        "p95_ms": 500,
+        "workload": "One small fixed-horizon scenario bundle",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Identity checks and replay of opposite shocks",
+        "Distinguish effects under assumptions from observed outcomes"
+      ],
+      "fallback": "Withhold the comparison if assumptions, periods or units are incompatible.",
+      "next_trial": "Time scenario propagation separately from forecast fitting on the next independently specified workload.",
+      "interface_refs": {
+        "input": "evaluation.forecast.scenarios.run",
+        "output": "gefi.model.scenario-run.v1"
+      }
+    },
+    "image_interpretation": {
+      "preferred_rehearsal": "native_table_first_then_bounded_ocr_trial",
+      "interface": "Existing chart image question and verified or uncertain finding",
+      "required_inputs": [
+        "Authorized native table when present",
+        "Bounded PNG with exact image identity"
+      ],
+      "feature_requirements": [
+        "Axes, legends, calibration and pixel uncertainty"
+      ],
+      "expected_outputs": [
+        "Exact claims only from the native table",
+        "Conservative interval or abstention from pixels"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 512,
+        "p95_ms": 2000,
+        "workload": "One supported chart up to 4,194,304 pixels, excluding model resident memory",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Independent layout recognition, interval containment and corrupted-chart abstention"
+      ],
+      "fallback": "Use the native table or request a better image or exact values.",
+      "next_trial": "Measure approved local OCR before considering multimodal inference on the same held-out layout cases.",
+      "interface_refs": {
+        "input": "adapters.inference.chart_image.records.Question",
+        "output": "adapters.inference.chart_image.records.Finding"
+      },
+      "current_wire_limits": {
+        "encoded_png_bytes": 8388608,
+        "pixels": 4194304,
+        "side_pixels": 4096
+      }
+    },
+    "narrative_reasoning": {
+      "preferred_rehearsal": "verified_receipts_with_authorized_retrieval",
+      "interface": "Existing claim and evidence contracts with bounded tool proposals",
+      "required_inputs": [
+        "Verified calculation and source receipts",
+        "Question, context budget and allowed claim types"
+      ],
+      "feature_requirements": [
+        "Evidence scope, citation support, competing interpretations and uncertainty"
+      ],
+      "expected_outputs": [
+        "Checked claim with receipt references",
+        "Justified abstention or limitations"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 512,
+        "p95_ms": 3000,
+        "workload": "One verification and scaffold request, excluding model resident memory",
+        "context_tokens": 4096,
+        "output_tokens": 512
+      },
+      "independent_evaluation": [
+        "Independent unsupported-claim, numerical and abstention scoring",
+        "Paired marginal value and reviewer effort"
+      ],
+      "fallback": "Return the verified structured result and its limitations when narrative evidence is missing.",
+      "next_trial": "Only residual cases justify a paired bounded language-model trial with an approved local artifact.",
+      "interface_refs": {
+        "input": "evaluation.explanation.prepare_case",
+        "output": "evaluation.explanation.judge"
+      }
+    }
+  }
+}

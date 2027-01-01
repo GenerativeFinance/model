@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from collections import Counter
 from dataclasses import dataclass
+from itertools import starmap
+from operator import mul
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
@@ -171,7 +173,7 @@ def _vector(row: FeatureRow, center: tuple[float, ...], scale: tuple[float, ...]
 
 
 def _scores(vector: tuple[float, ...], weights: tuple[tuple[float, ...], ...]) -> tuple[float, ...]:
-    return tuple(sum(value * weight for value, weight in zip(vector, col, strict=True)) for col in weights)
+    return tuple(sum(starmap(mul, zip(vector, col, strict=True))) for col in weights)
 
 
 def _text(x: float) -> str:

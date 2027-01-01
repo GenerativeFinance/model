@@ -10,9 +10,18 @@ import pytest
 from inference.regime_cases import EPOCH, STEP, fixture
 from pydantic import ValidationError
 
-from gefi_model.routing.regimes.candidates import Candidate, Learner
+from gefi_model.routing.regimes.candidates import Candidate, Learner, _scores
 from gefi_model.routing.regimes.experiment import dataset_identity, evaluate, history
 from gefi_model.routing.regimes.features import Aux, Point, RegimeError, Trailing
+
+
+def test_fast_scores_keep_order_sensitive_rounding_and_reject_mismatched_weights() -> None:
+    vector = (1.0, 1e16, -1e16, 1e-16)
+    weights = ((1.0, 1.0, 1.0, -0.5), (-1.0, 0.9, 0.9, 1.0))
+    reference = tuple(sum(value * weight for value, weight in zip(vector, col, strict=True)) for col in weights)
+    assert _scores(vector, weights) == reference
+    with pytest.raises(ValueError, match="shorter"):
+        _scores(vector, (weights[0][:-1],))
 
 
 @pytest.fixture(scope="module")
