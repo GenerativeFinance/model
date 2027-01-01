@@ -12,6 +12,7 @@ import itertools
 import re
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from datetime import date
 from typing import Any
 
 from ..canonical import EvalError, digest, sha256_hex, strict_loads
@@ -19,12 +20,13 @@ from ..canonical import EvalError, digest, sha256_hex, strict_loads
 Json = dict[str, Any]
 VIEW = "model-evidence-register-v1"
 REPORT, GENERATION = "gefi.model.study-report.v1", "gefi.model.study-generation.v1"
+EXPANDED_REPORT = "gefi.model.study-report.v2"
 KEY = ("definition", "version", "protocol", "inputs", "cutoff", "target_vintage", "metric", "tolerance")
 """`version` is the declaration's name with the digest of its file. One name may stand on two files."""
 CLASSES = ("comparable_agreement", "comparable_conflict", "different_question", "missing", "unread")
 OUTCOMES = ("passed", "failed", "inconclusive")
 _SHA = re.compile(r"[0-9a-f]{64}")
-_DISAGREEMENT = {"passed": "experiment_passed_study_failed", "failed": "experiment_failed_study_passed"}
+_OPPOSITE = {"experiment_passed_study_failed", "experiment_failed_study_passed"}
 
 
 # ---------------------------------------------------------------- one result
@@ -58,20 +60,40 @@ def classify(a: Json, b: Json, equivalent: Collection[frozenset[str]] = ()) -> t
         return "different_question", differs, unstated
     if unstated:  # Nothing speaks against the comparison, and nobody has read that it is allowed.
         return "unread", differs, unstated
+    if "inconclusive" in states:
+        return "comparable_inconclusive", differs, unstated
     return ("comparable_agreement" if states[0] == states[1] else "comparable_conflict"), differs, unstated
 
 
-def equivalences(reviews: Iterable[Json]) -> set[frozenset[str]]:
+def equivalences(reviews: Iterable[Json], *, as_of: date | None = None) -> set[frozenset[str]]:
     """Protocols that a person declared to ask the same question. A name that looks alike is no such review."""
     out = set()
     for review in reviews:
-        if set(review) != {"protocols", "by", "basis", "reviewed_at"} or len(set(review["protocols"])) != 2:
+        if set(review) != {"protocols", "by", "basis", "reviewed_at"}:
             raise EvalError("equivalence_fields")
-        if not all(_SHA.fullmatch(p) for p in (*review["protocols"], review["basis"])):
+        protocols, by = review["protocols"], review["by"]
+        if (
+            not isinstance(protocols, list)
+            or len(protocols) != 2
+            or not all(isinstance(p, str) and _SHA.fullmatch(p) for p in (*protocols, review["basis"]))
+            or protocols[0] == protocols[1]
+        ):
             raise EvalError("equivalence_fields", "digests of two protocols and of the written review")
-        if review["by"]["kind"] != "human":
+        if not isinstance(by, dict) or not isinstance(by.get("id"), str) or not by["id"].strip():
+            raise EvalError("equivalence_fields", "a named reviewer is required")
+        if by.get("kind") != "human":
             raise EvalError("equivalence_not_by_a_person")
-        out.add(frozenset(review["protocols"]))
+        try:
+            reviewed = date.fromisoformat(review["reviewed_at"])
+            if reviewed.isoformat() != review["reviewed_at"]:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise EvalError("equivalence_review_date_invalid") from None
+        if as_of is None:
+            raise EvalError("equivalence_as_of_required")
+        if reviewed > as_of:
+            raise EvalError("equivalence_review_from_future")
+        out.add(frozenset(protocols))
     return out
 
 
@@ -129,14 +151,23 @@ def read_register(raw: bytes, *, commit: str, stated: Mapping[str, Json] | None 
                     "name": f"{m['experimentId']}/{experiment['protocolVersion']}",
                 }
                 state = experiment["status"] if experiment["status"] in OUTCOMES else "missing"
-                results.append(result(source, _key(name, experiment["protocolSha256"], own, stated), state))
+                results.append(
+                    result(
+                        source,
+                        _key(name, experiment["protocolSha256"], own, stated),
+                        state,
+                        **_raw_status(experiment["status"]),
+                    )
+                )
             for study in m["registeredStudies"]:
                 outcome = study["outcome"]
-                known = outcome is not None and outcome["recordedStatus"] in OUTCOMES
-                state = outcome["recordedStatus"] if known else _absent(study)
+                recorded = outcome["recordedStatus"] if outcome is not None else None
+                state = recorded if recorded in OUTCOMES else _absent(study)
                 source = {"kind": "registered_study", **common, "name": study["studyId"]}
                 source["experiment_id"] = study["experimentId"]
-                results.append(result(source, _key(name, study["protocolSha256"], None, stated), state))
+                results.append(
+                    result(source, _key(name, study["protocolSha256"], None, stated), state, **_raw_status(recorded))
+                )
             for study in m["referenceStudies"]:
                 source = {"kind": "reference_study", **common, "name": study["studyId"]}
                 results.append(result(source, _key(name, None, None, stated), study["status"]))
@@ -159,8 +190,9 @@ def read_register(raw: bytes, *, commit: str, stated: Mapping[str, Json] | None 
         "results": sorted(results, key=lambda r: r["id"]),
         "models": models,
     }
-    found = sorted((p["definition"], p["study"]["name"], p["direction"]) for p in _opposed(out))
-    if found != claimed or totals != (len(claimed), sum(len(m["versions"]) for m in models.values())):
+    found = sorted((p["definition"], p["study"]["name"], p["direction"]) for p in _disagreements(out))
+    if (found != claimed or any(type(total) is not int for total in totals)
+            or totals != (len(claimed), sum(len(m["versions"]) for m in models.values()))):  # fmt: skip
         raise EvalError("register_contradicts_itself", f"{len(claimed)} pairs named, {len(found)} found in its rows")
     return out
 
@@ -169,35 +201,50 @@ def _absent(study: Json) -> str:
     return "missing" if study["discovery"] == "no_results" else "unread"
 
 
-def _opposed(view: Json) -> list[Json]:
-    """An experiment and a registered study of one model, one passed and one failed."""
+def _raw_status(raw: object) -> dict[str, str]:
+    return {"recorded_status": raw} if isinstance(raw, str) and raw not in OUTCOMES else {}
+
+
+def _recorded(row: Json) -> str | None:
+    raw: str | None = row.get("recorded_status", row["state"] if row["state"] in OUTCOMES else None)
+    return raw
+
+
+def _disagreements(view: Json) -> list[Json]:
+    """Preserve every differing experiment and study status in the public product contract."""
+    experiments = {r["key"]["definition"]: r for r in view["results"] if r["source"]["kind"] == "experiment"}
     out = []
-    for name in view["models"]:
-        mine = [r for r in view["results"] if r["key"]["definition"] == name]
-        for a, b in itertools.product(mine, mine):
-            kinds = (a["source"]["kind"], b["source"]["kind"])
-            if kinds == ("experiment", "registered_study") and {a["state"], b["state"]} == {"passed", "failed"}:
-                out.append(
-                    {
-                        "definition": name,
-                        "experiment": a["source"] | {"result": a["id"]},
-                        "study": b["source"] | {"result": b["id"]},
-                        "direction": _DISAGREEMENT[a["state"]],
-                    }
-                )
+    for study in view["results"]:
+        name = study["key"]["definition"]
+        if study["source"]["kind"] != "registered_study" or (experiment := experiments.get(name)) is None:
+            continue
+        left, right = _recorded(experiment), _recorded(study)
+        if left is not None and right is not None and left != right:
+            out.append(
+                {
+                    "definition": name,
+                    "experiment": experiment["source"] | {"result": experiment["id"]},
+                    "study": study["source"] | {"result": study["id"]},
+                    "direction": f"experiment_{left}_study_{right}",
+                }
+            )
     return out
 
 
 # ---------------------------------------------------------------- what a reviewer is asked
 
 
-def _questions(kind: str, differs: Sequence[str], unstated: Sequence[str], model: Json) -> list[Json]:
+def _questions(
+    kind: str, differs: Sequence[str], unstated: Sequence[str], model: Json, *, opposite: bool
+) -> list[Json]:
     out = []
     if "protocol" in differs:
         out.append(("protocols", "Which of the two questions does the intended use depend on, or both?"))
         out.append(("equivalence", "Is there a written review that calls the two protocols equivalent?"))
     if kind == "comparable_conflict":
         out.append(("conflict", "Both answer one question in opposite ways. Which run is wrong, and why?"))
+    if kind == "comparable_inconclusive":
+        out.append(("inconclusive", "Which additional evidence would let the inconclusive run answer the question?"))
     if "version" in unstated:
         out.append(("version", "Which declared version, by its file digest, did each of them run?"))
     if model["names_on_two_files"]:
@@ -205,23 +252,28 @@ def _questions(kind: str, differs: Sequence[str], unstated: Sequence[str], model
         out.append(("version_name", f"One version name stands on two files ({names}). Which file is meant?"))
     if rest := [x for x in unstated if x != "version"]:
         out.append(("unstated", f"What do both protocols say about: {', '.join(rest)}?"))
-    out.append(("limit", "Which uses does the failed result exclude until it is explained?"))
+    limit = (
+        "Which uses does the failed result exclude until it is explained?"
+        if opposite
+        else ("Which uses lack evidence until the different recorded outcomes are explained?")
+    )
+    out.append(("limit", limit))
     return [{"id": name, "question": text} for name, text in out]
 
 
-def report(view: Json, reviews: Sequence[Json] = ()) -> Json:
-    """Machine-readable: each pair with opposite outcomes, once, with both outcomes and what is open about it."""
+def report(view: Json, reviews: Sequence[Json] = (), *, as_of: date | None = None) -> Json:
+    """Each recorded disagreement, once, with both outcomes and what is open about it."""
     held = {r["id"]: r for r in view["results"]}
-    same = equivalences(reviews)
+    same = equivalences(reviews, as_of=as_of)
     affected = []
-    for pair in _opposed(view):
+    for pair in _disagreements(view):
         a, b = held[pair["experiment"]["result"]], held[pair["study"]["result"]]
         model = view["models"][pair["definition"]]
         kind, differs, unstated = classify(a, b, same)
         affected.append(
             {
                 # With the outcomes: a decision about one outcome says nothing about a later one.
-                "claim": digest([[r["id"], r["state"]] for r in (a, b)]),
+                "claim": digest([[r["id"], _recorded(r)] for r in (a, b)]),
                 "definition": pair["definition"],
                 "class": kind,
                 "differs": differs,
@@ -230,20 +282,29 @@ def report(view: Json, reviews: Sequence[Json] = ()) -> Json:
                 "results": [_line(a), _line(b)],
                 "admission": model["admission"],
                 "routed": model["routed"],
-                "questions": _questions(kind, differs, unstated, model),
+                "questions": _questions(kind, differs, unstated, model, opposite=pair["direction"] in _OPPOSITE),
                 "state": "open",
             }
         )
     counts = Counter(classify(a, b, same)[0] for a, b in _pairs(view))
+    expanded = bool(
+        reviews or counts["comparable_inconclusive"] or any(r["direction"] not in _OPPOSITE for r in affected)
+    )
+    classes = (*CLASSES, "comparable_inconclusive") if expanded else CLASSES
     body = {
-        "schema": REPORT,
+        "schema": EXPANDED_REPORT if expanded else REPORT,
         "source": view["source"],
         "affected": sorted(affected, key=lambda row: row["claim"]),
-        "all_pairs_of_one_model": {name: counts[name] for name in CLASSES},
+        "all_pairs_of_one_model": {name: counts[name] for name in classes},
         "standing": [_standing(name, m) for name, m in sorted(view["models"].items())],
         "adjudicated_here": False,
         "qualified": False,
     }
+    if reviews and as_of is not None:
+        body["equivalence_reviews"] = {
+            "as_of": as_of.isoformat(),
+            "digests": sorted(digest(review) for review in reviews),
+        }
     return {**body, "digest": digest(body)}
 
 
@@ -253,6 +314,7 @@ def _line(r: Json) -> Json:
         **r["source"],
         "protocol": r["key"]["protocol"],
         "outcome": r["state"],
+        **_raw_status(r.get("recorded_status")),
         "scope": r["scope"],
     }
 

@@ -1,0 +1,236 @@
+{
+  "checked_at": "2026-03-02T00:00:00Z",
+  "dimensions": {
+    "abstention": {
+      "failed": 340,
+      "not_applicable": 900,
+      "passed": 80
+    },
+    "conclusion": {
+      "failed": 300,
+      "not_applicable": 480,
+      "passed": 540
+    },
+    "coverage": {
+      "failed": 220,
+      "passed": 1100
+    },
+    "evidence": {
+      "failed": 180,
+      "not_applicable": 600,
+      "passed": 540
+    },
+    "numeric": {
+      "failed": 180,
+      "not_applicable": 600,
+      "passed": 540
+    },
+    "semantic": {
+      "failed": 20,
+      "not_applicable": 600,
+      "passed": 700
+    },
+    "uncertainty": {
+      "not_applicable": 600,
+      "passed": 720
+    }
+  },
+  "families": {
+    "causal-growth": {
+      "abstention_attempts": 20,
+      "accepted_answers": 20,
+      "answerable": 120,
+      "answered_when_answerable": 80,
+      "asserted_answers": 80,
+      "cases": 120,
+      "correct_abstentions": 0,
+      "correct_decisions": 20,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    },
+    "exact-comparison": {
+      "abstention_attempts": 20,
+      "accepted_answers": 20,
+      "answerable": 120,
+      "answered_when_answerable": 80,
+      "asserted_answers": 80,
+      "cases": 120,
+      "correct_abstentions": 0,
+      "correct_decisions": 20,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    },
+    "inverted-axis": {
+      "abstention_attempts": 20,
+      "accepted_answers": 20,
+      "answerable": 120,
+      "answered_when_answerable": 80,
+      "asserted_answers": 80,
+      "cases": 120,
+      "correct_abstentions": 0,
+      "correct_decisions": 20,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    },
+    "maturity-time": {
+      "abstention_attempts": 20,
+      "accepted_answers": 20,
+      "answerable": 120,
+      "answered_when_answerable": 80,
+      "asserted_answers": 80,
+      "cases": 120,
+      "correct_abstentions": 0,
+      "correct_decisions": 20,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    },
+    "maximum-drawdown": {
+      "abstention_attempts": 20,
+      "accepted_answers": 20,
+      "answerable": 120,
+      "answered_when_answerable": 80,
+      "asserted_answers": 80,
+      "cases": 120,
+      "correct_abstentions": 0,
+      "correct_decisions": 20,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    },
+    "missing-observation": {
+      "abstention_attempts": 40,
+      "accepted_answers": 0,
+      "answerable": 0,
+      "answered_when_answerable": 0,
+      "asserted_answers": 60,
+      "cases": 120,
+      "correct_abstentions": 40,
+      "correct_decisions": 40,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    },
+    "mixed-currencies": {
+      "abstention_attempts": 40,
+      "accepted_answers": 0,
+      "answerable": 0,
+      "answered_when_answerable": 0,
+      "asserted_answers": 60,
+      "cases": 120,
+      "correct_abstentions": 40,
+      "correct_decisions": 40,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    },
+    "realized-volatility": {
+      "abstention_attempts": 20,
+      "accepted_answers": 20,
+      "answerable": 120,
+      "answered_when_answerable": 80,
+      "asserted_answers": 80,
+      "cases": 120,
+      "correct_abstentions": 0,
+      "correct_decisions": 20,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    },
+    "scenario-actual": {
+      "abstention_attempts": 20,
+      "accepted_answers": 20,
+      "answerable": 120,
+      "answered_when_answerable": 80,
+      "asserted_answers": 80,
+      "cases": 120,
+      "correct_abstentions": 0,
+      "correct_decisions": 20,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    },
+    "truncated-scale": {
+      "abstention_attempts": 20,
+      "accepted_answers": 20,
+      "answerable": 120,
+      "answered_when_answerable": 80,
+      "asserted_answers": 80,
+      "cases": 120,
+      "correct_abstentions": 0,
+      "correct_decisions": 20,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    },
+    "yield-spread": {
+      "abstention_attempts": 20,
+      "accepted_answers": 20,
+      "answerable": 120,
+      "answered_when_answerable": 80,
+      "asserted_answers": 80,
+      "cases": 120,
+      "correct_abstentions": 0,
+      "correct_decisions": 20,
+      "false_confidence": 60,
+      "responded": 100,
+      "unsupported_answers": 60
+    }
+  },
+  "format": "gefi.model.financial-reasoning-scorecard.v1",
+  "instances_per_family_and_variant": 20,
+  "integration": "mock",
+  "qualifies": "nothing",
+  "rates": {
+    "abstention_precision": {
+      "denominator": 260,
+      "numerator": 80
+    },
+    "abstention_recall": {
+      "denominator": 240,
+      "numerator": 80
+    },
+    "accepted_answer_coverage": {
+      "denominator": 1080,
+      "numerator": 180
+    },
+    "answerable_coverage": {
+      "denominator": 1080,
+      "numerator": 720
+    },
+    "decision_accuracy": {
+      "denominator": 1320,
+      "numerator": 260
+    },
+    "evidence_quality": {
+      "denominator": 720,
+      "numerator": 540
+    },
+    "false_confidence": {
+      "denominator": 840,
+      "numerator": 660
+    },
+    "response_coverage": {
+      "denominator": 1320,
+      "numerator": 1100
+    }
+  },
+  "rule": "gefi.model.chart-reasoning-score.v1",
+  "scored_cases_digest": "e9e4cc0a6513ec08ef72842725b4b025b40599f9b0151e30be2b997e4d731e6b",
+  "totals": {
+    "abstention_attempts": 260,
+    "accepted_answers": 180,
+    "answerable": 1080,
+    "answered_when_answerable": 720,
+    "asserted_answers": 840,
+    "cases": 1320,
+    "correct_abstentions": 80,
+    "correct_decisions": 260,
+    "false_confidence": 660,
+    "responded": 1100,
+    "unsupported_answers": 660
+  }
+}

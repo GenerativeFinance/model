@@ -35,6 +35,8 @@ Note = Literal[
     "sampled_turning_points",
     "endpoint_slope",
     "endpoint_comparison",
+    "sampled_drawdown",
+    "sample_return_volatility",
     "rounded_half_even",
 ]
 Reason = Literal[
@@ -45,6 +47,7 @@ Reason = Literal[
     "missing_evidence",
     "future_observation",
     "insufficient_points",
+    "irregular_spacing",
     "nonpositive_denominator",
     "unsupported_selection",
 ]
@@ -56,6 +59,8 @@ Operation = Literal[
     "spread_bp",
     "growth",
     "percent_change",
+    "max_drawdown",
+    "realized_volatility",
     "threshold_crossing",
     "slope",
     "turning_points",
@@ -120,7 +125,15 @@ class Observation(Task):
     cell: ChartCell
 
 
-ChartTask = Annotated[Extremum | Crossing | TurningPoints | Pair | Observation, Field(discriminator="operation")]
+class RiskWindow(Task):
+    operation: Literal["max_drawdown", "realized_volatility"]
+    series: Identifier
+    decimal_places: Annotated[int, Field(ge=0, le=12)]
+
+
+ChartTask = Annotated[
+    Extremum | Crossing | TurningPoints | Pair | Observation | RiskWindow, Field(discriminator="operation")
+]
 
 
 class SeriesMeaning(Model):

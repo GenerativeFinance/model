@@ -49,6 +49,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
     chart.add_argument("authority", type=Path, help="separately resolved synthetic authority and source pins")
     chart.add_argument("response", type=Path, help="structured candidate statements and abstentions")
     chart.add_argument("--at", required=True, help="verification time in UTC, for repeatable replay")
+    chart.add_argument("--reasoning", action="store_true", help="score typed conclusions alongside the chart answers")
     pair = parts.add_parser("compare", help="verify and compare two receipts of the same split")
     for name in ("baseline", "candidate"):
         pair.add_argument(name, type=Path)
@@ -469,14 +470,19 @@ def _chart(args: argparse.Namespace) -> dict[str, Any]:
 
     from .canonical import canonical_bytes
     from .chart import score
+    from .chart_reasoning import ReasoningResponse
+    from .chart_reasoning import score as score_reasoning
     from .chart_types import ChartAuthority, Reference, Response
 
     try:
         reference = Reference.model_validate_json(canonical_bytes(load(args.reference)))
         authority = ChartAuthority.model_validate_json(canonical_bytes(load(args.authority)))
-        response = Response.model_validate_json(canonical_bytes(load(args.response)))
+        if authority.scope.data_class is not DataClass.SYNTHETIC or authority.scope.integration is not Integration.MOCK:
+            raise EvalError("chart_cli_requires_synthetic")
+        raw = canonical_bytes(load(args.response))
+        if args.reasoning:
+            return score_reasoning(reference, authority, ReasoningResponse.model_validate_json(raw), now=args.at)
+        response = Response.model_validate_json(raw)
     except ValidationError:
         raise EvalError("chart_shape") from None
-    if authority.scope.data_class is not DataClass.SYNTHETIC or authority.scope.integration is not Integration.MOCK:
-        raise EvalError("chart_cli_requires_synthetic")
     return score(reference, authority, response, now=args.at)
