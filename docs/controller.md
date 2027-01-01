@@ -28,14 +28,14 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 |---|---|
 | One writer per path | A lease covers the plan's writable paths. Overlap is refused across tasks and processes, ignoring case |
 | No stale writer | Each lease has a new, higher fencing token, checked on every call and again when a result returns |
-| No command runs twice | An operation is committed as started before it runs. After a crash it becomes `interrupted`. A retry is a new, counted attempt |
+| Counted execution | An operation is committed as started before it runs. After a crash it becomes `interrupted`. A retry is a new, counted attempt |
 | Approvals bind exact bytes | Authorization names the plan and test manifest. The decision names the packet, and through it the patch and base |
 | No self-review | Writer, evaluator and operator must have different names |
 | No patch steers its own tests | A protected test, or a file that decides how tests run (`conftest.py`, `package.json`, `vitest.config.ts`), is refused. The authorized plan can name such a file exactly; a folder is not enough. The list has gaps, see [independent tests](#independent-tests) |
 | Tamper evidence | Events form a hash chain, and so do all changes of rows. Documents are stored under their digest |
 | Nothing leaves on unexplained state | Tests, model questions, connector calls and forge calls need one successful check of the whole journal in this process |
 | No GitHub writes by any command | What the commands use can only send GET requests to one host, and accepts no credential |
-| No duplicate effects | A branch, commit, draft or notice has a key made of the task and the packet. It is recorded before it is sent, and the forge is asked before it is sent again |
+| No automatic repeat after possible dispatch | The journal reserves each branch, commit, draft or notice under a stable key. A restart can adopt an exact effect confirmed by the forge. An uncertain effect stays blocked |
 | No merge or approval | `ports.Forge` has no method for it, nor for marking ready, deleting or rewriting history |
 | No infrastructure change | The capability enum has reading and planning only. The connector's own policy decides each call again |
 
@@ -49,6 +49,8 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
   trusts the file in between, which only this user can write.
 - **Exactly-once effects.** A command that was running during a crash may have finished. The controller does not know, so
   it reports the attempt as interrupted and does not count it as a pass.
+- **Remote state.** GitHub and the journal commit independently. A competing remote change can occur after the final
+  read or while a request is in flight. If the forge cannot confirm a possible write, an operator must investigate.
 - **Containment.** The controller trusts the executor's report about isolation and shows it. It does not check it.
 
 ## The journal and its history
@@ -85,8 +87,9 @@ uv run gefi-model task void --operator alice --reason "restored the backup of Mo
 
 This withdraws every permit, removes every lease, makes every authorization too old to count, and moves the fencing tokens
 past any that the lost part gave out. Teams, handoffs and opinions stay, because they limit a task. Each open task gets an
-event that says so. Authorize a plan again to go on. An effect that was `started` or `unknown` stays so and is never sent
-again by itself. Taking over an older journal does the same.
+event that says so. Authorize a plan again to go on. An effect marked `dispatching` or `in_doubt` stays blocked until
+the forge confirms it. Legacy `started` effects follow the same rule because their dispatch status is ambiguous.
+Taking over an older journal also withdraws permissions.
 
 **Time.** The latest time that the journal saw is kept even if the request is refused. So a clock that steps back does not
 revive what expired.
@@ -143,6 +146,10 @@ program that passes a token and the grant. The adapter then sends only what is i
   no such answer and is refused, until an owner decides how an App proves its name.
 - `publish` moves the branch only while the pull request is open, a draft and on the permitted base. The permit is read once
   more right before that. After a lost answer a commit counts as ours only if its files are exactly the reviewed ones.
+- Pass `read_source` to `PublicationDesk.publish` for tasks submitted with a GitHub intake snapshot. The callback must
+  read a fresh snapshot through the intake port. The controller verifies the snapshot, base and expected publication head
+  and checks that the effect reservation and permit still allow the write at each adapter mutation. The resulting commit must contain
+  the reviewed change, and the draft must identify that exact head.
 - The grant's end is checked before every write, also in the middle of a commit. The number of writes counts for one running
   program: a restart counts anew.
 - The repository's number is read again before every write that somebody can see. If the name now leads to another repository, the
@@ -151,7 +158,10 @@ program that passes a token and the grant. The adapter then sends only what is i
 - The grant names each reviewer by login and by the number of the account. A login that somebody else took over does not count.
 - Only a review by a person whom the grant names can ask for a revision or count as an approval. A grant without reviewers is
   valid, and then nobody's review counts.
-- A write is sent once. If the answer is lost, `publish` asks what happened before it sends anything again.
+- An effect that only reached `reserved` can be attempted again after its reservation expires. The controller records
+  `dispatching` before calling the forge. From that point, recovery reads remote state and records a matching result if
+  it can confirm one. If it cannot, `publication_in_doubt` calls for operator review. Preserve the journal and capture the
+  remote branch, commit, draft and notice identities before deciding how to proceed.
 - The branch name comes from the task, and GitHub makes a branch only once. So two controllers cannot open two drafts for one
   task. Leases on paths exist only inside one journal.
 - `attention` lists a branch of the workflow that has no known task, or whose task ended.
@@ -188,11 +198,51 @@ The receipt (`pull-feedback.v2`) names the policy, the commit, and for each requ
 - Of each named person the last opinion about this commit counts, by the number of the account. A comment changes nothing.
   A dismissed review ends an opinion, and an earlier one does not return.
 - The pull request is read again at the end. If it was closed, redirected or got another commit, nothing is kept.
-- One reading of a draft with one workflow and one page of checks takes 14 requests, 9 of them for checks and reviews. Each
-  further workflow adds one, and each further 100 checks or jobs add one.
+- Each additional workflow and page of checks or jobs adds provider reads. The rehearsal below counts all calls for a
+  complete run, including fresh source, commit and check verification.
+
+A published task uses `PublicationDesk.accept(task_id, operator=..., packet_digest=..., head_sha=...,
+feedback_digest=..., reason=..., read_source=...)`. The operator must differ from the patch author and replay reviewer.
+Acceptance requires a currently approved review from a named forge reviewer on the exact head, all required checks
+passed, and a fresh observation matching the displayed feedback. The observation binds the required check run identities
+and the latest named review identities. If the source, commit, review or check identity changes, refresh the evidence
+and review it before deciding. Older feedback documents can still be read. They need a fresh observation before use for
+acceptance. This decision records a local journal event. GitHub keeps its draft and its independently managed review state.
 
 The shapes of the answers were compared once with GitHub's answers about a public commit of this repository, read without the
 adapter. How GitHub lists jobs that a partial repeat left out was not seen. If they are absent, the check is `missing`.
+
+## Supervised repair with publication recovery
+
+```bash
+PYTHONPATH=tests uv run python tests/controller_rehearsal.py --replays 5
+```
+
+After installing the wheel in a separate environment, run the same fixture from a temporary directory with
+`PYTHONPATH=/path/to/checkout/tests /path/to/clean/bin/python /path/to/checkout/tests/controller_rehearsal.py --replays 2`.
+Only the fixture helpers come from the checkout. The controller comes from the installed wheel.
+
+The rehearsal uses mock GitHub APIs and a temporary bare Git repository. It acquires a versioned issue snapshot,
+plans a one-file repair, tests and replays the reviewed patch, starts draft publication, and drops the draft response.
+A new controller instance reconciles the draft, reads the required check and named review on the repaired commit, and
+records a separate operator decision. It verifies the journal at each of the nine lifecycle stages and checks that repeated
+publication and acceptance leave one branch, one repair commit and one draft.
+
+Five synthetic runs in the Linux Cloud container had identical evidence. Median wall time was 1,295 ms (range 1,072–1,653 ms)
+and peak process RSS was 43.1 MiB. Each run recorded 24 task events, 224 mock REST reads and six mock REST writes. Wall time
+includes a lost acknowledgement and repeat calls. The benchmark exercises local Git and SQLite. Live provider quotas,
+network latency and runtime resource use remain unmeasured. The fixture commit is `31f36c7bdba7e440c2dfe8bedf348ef11c196f05`,
+the packet is `325ecb657f265d9b43a20b3def20aec8915facaf58263ac1a37d689e41605707`, and the verified journal head is
+`e14c0c1e4963992c74066314831d02c745349fd1060c7e89b282d5cc09548411`.
+
+Before a real pilot, an owner must approve a dedicated test repository and scoped credentials, name the exact workflows
+and provenance required for CI, and authorize an isolated machine and inference runtime (#10 and #13). An independent
+fixture custodian must freeze the failure and passing tests ahead of the candidate. A reviewer must verify the protected
+runner and exact repair commit (#162), and a named operator must decide from the verified packet. Preserve the journal
+checkpoint externally and rehearse restore, permission withdrawal and ambiguous write reconciliation with the repository
+owner. The rehearsal reports `identity_not_authenticated`, `mock_component`, `no_model`, `isolation_not_enforced` and
+`independence_unknown`. The controller uses the attempt and fence concepts in the pinned GeFi durable job contract.
+[GeFi durable job contract](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/apps/api/src/durable-jobs.ts#L12-L25)
 
 ## Specialists that work together
 

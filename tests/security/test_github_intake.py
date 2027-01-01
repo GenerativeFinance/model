@@ -146,6 +146,17 @@ def test_moving_branch_pull_number_and_foreign_repository_are_refused() -> None:
     assert fake.requests == []
 
 
+def test_issue_edit_during_pagination_cannot_form_an_intake_snapshot() -> None:
+    class EditedDuringRead(FakeGitHub):
+        def get(self, path: str, query: Mapping[str, str]) -> Response:
+            answer = super().get(path, query)
+            if path.endswith("/timeline"):
+                self.issue["state"] = "closed"
+            return answer
+
+    assert code(snapshot_issue, reader(EditedDuringRead()), REPO, 7) == "source_changed"
+
+
 def test_throttling_waits_a_bounded_time_then_gives_up() -> None:
     fake, waits = FakeGitHub(), list[float]()
     fake.queue = [Response(429, {"retry-after": "5"}), Response(503)]
