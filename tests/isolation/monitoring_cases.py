@@ -20,6 +20,7 @@ from gefi_model.ops.monitoring_records import (
     Observation,
     Outcome,
     RegimeWeight,
+    ReliabilityLimits,
     Source,
     Thresholds,
 )
@@ -98,10 +99,12 @@ class Harness:
     fallback: bool = False
 
     @classmethod
-    def create(cls, folder: Path, *, minority: bool = False, fallback: bool = False) -> Harness:
+    def create(
+        cls, folder: Path, *, minority: bool = False, fallback: bool = False, policy: MonitorPolicy | None = None
+    ) -> Harness:
         world = World(folder)
         world.start()
-        policy = template(minority=minority)
+        policy = policy or template(minority=minority)
         grant = world.register(
             {
                 **world.grant_body(),
@@ -202,3 +205,66 @@ def batch(monitor: ShadowMonitor, observations: Iterable[Observation]) -> int:
     while part := tuple(islice(remaining, MAX_BATCH)):
         written += monitor.append(part)
     return written
+
+
+def reliability_policy(*, expected: int = 100, minority: int = 0) -> MonitorPolicy:
+    policy = template(minority=bool(minority))
+    volumes = (expected, minority) if minority else (expected,)
+    cohorts = []
+    for cohort, volume in zip(policy.cohorts, volumes, strict=True):
+        limits = ReliabilityLimits(
+            expected_forecasts=volume, minimum_per_half=2,
+            arrival_shortfall_bps=2000, label_shortfall_bps=2000, abstention_bps=2000,
+            brier_bps=1500, regime_transition_bps=4000,
+        )  # fmt: skip
+        cohorts.append(
+            cohort.model_copy(
+                update={
+                    "feature_reference": (5000, 5000),
+                    "regime_reference": (
+                        RegimeWeight(regime="calm", weight_bps=5000),
+                        RegimeWeight(regime="volatile", weight_bps=5000),
+                    ),
+                    "reliability": limits,
+                }
+            )
+        )
+    return policy.model_copy(update={"cohorts": tuple(cohorts)})
+
+
+def temporal_rows(
+    feed: str,
+    index: int,
+    *,
+    count: int = 100,
+    minority: int = 0,
+    structural_break: bool = False,
+    minority_error: bool = False,
+    abstain: int = 0,
+) -> Iterator[tuple[Forecast, Outcome]]:
+    """Evenly split the invented observations between window halves."""
+    assert count % 4 == 0
+    assert minority % 4 == 0
+    assert minority <= count
+    half = count // 2
+    release = NOW + index * WINDOW + 1 + HORIZON
+    labels = (source(f"early-{index}", at=release), source(f"late-{index}", at=release + WINDOW // 2))
+    for i, (forecast, label) in enumerate(rows(feed, index, count=count)):
+        late = i >= half
+        delay = WINDOW // 2 if late else 0
+        other = i % half >= half - minority // 2
+        volatile = late if structural_break else bool(i % 2)
+        probability = forecast.probability_bps
+        if other and minority_error and probability is not None:
+            probability = 10_000 - probability
+        yield (
+            forecast.model_copy(update={
+                "predicted_at": forecast.predicted_at + delay,
+                "matures_at": forecast.matures_at + delay,
+                "region": "other" if other else "main",
+                "regime": "volatile" if volatile else "calm",
+                "feature_bin": int(volatile),
+                "probability_bps": None if i < abstain else probability,
+            }),
+            label.model_copy(update={"released_at": label.released_at + delay, "source": labels[late]}),
+        )  # fmt: skip
