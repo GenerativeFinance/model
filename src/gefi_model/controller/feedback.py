@@ -60,20 +60,24 @@ def other_failures(policy: CheckPolicy | None, seen: Seen[CheckRun]) -> list[str
     return list(dict.fromkeys(run.name for run in failed if (run.name, run.source) not in required))
 
 
-def verdicts(seen: Seen[PullReview], commit_sha: str, own: Collection[str]) -> dict[str, str]:
+def latest_reviews(seen: Seen[PullReview], commit_sha: str, own: Collection[str]) -> tuple[PullReview, ...]:
     """The latest opinion of each named person, if it applies to this commit.
 
     A comment changes no opinion. A dismissal or a later verdict on another commit supersedes an earlier opinion.
     """
     if seen.problem:
-        return {}
+        return ()
     last: dict[int | str, PullReview] = {}
     for review in sorted(seen.items, key=lambda item: (item.at, item.review_id)):
         who = review.reviewer_id or review.author.casefold()
         if review.verdict != "commented":
             last[who] = review
-    return {
-        review.author: review.verdict
+    return tuple(
+        review
         for review in last.values()
         if review.named and review.author.casefold() not in own and review.commit_sha == commit_sha
-    }
+    )
+
+
+def verdicts(seen: Seen[PullReview], commit_sha: str, own: Collection[str]) -> dict[str, str]:
+    return {review.author: review.verdict for review in latest_reviews(seen, commit_sha, own)}

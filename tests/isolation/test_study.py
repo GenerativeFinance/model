@@ -289,6 +289,17 @@ def test_a_cut_book_is_found_with_a_noted_head(tmp_path: Path) -> None:
     refused("head_missing", lambda: book.decide(*edited(), key=KEY, noted_head=noted))
 
 
+def test_replay_cannot_duplicate_a_round_after_index_damage(tmp_path: Path) -> None:
+    book = RoundBook(tmp_path / "rounds.sqlite3", clock=lambda: NOW)
+    assert book.decide(*edited(), key=KEY).strongest_claim is not None
+    head = book.head()
+    with book.write() as conn:
+        conn.execute("DELETE FROM used")
+
+    refused("chain_broken", lambda: book.decide(*edited(), key=KEY, noted_head=head[1]))
+    assert book.head() == head
+
+
 def test_without_a_book_the_answer_says_so() -> None:
     assert "round_use_unknown" in codes(decide(*edited(), used=None))
 

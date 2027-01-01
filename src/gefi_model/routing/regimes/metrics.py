@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
@@ -19,7 +19,7 @@ class Case:
     asset: str
     venue: str
     slot: int
-    truth: Regime
+    truth: Regime | None
 
 
 def _ppm(n: int, d: int) -> int | None:
@@ -29,7 +29,8 @@ def _ppm(n: int, d: int) -> int | None:
 def _runs(cases: list[Case]) -> list[list[int]]:
     groups: dict[tuple[str, str], list[int]] = defaultdict(list)
     for i, item in enumerate(cases):
-        groups[item.fold, item.market].append(i)
+        if item.truth is not None:
+            groups[item.fold, item.market].append(i)
     output = []
     for group in groups.values():
         run: list[int] = []
@@ -40,6 +41,10 @@ def _runs(cases: list[Case]) -> list[list[int]]:
             run.append(i)
         output.append(run)
     return output
+
+
+def _brier(truth: Regime, probabilities: tuple[int, ...]) -> int:
+    return sum((p - (PPM if truth == label else 0)) ** 2 for label, p in zip(CLASSES, probabilities, strict=True))
 
 
 def metrics(cases: list[Case], guesses: list[Prediction]) -> dict[str, Any]:
@@ -53,15 +58,16 @@ def metrics(cases: list[Case], guesses: list[Prediction]) -> dict[str, Any]:
     )
     brier = 0
     covered = 0
+    scored = 0
     bins = [[0, 0, 0] for _ in range(10)]
     for case, guess in zip(cases, guesses, strict=True):
         if guess.state is None or guess.probabilities is None:
             continue
         covered += 1
-        brier += sum(
-            (p - (PPM if case.truth == label else 0)) ** 2
-            for label, p in zip(CLASSES, guess.probabilities, strict=True)
-        )
+        if case.truth is None:
+            continue
+        scored += 1
+        brier += _brier(case.truth, guess.probabilities)
         confidence = max(guess.probabilities)
         bucket = bins[min(confidence // 100_000, 9)]
         bucket[0] += 1
@@ -78,7 +84,7 @@ def metrics(cases: list[Case], guesses: list[Prediction]) -> dict[str, Any]:
             if past is not None and current is not None:
                 transition_pairs += 1
                 false_transitions += old.truth == new.truth and past != current
-            if old.truth != new.truth:
+            if new.truth is not None and old.truth != new.truth:
                 missed += pending is not None
                 truth_changes += 1
                 pending = new.slot, new.truth
@@ -90,11 +96,15 @@ def metrics(cases: list[Case], guesses: list[Prediction]) -> dict[str, Any]:
         "eligible": len(cases),
         "covered": covered,
         "coverage_ppm": _ppm(covered, len(cases)),
+        "trusted_labels": sum(support.values()),
+        "weak_labels": len(cases) - sum(support.values()),
+        "scored_probabilities": scored,
+        "abstentions": dict(sorted(Counter(p.reason for p in guesses if p.reason is not None).items())),
         "support": support,
         "per_class_recall_ppm": recall,
         "balanced_accuracy_ppm": balanced,
-        "brier_ppm": round(brier / (PPM * covered)) if covered else None,
-        "calibration_error_ppm": round(sum(abs(pred - true) for _, pred, true in bins) / covered) if covered else None,
+        "brier_ppm": round(brier / (PPM * scored)) if scored else None,
+        "calibration_error_ppm": round(sum(abs(pred - true) for _, pred, true in bins) / scored) if scored else None,
         "false_transitions": false_transitions,
         "covered_transition_pairs": transition_pairs,
         "true_transitions": truth_changes,
@@ -111,7 +121,17 @@ def paired(
 ) -> dict[str, Any]:
     """Synthetic descriptive 95% block interval for paired correctness, including abstentions."""
     deltas = [
-        (a.state == row.truth) - (b.state == row.truth) for row, a, b in zip(cases, candidate, control, strict=True)
+        0 if row.truth is None else (a.state == row.truth) - (b.state == row.truth)
+        for row, a, b in zip(cases, candidate, control, strict=True)
+    ]
+    common_brier = [
+        _brier(row.truth, b.probabilities) - _brier(row.truth, a.probabilities)
+        for row, a, b in zip(cases, candidate, control, strict=True)
+        if row.truth is not None
+        and a.state is not None
+        and b.state is not None
+        and a.probabilities is not None
+        and b.probabilities is not None
     ]
     blocks = [
         sum(deltas[i] for i in run[first : first + 4]) for run in _runs(cases) for first in range(0, len(run) - 3, 4)
@@ -122,8 +142,10 @@ def paired(
         sampled = sorted(sum(rng.choices(blocks, k=len(blocks))) for _ in range(400))
         limits = [_ppm(sampled[10], 4 * len(blocks)), _ppm(sampled[389], 4 * len(blocks))]
     return {
-        "paired": len(deltas),
+        "paired": sum(row.truth is not None for row in cases),
         "pairs_in_blocks": 4 * len(blocks),
-        "correctness_delta_ppm": _ppm(sum(deltas), len(deltas)),
+        "correctness_delta_ppm": _ppm(sum(deltas), sum(row.truth is not None for row in cases)),
         "interval_ppm": limits,
+        "common_probability_pairs": len(common_brier),
+        "common_brier_gain_ppm": round(sum(common_brier) / (PPM * len(common_brier))) if common_brier else None,
     }

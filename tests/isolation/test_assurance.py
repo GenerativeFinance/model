@@ -913,6 +913,9 @@ def test_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert "decision_altered" in text
     status, text = said(*full, *book, "--book-head", "0" * 64)
     assert (status != 0, "head_missing" in text) == (True, True)
+    status, text = said(*full, "--book-head", "0" * 64)
+    assert status == 1
+    assert json.loads(text)["error"]["code"] == "study_document_invalid"
     assert "history_unknown" in said(*full)[1]
     assert "protocol_record_missing" in said(*full[:-2])[1]
     status, text = said(*base, "--terms", where["terms"], "--institution", house(1))

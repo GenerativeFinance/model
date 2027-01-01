@@ -52,11 +52,13 @@ done. It runs nothing and opens no issue.
 
 ## Ranking
 
-A candidate is one changed file, or files that cannot be reverted alone: both sides of a rename, and a file that was
-added or deleted with its changed importers. Evidence, strongest first: the failing test reaches a changed function
-(nearer is stronger), reached code names a changed data file, the test itself changed, a loaded file names it, the file
-is only loaded. The message naming it adds to that, as do a lesson and an earlier cause with the same fingerprint. A
-file with no known path from the test is listed last, with that stated against it.
+A candidate is one changed file, or files that cannot be reverted alone, such as both sides of a rename or a changed
+importer and an added or deleted file. Ranking starts at the unique indexed test definition. A resolved call from that
+definition supplies stronger evidence than a lexical reference, and an indexed file reference is stronger than an
+unresolved filename. File-level imports remain lower-confidence leads when a test identity is missing or ambiguous.
+The failure message can record a competing clue. A name in it supplies no graph weight. Lessons and confirmed earlier
+causes with the same fingerprint can still move a candidate up. The comparison stops when a provided index identifies
+another commit. Confirmation still requires the failing, passing and counterfactual controls and their repeats.
 
 Lessons come through the `KnowledgeStore` port as `gefi.model.lesson.v1` documents. One that was learned after the
 failure, was not valid then, or has other bytes than its reference is left out and named. Before a result is returned
@@ -74,6 +76,54 @@ Not yet possible with the isolated executor on Session 4's branch, read at `2d58
 reverts an addition. Until that changes, an investigation through it returns `hypotheses`.
 
 ## Measured
+
+### Mixed-language engineering cases
+
+```bash
+PYTHONPATH=tests uv run python -m repo.bench_engineering --distractors 80 --repeats 5
+```
+
+The five synthetic cases cover a Python financial calculation, a TypeScript API, a Rust service contract, a Worker
+configuration and a cross-language schema reference. Each compares the same two immutable trees. The newest commit
+changes 80 unrelated files and also changes same-named or nearby code. The comparison used main at
+`699019d6e04992da2be629201796fd5bb1ca2e40` and the candidate on the same host. Each row samples 25 rankings with the
+indexes already built. Context size is the mean serialized size of the first three hypotheses.
+
+| Ranking | Expected path first | In top three | p50 | p95 | Mean top-three context |
+|---|---:|---:|---:|---:|---:|
+| Main | 2/5 | 5/5 | 183 ms | 380 ms | 900 bytes |
+| Scoped evidence | 5/5 | 5/5 | 163 ms | 240 ms | 971 bytes |
+
+The scoped lookup found the requested definition behind 80 global matches. The runway impact result retained the
+expected test and removed a same-named unrelated test. The CI case recovered the named test after receiving a frame from
+another file. Its serialized explanation increased from 2,604 to 2,937 bytes with the citation and discrepancy recorded.
+These are author-written synthetic cases. The timing advantage varied with contention. During the sharded full suite,
+the corresponding p50 was 441 ms on main and 517 ms on the candidate. The fixture ranks qualify no runtime or causal
+diagnosis.
+
+The same command accepts `--product-repo PATH --compare-revision FULL_SHA` for a read-only public source check. It
+reports verified locators, missing dependants, context size, latency and the original runway introduction from Git.
+Each result uses the unchanged product lock. The comparison to a newer revision only reports which checked paths have
+changed.
+
+At the locked GeFi revision `a81d26931d59006789e1157a0260df00c39da205`, the public probe indexed 11,596 files in
+188 seconds while the full test suite was running. All five expected dependency paths were present. Query times ranged
+from 120 ms to 3.52 seconds and the three highest-ranked impact entries occupied 747–886 JSON bytes per query.
+
+- The Python and TypeScript tests read the same runway fixture. The Python test also imports the runway producer.
+  [Python reader](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/services/quant-engine/tests/test_runway.py#L7-L10) · [TypeScript reader](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/packages/calc/src/runway.test.ts#L5-L6)
+- The project-finance result reader resolves to the TypeScript API and its test. The Worker probe resolves its pinned declaration.
+  [API source](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/apps/api/src/model-results/project-finance-schedule-readback.ts#L80) · [Worker declaration](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/infrastructure/cloudflare/workers/api/wrangler.jsonc#L12-L17)
+- The pinned Rust graph identified the crate and left the wildcard binding empty. Symbol impact now lists its
+  conformance test as a likely dependant of `validate`.
+  [Rust conformance](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/packages/service-contracts/tests/conformance.rs#L1-L10)
+
+The runway producer entered the product tree in `73c88d32ca07ae02781025a3e74059feef48b81f` after
+`2b5676e39506bdcbddedf26dc79450622fdbec73`. The five probed source paths had identical blobs on product main at
+`1b134dd59f1398e8264b7fb51e5cb3c15a38a809`. These observations come from Git and the static index.
+[Runway producer](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/services/quant-engine/gefi_quant/runway.py#L11)
+
+### Existing replay measurements
 
 Same replay budget (12) for each ranking, 24 December 2026, four shared cores, index already built.
 

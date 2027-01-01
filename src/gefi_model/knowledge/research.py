@@ -127,11 +127,13 @@ class ResearchStore(Store):
 
     # Sources and rights
 
-    def register_source(self, source: SourceRevision, *, ordered_revision: bool = False) -> bool:
+    def register_source(
+        self, source: SourceRevision, *, ordered_revision: bool = False, pending_confirmation: bool = False
+    ) -> bool:
         """Make one exact revision current; False if nothing changed. Claims on an earlier revision stop being usable.
 
         A revision may be registered without a digest, so that rights can be decided before any bytes are read. The
-        digest is then filled in once.
+        digest is then filled in once. An importer may register a revision pending a confirmed full reading.
         """
         self.policy.check("producers", source.registered_by)
         require(source.observed_at <= self.now, "observed_in_future")
@@ -140,6 +142,7 @@ class ResearchStore(Store):
             known_source = self.row("SELECT * FROM sources WHERE source_id = ?", key[0])
             known = self.row("SELECT * FROM revisions WHERE source_id = ? AND revision = ?", *key)
             require(known_source is None or known_source["state"] == "active", "source_revoked")
+            require(known_source is None or known_source["system"] == source.system, "source_identity_conflict")
             if known:
                 require(known_source["current_revision"] == key[1], "revision_not_current")
                 if source.content_sha256 in (None, known["content_sha256"]):
@@ -158,7 +161,6 @@ class ResearchStore(Store):
                     "INSERT INTO sources VALUES (?, ?, ?, ?, 'active')", (key[0], source.system, source.alias, key[1])
                 )
             else:
-                require(known_source["system"] == source.system, "source_identity_conflict")
                 prior = known_source["current_revision"]
                 # Google-native files use a monotonically increasing version. Binary Drive revision IDs stay opaque.
                 if (
@@ -174,34 +176,58 @@ class ResearchStore(Store):
                 self._bump()
             self.db.execute(
                 "INSERT INTO revisions VALUES (?, ?, ?, ?, ?, ?, 'active')",
-                (*key, source.content_sha256, source.observed_at, source.fresh_until, source.registered_by),
+                (
+                    *key,
+                    source.content_sha256,
+                    source.observed_at,
+                    source.observed_at if pending_confirmation else source.fresh_until,
+                    source.registered_by,
+                ),
             )
             self._audit(source.registered_by, "source_registered", "@".join(key), {"digest": source.digest()})
         return True
 
-    def confirm_fresh(self, source_id: str, revision: str, *, actor: str, fresh_until: str) -> None:
+    def confirm_fresh(
+        self, source_id: str, revision: str, *, actor: str, fresh_until: str, content_sha256: str | None = None
+    ) -> None:
         """Record that a revision was checked again and is still current."""
         self.policy.check("producers", actor)
         require(fresh_until > self.now, "freshness_invalid")
         with self.transaction():
-            changed = self.db.execute(
-                "UPDATE revisions SET fresh_until = ? WHERE source_id = ? AND revision = ? AND state = 'active'",
+            before = self.row(
+                "SELECT r.fresh_until, r.content_sha256 FROM revisions r JOIN sources s USING (source_id)"
+                " WHERE r.source_id = ? AND r.revision = ? AND s.current_revision = r.revision"
+                " AND r.state = 'active' AND s.state = 'active'",
+                source_id,
+                revision,
+            )
+            require(before is not None, "revision_unknown")
+            require(content_sha256 is None or before["content_sha256"] == content_sha256, "revision_content_conflict")
+            if before["fresh_until"] == fresh_until:
+                return
+            self.db.execute(
+                "UPDATE revisions SET fresh_until = ? WHERE source_id = ? AND revision = ?",
                 (fresh_until, source_id, revision),
-            ).rowcount
-            require(changed, "revision_unknown")
+            )
             self._audit(actor, "source_confirmed", f"{source_id}@{revision}", {"fresh_until": fresh_until})
 
-    def mark_unavailable(self, source_id: str, *, actor: str) -> None:
+    def mark_unavailable(
+        self, source_id: str, *, actor: str, system: str | None = None, revision: str | None = None
+    ) -> None:
         """The source cannot be read any more. Its revisions are stale until someone confirms one again."""
         self.policy.check("producers", actor)
         with self.transaction():
             now = self.now
             changed = self.db.execute(
-                "UPDATE revisions SET fresh_until = ? WHERE source_id = ? AND fresh_until > ?", (now, source_id, now)
+                "UPDATE revisions SET fresh_until = ? WHERE source_id = ? AND fresh_until > ?"
+                " AND (? IS NULL OR revision = ?)"
+                " AND (? IS NULL OR EXISTS (SELECT 1 FROM sources s WHERE s.source_id = revisions.source_id"
+                " AND s.system = ?))",
+                (now, source_id, now, revision, revision, system, system),
             ).rowcount
             if changed:
                 self._bump()
-                self._audit(actor, "source_unavailable", source_id)
+                self._audit(actor, "source_unavailable", source_id, {"revision": revision} if revision else None)
 
     def decide_right(self, decision: RightsDecision) -> str:
         """Record or change one right. Earlier decisions stay in the audit trail."""
@@ -238,17 +264,19 @@ class ResearchStore(Store):
             state[Right(row["kind"])] = "expired" if expired else row["decision"]
         return state
 
-    def source_problems(self, source_id: str, revision: str, use: str) -> list[str]:
+    def source_problems(self, source_id: str, revision: str, use: str, *, system: str | None = None) -> list[str]:
         """Why this exact revision may not be used now. An empty list means it may."""
         needed = rights_for(use)
         row = self.row(
-            "SELECT s.state AS source, s.current_revision, r.state, r.fresh_until FROM revisions r"
+            "SELECT s.state AS source, s.system, s.current_revision, r.state, r.fresh_until FROM revisions r"
             " JOIN sources s USING (source_id) WHERE source_id = ? AND revision = ?",
             source_id,
             revision,
         )
         if row is None:
             return ["source_unknown"]
+        if system is not None and row["system"] != system:
+            return ["source_identity_conflict"]
         problems = []
         if "revoked" in (row["source"], row["state"]):
             problems.append("source_revoked")
@@ -566,14 +594,58 @@ class ResearchStore(Store):
 
     def revision(self) -> str:
         """Changes with every write here or in an attached store, and with another policy or guard."""
-        return digest(
-            {
-                "store": self.audit_head(),
-                "policy": self.policy.digest(),
-                "guard": self._guard.digest if self._guard else None,
-                "attached": {kind: owner.revision() for kind, owner in self._attached.items()},
-            }
+        return digest({"store": self.audit_head(), **self._authority()})
+
+    def _authority(self) -> dict[str, Any]:
+        return {
+            "policy": self.policy.digest(),
+            "guard": self._guard.digest if self._guard else None,
+            "attached": {kind: owner.revision() for kind, owner in self._attached.items()},
+        }
+
+    def authority_revision(self) -> str:
+        """The policy, guard and attached stores, separate from this store's own audit head."""
+        return digest(self._authority())
+
+    def ancestor_sources(self, node: str) -> frozenset[str]:
+        """Source IDs behind a registered derivative, including claims derived from other claims."""
+        rows = self.db.execute(
+            "WITH RECURSIVE a(n) AS (SELECT parent FROM edges WHERE child=? UNION"
+            " SELECT e.parent FROM edges e JOIN a ON e.child=a.n) SELECT substr(n, 8) FROM a WHERE n LIKE 'source:%'",
+            (node,),
         )
+        # Both IDs and revisions allow '@'. Every possible prefix keeps the check conservative.
+        return frozenset(name[:i] for (name,) in rows for i, character in enumerate(name) if character == "@")
+
+    def only_unrelated_sources(self, before: str, after: str, watched: frozenset[str]) -> bool:
+        """A bounded audit range can rule out a change to these sources. Any other event requires a new check."""
+        old = self.row("SELECT seq FROM audit WHERE digest=?", before)
+        new = self.row("SELECT seq FROM audit WHERE digest=?", after)
+        if old is None or new is None or not 1 <= new["seq"] - old["seq"] <= 256:
+            return False
+        rows = self.db.execute(
+            "SELECT * FROM audit WHERE seq > ? AND seq <= ? ORDER BY seq", (old["seq"], new["seq"])
+        ).fetchall()
+        if len(rows) != new["seq"] - old["seq"]:
+            return False
+        previous = before
+        for seq, row in enumerate(rows, start=old["seq"] + 1):
+            require(self._valid_audit_row(row, seq, previous), "audit_chain_broken")
+            previous = row["digest"]
+            action, subject = row["action"], row["subject"]
+            if action == "revoked" and subject.startswith("source:"):
+                subject = subject.removeprefix("source:")
+            elif action not in (
+                "source_registered",
+                "source_content_recorded",
+                "source_confirmed",
+                "source_unavailable",
+                "right_decided",
+            ):
+                return False
+            if any(subject == source or subject.startswith(source + "@") for source in watched):
+                return False
+        return previous == after
 
     def changes(self) -> frozenset[str]:
         """Every known time at which a source, a right, a claim or something attached begins or ends by itself."""

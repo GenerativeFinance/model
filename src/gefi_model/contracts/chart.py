@@ -255,8 +255,11 @@ class ChartCell(Model):
         return self.row, self.series
 
 
+CellLocator = Annotated[str, Field(min_length=1, max_length=192, pattern=r"^[\x20-\x7e]+$(?!\n)")]
+
+
 class LocatedCell(ChartCell):
-    locator: Annotated[str, Field(min_length=1, max_length=192, pattern=r"^[\x20-\x7e]+$(?!\n)")]
+    locator: CellLocator
 
 
 class SourceCells(Model):
