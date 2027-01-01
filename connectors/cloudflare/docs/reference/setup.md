@@ -23,7 +23,9 @@ python3 evaluation/installed.py --revision "$(git rev-parse HEAD)"
 The command archives the exact commit, builds and packs the connector, installs its production dependencies from the
 original lock, and builds and installs the GeFi wheel in a separate consumer environment. It starts the packed stdio
 entry at `dist/mcp/offline.js` from that environment, compares discovery and structured calls with the source entry,
-checks both supported MCP protocol revisions and a refused controller version, then interrupts and reopens the session.
+checks both supported MCP protocol revisions and compares every advertised input and output schema with the installed
+SDK exports. It checks a refused controller version, a truncated provider response, and a pending read during process
+termination. A fresh session must discover the same tools and complete a read.
 It prints JSON with artifact digests, lock digests, tool counts, outcomes, and local elapsed times. No model or Cloudflare
 account is needed. A missing offline dependency cache stops the rehearsal before a result is printed.
 

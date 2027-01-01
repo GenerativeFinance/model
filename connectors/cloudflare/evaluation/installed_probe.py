@@ -149,6 +149,15 @@ def observe(command: list[str], protocol: str, schemas: dict[str, Any]) -> dict[
             results.append(
                 {"tool": step["tool"], "status": answer["status"], "error": error, "data": canonical_digest(data)}
             )
+        invalid_form = client.call(
+            "cf_inspect", BINDING.fill({"ref": "queue-a", "view": "summary", "page": {"limit": 10}})
+        )
+        require(
+            invalid_form["status"] == "error"
+            and invalid_form["error"]["reason"] == "request_malformed"
+            and "data" not in invalid_form,
+            "the projected input schema weakened runtime validation",
+        )
         controller = controller_read(client)
         startup = perf_counter() - start
     interruptions = interrupt(command, protocol)
@@ -164,6 +173,7 @@ def observe(command: list[str], protocol: str, schemas: dict[str, Any]) -> dict[
         "tool_count": len(discovery),
         "tool_names": sorted(names),
         "transcript": results,
+        "invalid_input_variant": "request_malformed",
         "controller": controller,
         "interruption": interruptions,
         "recovery": "fresh_session_read_succeeded",

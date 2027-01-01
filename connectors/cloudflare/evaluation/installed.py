@@ -74,11 +74,13 @@ def rehearse(stage: Path, revision: str) -> dict[str, object]:
             "--input-type=module",
             "-e",
             f"import {{ TOOLS, CONTRACT }} from '{PACKAGE}'; "
+            "import { plainInput } from "
+            f"{json.dumps((installed / 'dist' / 'mcp' / 'plain.js').as_uri())}; "
             "import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); "
             "const schema = name => { "
             f"const {{ $schema, ...body }} = load('{PACKAGE}/schemas/' + name); return body; }}; "
             "const tools = Object.fromEntries(Object.keys(TOOLS).map(name => [name, { "
-            "inputSchema: { type: 'object', ...schema(name + '.input.json') }, "
+            "inputSchema: plainInput({ type: 'object', ...schema(name + '.input.json') }).schema, "
             "outputSchema: { type: 'object', oneOf: [schema(name + '.result.json'), schema('failure.json')] }, "
             "}])); console.log(JSON.stringify({ contract: CONTRACT, tools }));",
             cwd=consumer,
@@ -119,7 +121,16 @@ def rehearse(stage: Path, revision: str) -> dict[str, object]:
         )
     expected, actual = results
     for before, after in zip(expected["sessions"], actual["sessions"], strict=True):
-        for key in ("protocol", "discovery", "tool_names", "transcript", "controller", "interruption", "recovery"):
+        for key in (
+            "protocol",
+            "discovery",
+            "tool_names",
+            "transcript",
+            "invalid_input_variant",
+            "controller",
+            "interruption",
+            "recovery",
+        ):
             if before[key] != after[key]:
                 raise RuntimeError(f"installed connector differs from source in {key}")
     return {

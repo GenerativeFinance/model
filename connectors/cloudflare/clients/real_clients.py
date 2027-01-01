@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -262,9 +263,23 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--node", required=True)
     parser.add_argument("--core", action="store_true")
+    parser.add_argument("--revision", help="full commit SHA of a clean connector checkout")
     for name in ("claude", "codex", "sdk", "out"):
         parser.add_argument(f"--{name}")
     options = parser.parse_args()
+    source = None
+    if options.revision:
+
+        def git(*args: str) -> str:
+            return subprocess.check_output(["git", *args], cwd=ROOT, text=True, timeout=10).strip()
+
+        if (
+            not re.fullmatch(r"[0-9a-f]{40}", options.revision)
+            or options.revision != git("rev-parse", "HEAD")
+            or git("status", "--porcelain")
+        ):
+            parser.error("--revision must match the clean checkout")
+        source = {"revision": options.revision, "tree": git("rev-parse", "HEAD^{tree}")}
     server = ["env", "-i", "PATH=/usr/bin:/bin", str(Path(options.node).resolve()), "--no-warnings", str(ROOT / SERVER)]
     absent = {"kind": "real_client", "transcript": "not_run", "reason": "The program was not given."}
     clients: Json = {
@@ -288,6 +303,7 @@ def main() -> int:
     report = {
         "contract": "cf.client.compatibility.v1",
         "integration": "mock",
+        "source": source,
         "server": f"{SERVER} (simulated provider)",
         "platform": f"{platform.system()} {platform.machine()}",
         "compared_clients": compared,
