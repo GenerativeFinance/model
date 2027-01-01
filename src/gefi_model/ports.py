@@ -372,7 +372,9 @@ class Forge(Component, Protocol):
 
     def reviews(self, repo: str, number: int) -> Seen[PullReview]: ...
 
-    def create_branch(self, repo: str, branch: str, commit_sha: str) -> None:
+    def create_branch(
+        self, repo: str, branch: str, commit_sha: str, still_allowed: Callable[[], object] = lambda: None
+    ) -> None:
         """Refuse if the branch exists."""
         ...
 
@@ -388,14 +390,24 @@ class Forge(Component, Protocol):
     ) -> str:
         """Add one commit whose files are `base_sha` with `patch`, only if the branch still points to `parent`.
 
-        `still_allowed` is called right before the branch moves and raises if the permission ended meanwhile."""
+        `still_allowed` runs immediately before each mutation and raises if permission ended meanwhile."""
         ...
 
-    def open_draft(self, repo: str, branch: str, base: str, title: str, body: str) -> int:
+    def open_draft(
+        self,
+        repo: str,
+        branch: str,
+        base: str,
+        title: str,
+        body: str,
+        still_allowed: Callable[[], object] = lambda: None,
+    ) -> int:
         """Refuse if this branch already has an open pull request."""
         ...
 
-    def comment(self, repo: str, number: int, body: str) -> None: ...
+    def comment(
+        self, repo: str, number: int, body: str, still_allowed: Callable[[], object] = lambda: None
+    ) -> None: ...
 
 
 ChartIntent = Literal["describe", "compare", "interpret", "scenario", "forecast", "other"]
