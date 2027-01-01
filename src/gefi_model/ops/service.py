@@ -5,6 +5,7 @@ Every way to start work goes through `start_run`, which asks `health` first. Unk
 
 from __future__ import annotations
 
+import sqlite3
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
@@ -152,6 +153,10 @@ class Operations:
         """Start only when every check is ok. The refusal names the checks that are not."""
         if self._draining:
             raise Refused("halted")
+        try:
+            epoch = self.ledger.status()["epoch"]
+        except (Denied, sqlite3.Error):
+            raise Refused("not_ready", checks=["authority_audit:check_failed_to_run"]) from None
         failed = [f"{check.name}:{check.code}" for check in self.health().checks if check.status != "ok"]
         if failed:
             raise Refused("not_ready", checks=failed)
@@ -161,15 +166,22 @@ class Operations:
             started = AttemptStarted(trust_entries=len(self._trusted()), **about)
         except ValidationError:
             raise Refused("event_invalid") from None
-        return self.events.start(
-            repo=repo,
-            task_id=task_id,
-            run_id=run_id,
-            started=started,
-            limits=self.limits,
-            integration=integration,
-            not_before=self.ledger.observe(),
-        )
+        try:
+            with self.ledger.admitting_run(epoch) as observed:
+                # Never queue on the event-store writer while holding the authority writer lock.
+                return self.events.start(
+                    repo=repo,
+                    task_id=task_id,
+                    run_id=run_id,
+                    started=started,
+                    limits=self.limits,
+                    integration=integration,
+                    not_before=observed,
+                    timeout=0,
+                )
+        except (Denied, sqlite3.Error) as error:
+            code = error.code if isinstance(error, Denied) else "check_failed_to_run"
+            raise Refused("not_ready", checks=[f"authority_audit:{code}"]) from None
 
     def withdraw(self, item: Withdrawn, *, actor: str, reason: str) -> str:
         """Register first, then apply. Returns the new head of the register, which the operator notes elsewhere.
@@ -229,6 +241,8 @@ class Operations:
         failed = [c for c in self.health().checks if c.status != "ok" and c.name != "halt"]
         if failed:
             raise Refused("resume_blocked", checks=[f"{c.name}:{c.code}" for c in failed])
+        if self.ledger.status()["halted"] and self.events.open_runs():
+            raise Refused("resume_blocked", checks=["halt_cleanup:halt_cleanup_pending"])
         # Noted before it is used. A crash in between wastes an epoch, which is harmless.
         self.note_epoch(self.ledger.status()["epoch"] + 1)
         epoch = self.ledger.release_halt(envelope)

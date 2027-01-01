@@ -353,6 +353,27 @@ class Ledger:
                     _raise_floor(conn, seen)
         return max(floor, seen)
 
+    @contextmanager
+    def admitting_run(self, epoch: int) -> Iterator[int]:
+        """Keep a local run reservation in the checked epoch until its event transaction ends.
+
+        The caller takes the event-ledger lock second, like backup. Only the time floor changes here. This guard
+        does not grant capabilities or replace the broker's ticket and independent approval checks.
+        """
+        with _naming_damage(), self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                _, seen = self._look()
+                floor = _raise_floor(conn, seen)
+                current, halted = conn.execute("SELECT epoch, halted FROM control").fetchone()
+                if halted:
+                    raise Denied("emergency_halt")
+                if current != epoch:
+                    raise Denied("grant_stale_epoch")
+                yield floor
+            finally:
+                conn.execute("COMMIT")
+
     def _poll(self, grant_digests: tuple[str, ...]) -> tuple[str | None, bool]:
         """The reason to stop, and whether the file does not know yet how late it is."""
         with self.connect() as conn:

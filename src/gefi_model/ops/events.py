@@ -135,6 +135,7 @@ class EventLedger(ChainStore):
         limits: OpsLimits,
         integration: Integration = Integration.MOCK,
         not_before: int = 0,
+        timeout: float = 10,
     ) -> int:
         """Open a run inside the limits and return its attempt number.
 
@@ -142,7 +143,7 @@ class EventLedger(ChainStore):
         """
         if repo not in SCOPE:
             raise Refused("repository_denied")
-        with self.write() as conn:
+        with self._write(timeout=timeout) as conn:
             now = max(self._now(conn), not_before)
             if stamp(now) >= limits.expires_at or stamp(now) < limits.issued_at:
                 raise Refused("limits_expired")
