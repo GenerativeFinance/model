@@ -506,17 +506,24 @@ class Job {
     let revision: number | null;
     const awaited = this.last.facts["awaitsHealth"] === true;
     try {
-      if (!awaited) yield { kind: "refresh", ref: change.ref };
-      const seen = awaited ? null : provider.observe(change.ref);
-      after = awaited ? (this.last.facts["readBack"] as string) : seen === null ? null : stateDigest(seen);
-      const number = awaited ? this.last.facts["readBackRevision"] : seen?.revision;
-      revision = typeof number === "number" ? number : null;
+      yield { kind: "refresh", ref: change.ref };
+      const closed = this.ports.fence?.closed() ?? null;
+      if (closed !== null) return closed;
+      const seen = provider.observe(change.ref);
+      after = seen === null ? null : stateDigest(seen);
+      revision = seen?.revision ?? null;
+      if (awaited) {
+        if (seen === null) return "readback_unavailable";
+        if (after !== this.last.facts["readBack"] || revision !== this.last.facts["readBackRevision"]) {
+          return this.end("failed", "readback_differs", { effect: "unexpected" }, step);
+        }
+      }
       if (now.kind === "upload") {
         const mine = provider.versions(change.ref).find((item) => item.version === this.uploadedVersion(change.ref));
         const wanted = change.desired as { bundleDigest: string; configDigest: string };
         if (mine?.bundleDigest !== wanted.bundleDigest || mine.configDigest !== wanted.configDigest) return this.end("failed", "wrong_artifact", { effect: "uploaded_not_active" }, step);
       }
-      if (!awaited && !this.matches(step, seen?.state ?? null)) {
+      if (!this.matches(step, seen?.state ?? null)) {
         if (change.action === "migrate") return this.end("failed", "migration_partial", { effect: "partial", applied: appliedNames(seen?.state ?? null).length }, step);
         return this.end("failed", "readback_differs", { effect: "unexpected" }, step);
       }
@@ -528,10 +535,14 @@ class Job {
           body = yield { kind: "health", ref: change.ref, version };
         } catch (error) {
           if (!(error instanceof NotAsked)) throw error;
+          const closed = this.ports.fence?.closed() ?? null;
+          if (closed !== null) return closed;
           // The new state is read back, but nobody has asked the version itself yet. Nothing goes on before that.
           if (!awaited) this.move("verifying", "health_awaited", step, { awaitsHealth: true, readBack: after, readBackRevision: revision });
           return "health_awaited";
         }
+        const closed = this.ports.fence?.closed() ?? null;
+        if (closed !== null) return closed;
         const verdict = wanted === null ? "version_mismatch" : checkReadback(body, wanted);
         if (verdict !== "match") return this.end("failed", verdict, { effect: "active", observedDigest: after, answered: identityOf(body) as unknown as Json }, step);
       }

@@ -8,7 +8,7 @@ import { mock, test } from "node:test";
 import { History, MemoryStore as Snapshots } from "../../inventory/history.ts";
 import { resourceEvidence } from "../../inventory/serving.ts";
 import type { ResourceEvidence } from "../../inventory/serving.ts";
-import { digest, later } from "../../plans/core.ts";
+import { canonical, digest, later } from "../../plans/core.ts";
 import type { JsonObject } from "../../plans/core.ts";
 import { stateDigest } from "../../plans/plan.ts";
 import type { ChangePlan } from "../../plans/plan.ts";
@@ -565,4 +565,118 @@ test("nothing here opens a connection", () => {
     connect.mock.restore();
   }
   assert.equal(later(START, 0), START);
+});
+
+test("repeat restore is detected from the opening even before the next note", () => {
+  const witness = new MemoryStore();
+  const lone = new Lone(witness);
+  const { world } = lone;
+  lone.note();
+  const before = lone.disk.copy();
+  const plan = world.plan(KV);
+  assert.equal(lone.run(plan, world.approve(plan)).state, "verified");
+  const generation = lone.putBack(lone.disk.copy());
+  assert.equal(lone.opens(generation), null);
+  const restarted = new RestoreGate(witness, PLACE);
+  assert.equal(restarted.watch(world.journal, world.now), false);
+
+  // The opening is a prefix. A write after it is allowed even if the host has not issued a note yet.
+  world.wait(1);
+  const next = world.plan([{ ...KV[0], desired: { name: "cache-c" } }]);
+  assert.equal(lone.run(next, world.approve(next)).state, "verified");
+  assert.equal(restarted.watch(world.journal, world.now), false);
+
+  lone.disk.putBack(before);
+  world.journal = new Journal(lone.disk);
+  assert.equal(restarted.watch(world.journal, world.now), true);
+  assert.deepEqual([restarted.generation(), restarted.closed()], [2, "restore_not_reconciled"]);
+  world.authority.currentEpoch++;
+  const attempt = restarted.open(2, () => lone.now(), world.authority, () => world.now);
+  assert.equal(attempt.reason, "person_needed");
+  assert.ok(attempt.reconciliation?.findings.some(({ code, about }) => code === "backup_stale" && about === plan.planDigest));
+  refuses("restore_not_reconciled", () => lone.run(next, world.approve(next)));
+  assert.equal(world.cloud.commands, 2);
+});
+
+test("the opening and its restart checkpoint appear together if publication is interrupted", (t) => {
+  for (const boundary of ["before", "after"] as const) {
+    const folder = mkdtempSync(join(tmpdir(), "gefi-opening-"));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    const disk = new FileStore(folder);
+    const fault: Store = {
+      get: (name) => disk.get(name), list: (name) => disk.list(name),
+      putOnce(name, value) {
+        const opening = name.startsWith("opened/");
+        if (opening && boundary === "before") throw new Error("opening interrupted");
+        const saved = disk.putOnce(name, value);
+        if (opening) throw new Error("opening interrupted");
+        return saved;
+      },
+    };
+    const lone = new Lone(fault);
+    const { world } = lone;
+    lone.note();
+    const before = lone.disk.copy();
+    const plan = world.plan(KV);
+    assert.equal(lone.run(plan, world.approve(plan)).state, "verified");
+    const generation = lone.putBack(lone.disk.copy());
+    assert.throws(() => lone.opens(generation), /opening interrupted/);
+    const restarted = new RestoreGate(new FileStore(folder), PLACE);
+    const reopen = () => restarted.open(generation, () => lone.now(), world.authority, () => world.now);
+    if (boundary === "before") {
+      assert.equal(restarted.closed(), "restore_not_reconciled");
+      assert.equal(restarted.noted()?.generation, 0);
+      assert.equal(reopen().state, "open");
+    } else {
+      const confirmed = restarted.open(generation, () => { throw new Error("already opened"); }, world.authority, () => world.now);
+      assert.equal(confirmed.state, "open");
+    }
+
+    assert.equal(restarted.noted()?.jobs[0]?.head, world.journal.read(plan.planDigest).at(-1)?.digest);
+    assert.equal(world.cloud.commands, 1);
+    lone.disk.putBack(before);
+    assert.equal(restarted.watch(world.journal, world.now), true);
+    assert.equal(restarted.closed(), "restore_not_reconciled");
+  }
+});
+
+test("a restore beginning during the final health observation preserves the environment holder", () => {
+  const lone = new Lone();
+  const { world, gate } = lone;
+  const plan = world.plan(world.releaseOf([100]));
+  const finalTarget = plan.changes.at(-1)!.ref;
+  const normalHealth = world.cloud.health.bind(world.cloud);
+  world.cloud.health = (ref, version) => {
+    if (ref === finalTarget) gate.begin("restorer", world.now);
+    return normalHealth(ref, version);
+  };
+  const report = lone.run(plan, world.approve(plan));
+  assert.deepEqual([report.state, report.waiting, world.cloud.commands], ["verifying", "restore_not_reconciled", 4]);
+  assert.equal(world.journal.holder(`${PLACE.project} ${PLACE.environment} ${PLACE.account}`), plan.planDigest);
+  assert.equal(world.journal.read(plan.planDigest).some(({ to }) => to === "verified"), false);
+});
+
+test("a legacy opening can become a prefix when the host writes a new note", () => {
+  const saved = new MemoryStore();
+  const witness: Store = {
+    get: (name) => saved.get(name), list: (name) => saved.list(name),
+    putOnce(name, value) {
+      if (!name.startsWith("opened/")) return saved.putOnce(name, value);
+      // Serialize the previous opening shape.
+      const { checkpoint: _checkpoint, digest: _digest, ...body } = JSON.parse(value) as JsonObject;
+      return saved.putOnce(name, canonical({ ...body, digest: digest(body) }));
+    },
+  };
+  const lone = new Lone(witness);
+  const { world } = lone;
+  lone.note();
+  const generation = lone.putBack(lone.disk.copy());
+  assert.equal(lone.opens(generation), null);
+  const restarted = new RestoreGate(saved, PLACE);
+  assert.equal(restarted.watch(world.journal, world.now), false, "an exact legacy journal still matches");
+  lone.note();
+  world.wait(1);
+  const next = world.plan(KV);
+  assert.equal(lone.run(next, world.approve(next)).state, "verified");
+  assert.equal(restarted.watch(world.journal, world.now), false, "the current-generation note proves the prefix");
 });
