@@ -196,6 +196,71 @@ def test_authority_expires_during_publication(tmp_path: Path, monkeypatch: pytes
         assert list((tmp_path / "runner" / "artifacts").iterdir()) == []
 
 
+@pytest.mark.parametrize("reason", ["grant_revoked", "grant_expired", "research_use_denied"])
+def test_authority_is_rechecked_after_private_input_cleanup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str
+) -> None:
+    desk = ResearchDesk(tmp_path)
+    plan = desk.plan(count=2, retain=True, expires_at=NOW + 5)
+    parent = plan.parents[-1]
+    with closing(desk.runner(plan)) as runner:
+        clean = runner._clean
+        changed = False
+
+        def finish_inputs(run_id: str, *, discard_artifact: bool) -> None:
+            nonlocal changed
+            clean(run_id, discard_artifact=discard_artifact)
+            if not changed:
+                changed = True
+                if reason == "grant_revoked":
+                    desk.world.revoke(parent.grant)
+                elif reason == "grant_expired":
+                    desk.world.now = NOW + 5
+                else:
+                    desk.rights[parent.scope.identity()] = frozenset()
+
+        monkeypatch.setattr(runner, "_clean", finish_inputs)
+        result = runner.run(COMPANY, plan, "late-change")
+        assert changed
+        assert (result.receipt["state"], result.receipt["reason"], result.payload) == ("withheld", reason, None)
+        assert "artifact_sha256" not in result.receipt
+        assert runner._journal.receipts() == [result.receipt]
+        denied(reason, lambda: runner.reuse(COMPANY, plan, "late-change"))
+    for folder in ("scratch", "artifacts"):
+        assert not list((tmp_path / "runner" / folder).iterdir())
+
+
+def test_cancel_before_terminal_commit_withholds_the_artifact(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = ResearchDesk(tmp_path)
+    plan = desk.plan(retain=True)
+    other = desk.plan(retain=True, tenant="fund", caller=FUND)
+    ready, release = threading.Event(), threading.Event()
+    with closing(desk.runner(plan)) as runner, ThreadPoolExecutor(2) as pool:
+        finish = runner._journal.finish
+        plan_id = plan.identity()
+
+        def hold_publication(run_id: str, receipt: dict[str, object], **options: bool) -> bool:
+            if receipt.get("plan") == plan_id:
+                ready.set()
+                assert release.wait(5)
+            return finish(run_id, receipt, **options)
+
+        monkeypatch.setattr(runner._journal, "finish", hold_publication)
+        active = pool.submit(runner.run, COMPANY, plan, "same-label")
+        try:
+            assert ready.wait(5)
+            competing = pool.submit(runner.run, FUND, other, "same-label")
+            other_result = competing.result(timeout=5)
+            runner.cancel(COMPANY, plan, "same-label")
+        finally:
+            release.set()
+        stopped = active.result(timeout=5)
+        assert (stopped.receipt["reason"], stopped.payload) == ("run_cancelled", None)
+        assert runner.run(COMPANY, plan, "same-label") == stopped
+        assert runner.export(FUND, other, "same-label") == other_result.payload == OUTPUT
+        assert [path.name for path in (tmp_path / "runner" / "artifacts").iterdir()] == [other_result.receipt["run_id"]]
+
+
 def test_tightest_row_and_compute_limits_are_selected(tmp_path: Path) -> None:
     desk = ResearchDesk(tmp_path)
     too_many = desk.plan(count=3, max_rows=2)
@@ -247,6 +312,63 @@ def test_interrupted_work_recovers_and_resumes_a_retained_checkpoint(tmp_path: P
         assert interrupted.payload is None
         assert interrupted.receipt["reason"] == "run_interrupted"
         assert resumed.run(COMPANY, plan, "resumed", checkpoint=checkpoint).payload == OUTPUT
+
+
+def _interrupt_publication(desk: ResearchDesk, plan: StudyPlan, checkpoint: str) -> None:
+    with closing(desk.runner(plan)) as runner, pytest.MonkeyPatch.context() as patch:
+        retain = runner._retain
+
+        def retain_then_stop(run_id: str, payload: bytes) -> None:
+            retain(run_id, payload)
+            os._exit(74)
+
+        patch.setattr(runner, "_retain", retain_then_stop)
+        runner.run(COMPANY, plan, "pending", checkpoint=checkpoint)
+
+
+def test_restored_pending_artifact_is_removed_even_with_a_competing_authorized_plan(tmp_path: Path) -> None:
+    desk = ResearchDesk(tmp_path)
+    plan = desk.plan(count=2, retain=True)
+    fund = desk.plan(tenant="fund", caller=FUND, retain=True)
+    with closing(desk.runner(plan)) as runner:
+        saved = runner.run(COMPANY, plan, "saved")
+        checkpoint = saved.receipt["request_sha256"]
+    interrupted = multiprocessing.get_context("fork").Process(
+        target=_interrupt_publication, args=(desk, plan, checkpoint)
+    )
+    interrupted.start()
+    interrupted.join(10)
+    if interrupted.is_alive():
+        interrupted.kill()
+        interrupted.join()
+        pytest.fail("the synthetic interruption did not reach artifact staging")
+    assert interrupted.exitcode == 74
+    original = tmp_path / "runner"
+    saved_artifact = saved.receipt["run_id"]
+    (pending,) = {path.name for path in (original / "artifacts").iterdir()} - {saved_artifact}
+    restored_path = tmp_path / "restored"
+    shutil.copytree(original, restored_path)
+    desk.world.revoke(plan.parents[-1].grant)
+    current = desk.world.ledger.audit_checkpoint()
+    reads = len(desk.reads)
+    with closing(desk.runner(plan, state="restored", authority=desk.authority(checkpoint=current))) as restored:
+        assert restored.recovered == (pending,)
+        assert not list((restored_path / "scratch").iterdir())
+        assert [path.name for path in (restored_path / "artifacts").iterdir()] == [saved_artifact]
+        (receipt,) = [item for item in restored._journal.receipts() if item["run_id"] == pending]
+        assert (receipt["state"], receipt["reason"], receipt["integration"]) == ("withheld", "run_interrupted", "mock")
+        assert "artifact_sha256" not in receipt
+        denied("grant_revoked", lambda: restored.reuse(COMPANY, plan, "saved"))
+        denied("grant_revoked", lambda: restored.export(COMPANY, plan, "pending", checkpoint=checkpoint))
+        denied("grant_revoked", lambda: restored.run(COMPANY, plan, "new", checkpoint=checkpoint))
+        assert len(desk.reads) == reads
+        funded = restored.run(FUND, fund, "pending")
+        assert funded.payload == OUTPUT
+        assert desk.reads[reads:] == [fund.parents[0].scope.parent.generation]
+        assert {path.name for path in (restored_path / "artifacts").iterdir()} == {
+            saved_artifact,
+            funded.receipt["run_id"],
+        }
 
 
 def test_data_rights_changing_while_a_result_is_staged_withhold_the_result(

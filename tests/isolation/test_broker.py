@@ -11,9 +11,10 @@ from typing import Any
 
 import pytest
 from isolation import evidence
-from isolation.world import BASE_SHA, KEYS, MANIFEST, Json, World, load, run_case
+from isolation.world import BASE_SHA, KEYS, MANIFEST, NOW, Json, World, load, run_case
 
 import gefi_model.policy.source as source_module
+from gefi_model.canonical import digest
 from gefi_model.contracts import Principal
 from gefi_model.errors import PolicyError
 from gefi_model.plugins import load_plugins
@@ -160,6 +161,27 @@ def test_a_new_digest_after_an_edit_does_not_carry_the_approval_over(world: Worl
     world.invoke(grant, "patch_propose", path="app/main.py", content="print('other')\n")
     fresh = world.candidate(grant)
     refused("approval_required", world.invoke, grant, "test_execute", command="unit-tests", candidate_digest=fresh)
+
+
+def test_an_expired_approval_cannot_authorize_a_candidate_selected_test_plan(world: World) -> None:
+    grant = world.register()
+    world.invoke(grant, "patch_propose", path="app/main.py", content="result = 2\n")
+    candidate = world.candidate(grant)
+    approval = world.approval_body(grant, candidate)
+    refused("signer_role_denied", world.approve, approval, "k-issuer")
+    world.approve(approval)
+    arguments = {"command": "unit-tests", "candidate_digest": candidate}
+    refused(
+        "approval_required", world.invoke, grant, "test_execute",
+        test_manifest_digest=digest("other synthetic test selection"), **arguments,
+    )  # fmt: skip
+    world.now = NOW + 600
+    refused("approval_expired", world.invoke, grant, "test_execute", **arguments)
+    world.now = NOW + 1
+    world.open()
+    refused("clock_moved_backwards", world.invoke, grant, "test_execute", **arguments)
+    with world.ledger.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tickets").fetchone() == (0,)
 
 
 def test_nothing_proposed_means_nothing_to_run(world: World) -> None:

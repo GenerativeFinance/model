@@ -185,14 +185,17 @@ class Journal:
             row = conn.execute("SELECT run_id FROM runs WHERE request_digest = ?", (request_digest,)).fetchone()
             return None if row is None else _checked(conn, row[0])
 
-    def finish(self, run_id: str, receipt: dict[str, Any]) -> None:
+    def finish(self, run_id: str, receipt: dict[str, Any], *, unless_cancelled: bool = False) -> bool:
+        """Record one terminal receipt, optionally letting an already committed cancellation win."""
         with self._transaction() as conn:
             closed = conn.execute(
-                "UPDATE runs SET receipt = ?, receipt_digest = ? WHERE run_id = ? AND receipt IS NULL",
-                (canonical_bytes(receipt), digest(receipt), run_id),
+                "UPDATE runs SET receipt = ?, receipt_digest = ? WHERE run_id = ? AND receipt IS NULL"
+                " AND (NOT ? OR cancelled = 0)",
+                (canonical_bytes(receipt), digest(receipt), run_id, unless_cancelled),
             )
             if closed.rowcount == 1:
                 _link(conn, "closed", run_id)
+            return closed.rowcount == 1
 
     def cancel(self, request_id: str) -> None:
         """Ends the open run of this request. If the request never had a run, its first one will not start."""

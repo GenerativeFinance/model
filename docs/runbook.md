@@ -468,9 +468,12 @@ publish one `result.json` artifact. Guest logs stay out of receipts and exports.
 
 The guest runs outside the ledger's writer transaction. The stop check reads every grant in one snapshot using the
 durable authority clock. On withdrawal, expiry, halt, clock rollback or lost authority, the runner withholds results.
-Scoped rights are checked again before publication, cache access and export. If the check ends while output is staged,
-the new payload is discarded. Previously retained bytes remain private and inaccessible through the runner after a
-withdrawal. Apply the source's retention policy to any separately held files or backups.
+The runner removes staged inputs before opening the final publication decision. The decision checks all parents again
+and rechecks current rights and expiry after any retained output has been written. The journal commits a success
+receipt only if cancellation has not already committed for that attempt. On refusal or cancellation, it removes any
+new artifact and records a withheld receipt. Publication uses a ledger decision followed by a journal commit. Cache
+reuse and export require their own current-rights decisions. Previously retained bytes remain private and inaccessible
+through the runner after withdrawal. Apply the source's retention policy to any separately held files or backups.
 
 After an interruption, stop any old supervisor and reopen the same private state. Recovery reaps runs owned by a gone
 process, removes staged inputs and unpublished artifacts, and closes their receipts as `run_interrupted`. Replaying an
@@ -501,6 +504,34 @@ dataset-rights adapter. Revert the application to roll back this interface. The 
 Quarantine the study scratch and artifacts and retain opaque audit and journal records as required by policy. Restore
 authority only through the existing independent checkpoint and epoch procedure.
 
+### Review the test and publication boundaries
+
+Run the mock study and broker controls before testing a separately approved host.
+
+```bash
+uv run pytest tests/isolation/test_research_isolation.py tests/isolation/test_broker.py
+PYTHONPATH=tests uv run python -m isolation.benchmark_research
+```
+
+The recovery drill stops the host fixture after it writes a retained output and before it records a terminal receipt.
+Reopen a saved copy of the runner state with the current independent authority checkpoint. The interrupted artifact
+must be removed. With a parent grant revoked, both the previous retained checkpoint and the new attempt must be denied
+before any dataset is read. A separate authorized tenant can still finish using the same attempt label. On the primary
+copy, use the same restart procedure before resuming healthy work. If the old owner is still live or cleanup fails,
+stop and inspect the private directory rather than reconciling it by hand.
+
+The review of [PR #311 at `8b8c7d9`](https://github.com/GenerativeFinance/model/pull/311/commits/8b8c7d9de8ee709ee0ab0bd82552f1d4a178c7f3)
+checked that the proposed source binding refuses a different repository or revision. Its raw setup diagnostic covers
+selection and setup. Its controller statement leaves a positive setup verdict `undetermined`. The broker tests also
+require a separate reviewer and bind an approval to an exact candidate, command and test selection. A recorded guest
+result still needs outcome evidence from a trusted process. Vitest has no pinned independent harness. The regular
+test supervisor's final authority check and its cleanup ordering need a separate review in #162.
+
+The simulator exercises state, budgeting, withdrawal and receipt handling with fixture code in the host process.
+Real work requires independently approved hardware and boot and image identities, independent host observations of
+effective network, resource, storage and cleanup boundaries, and a trusted outcome judge outside the candidate's
+process.
+
 ### Synthetic authorization measurements
 
 ```bash
@@ -519,6 +550,12 @@ sleeps for 10 ms between stop checks. Cancellation, restart and resume use one s
 checkpoint resume fell from 1,567.275 ms when staging rechecked every parent for every file to 110.859 ms with bounded
 interval checks during staging and a forced check before launch. The timing runs shared the host with tests. These are
 synthetic measurements and establish no production cancellation SLA.
+
+The publication drill on Cloud Linux x86_64 used file-backed SQLite on tmpfs. The last-parent revocation committed
+after input cleanup. Time from that commit to a withheld result was 1.323 ms for 1 parent, 5.602 ms for 10 parents,
+and 9.153 ms for 100 parents, with one trial at each size. Median audited authorization across 30 trials per size
+was 0.955, 3.980 and 28.379 ms respectively. Restart and orphan cleanup took 12.733, 15.523 and 15.970 ms in the
+same run. These figures measure the mock host path.
 
 The GeFi dated-input contract separates input and target views and rechecks rights on each read. This study gate
 reuses that boundary through the host data adapter. [Read-only product reference](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/dated-input-view.md#L1-L35)
