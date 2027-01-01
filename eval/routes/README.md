@@ -71,6 +71,9 @@ uv run gefi-model inference finance-routing --out eval/routes/finance-routing.js
 Limits: English only. `fill` cannot tell that a sentence calls `{{revenue}}` "profit". The list of forbidden wishes is an
 early no; the boundary is that no such operation can be offered.
 
+The [institutional routing replay](institutional.md) covers bounded independent clauses, exact assumptions, and
+clarification of unresolved scope or intent. Its paired benchmark reports proposal precision, refusal and routing cost.
+
 ### Whole questions, on the calculations of the product
 
 `product-catalogue.json` holds the six calculations of GeFi that session 4 evaluates, and the directory. All have the
