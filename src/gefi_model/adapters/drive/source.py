@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import urllib.error
@@ -173,7 +174,7 @@ class GoogleDrive:
             body = json.loads(error.read(65_536))
             detail = body.get("error", body)
             reasons = [detail.get("reason"), *(item.get("reason") for item in detail.get("errors", ()))]
-        except (OSError, ValueError, TypeError, AttributeError):
+        except (OSError, http.client.HTTPException, ValueError, TypeError, AttributeError):
             return []
         return [reason for reason in reasons if isinstance(reason, str)]
 
@@ -183,11 +184,17 @@ class GoogleDrive:
         request = urllib.request.Request(url, method="GET", headers={"Authorization": f"Bearer {self._token()}"})  # noqa: S310
         try:
             with self._fetch(request) as response:
+                headers = getattr(response, "headers", {})
+                if getattr(response, "status", 200) == 206 or headers.get("Content-Range") is not None:
+                    raise DriveUnavailable("Drive returned a partial response")
+                length = headers.get("Content-Length")
+                if length is not None and not re.fullmatch(r"[0-9]{1,20}", length):
+                    raise DriveUnavailable("Drive returned an invalid response length")
                 raw: bytes = response.read(limit + 1)
         except urllib.error.HTTPError as error:
             with error:
                 reasons = self._forbidden_reasons(error)
-                if error.code == 404 or _ACCESS_LOST.intersection(reasons):
+                if error.code == 404 or (reasons and set(reasons) <= _ACCESS_LOST):
                     raise DriveGone from None
                 if download and reasons and _NOT_DOWNLOADABLE.keys() >= set(reasons):
                     raise GefiModelError(
@@ -200,10 +207,12 @@ class GoogleDrive:
                 else:
                     readiness = "drive_unavailable"
                 raise DriveUnavailable(f"HTTP {error.code}", readiness=readiness) from None
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             raise DriveUnavailable(type(error).__name__) from None
         if len(raw) > limit:
             raise GefiModelError("source_too_large", "the response is larger than the limit")
+        if length is not None and len(raw) != int(length):
+            raise DriveUnavailable("Drive did not return the declared response length")
         return raw
 
     def _json(self, path: str, query: dict[str, str]) -> dict[str, Any]:

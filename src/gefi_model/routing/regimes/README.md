@@ -4,6 +4,8 @@ This package compares descriptive market states on public synthetic tapes. The l
 episode. They carry a separately declared source identity and availability time and do not predict a
 future return. The synthetic episode schedule sets the labels independently of the trailing threshold
 rules, with sparse observations and a separate large distribution shift in the held-out period.
+See the [transfer benchmark](transfer.md) for aligned reference returns, calibration and weak-label
+filters, and the per-market reasons to retain the threshold control.
 
 ## Observation and fitting boundaries
 
@@ -32,7 +34,7 @@ can withhold a classification.
 | Threshold | Predeclared drift and realized-volatility limits on the currently observable window. |
 | Persistence | The threshold requires repeated states within the same market before it switches. |
 | Pooled and local | Compact L2-regularized three-class softmax with pooled or market-specific training. The local arm has no fit for an entirely held-out market or venue. |
-| Filtered | The pooled emission, forward-only probability smoothing and a cumulative probability-jump reset. Gaps and abstention reset the filter. |
+| Filtered | The pooled emission, forward-only probability smoothing and a cumulative probability-jump reset. Gaps and missing or out-of-support observations reset the filter. |
 | Permuted labels and constant | Fixed-seed training-label permutation and a feature-free training class prior. The evaluator scores the true labels. |
 
 Reports include balanced accuracy with abstentions in the denominator, class recall, Brier and
@@ -61,7 +63,8 @@ uv run pytest -q tests/inference/test_market_regimes.py
 PYTHONPATH=tests uv run python tests/inference/benchmark_market_regimes.py
 ```
 
-The benchmark uses 288 eligible descriptors across development and held-out folds. In the 180
+The original benchmark at `0d21281e982d35967bb2a24e175d1732fea55bdf` used 288 eligible descriptors across
+development and held-out folds. In the 180
 held-time opportunities, the pooled classifier scored 78.33% balanced accuracy at 81.67% coverage.
 The threshold control scored 58.89% at 82.78% coverage. The forward filter scored 77.22% at 82.22%
 coverage. The pooled arm reduced covered-row Brier from 0.452450 to 0.114802 but its confidence

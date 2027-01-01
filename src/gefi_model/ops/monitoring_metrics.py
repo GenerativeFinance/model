@@ -5,17 +5,25 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 
-from gefi_model.ops.monitoring_records import Cohort, CohortReport, Finding, Forecast, Outcome
+from gefi_model.ops.monitoring_records import (
+    Cohort,
+    CohortReport,
+    Finding,
+    Forecast,
+    ForecastReliability,
+    Outcome,
+    ReliabilityLimits,
+)
 
 
 def _ceil(numerator: int, denominator: int) -> int:
     return -(-numerator // denominator)
 
 
-def _finding(name: str, numerator: int, samples: int, minimum: int, limit: int) -> Finding:
+def _finding(name: str, numerator: int, samples: int, minimum: int, limit: int, *, scale: int = 1) -> Finding:
     if samples < minimum:
         return Finding(name=name, value=None, limit=limit, samples=samples, status="unknown")
-    value = _ceil(numerator, samples)
+    value = _ceil(numerator, samples * scale)
     return Finding(
         name=name, value=value, limit=limit, samples=samples, status="breach" if value > limit else "within_limit"
     )
@@ -34,8 +42,13 @@ class Metrics:
     false_positives: int = 0
     costs: int = 0
     cost_sum: int = 0
+    labelled: int = 0
+    abstained: int = 0
+    brier_sum: int = 0
     features: Counter[int] = field(default_factory=Counter)
     regimes: Counter[str] = field(default_factory=Counter)
+    early_regimes: Counter[str] = field(default_factory=Counter)
+    late_regimes: Counter[str] = field(default_factory=Counter)
     calibration: list[int] = field(default_factory=lambda: [0] * 10)
 
     def includes(self, row: Forecast) -> bool:
@@ -55,25 +68,38 @@ class Metrics:
         feature_stale: bool,
         label_stale: bool,
         classifier_cutoff: int,
+        latter_half: bool,
     ) -> None:
+        enhanced = self.cohort.reliability is not None
+        probability = row.probability_bps
+        usable_label = eligible and label is not None and not label_stale
+        usable_features = not feature_stale and (not enhanced or row.feature_bin is not None)
         self.forecasts += 1
         self.eligible += eligible
-        self.missing += row.probability_bps is None or row.feature_bin is None
+        self.missing += row.feature_bin is None or (not enhanced and probability is None)
         self.stale += feature_stale or label_stale
-        self.regimes[row.regime] += 1
+        if not enhanced or not feature_stale:
+            self.regimes[row.regime] += 1
+        if enhanced:
+            self.labelled += usable_label
+            self.abstained += probability is None and row.feature_bin is not None and not feature_stale
+            if not feature_stale:
+                (self.late_regimes if latter_half else self.early_regimes)[row.regime] += 1
         if row.feature_bin is not None and not feature_stale:
             self.features[row.feature_bin] += 1
         if row.cost_microusd is not None:
             self.costs += 1
             self.cost_sum += row.cost_microusd
-        probability = row.probability_bps
-        if eligible and not feature_stale and not label_stale and label is not None and probability is not None:
+        if usable_label and usable_features and label is not None and probability is not None:
             self.scored += 1
             predicted = probability >= classifier_cutoff
             self.errors += predicted != label.observed
             self.negatives += not label.observed
             self.false_positives += predicted and not label.observed
-            self.calibration[min(probability // 1000, 9)] += probability - 10_000 * label.observed
+            residual = probability - 10_000 * label.observed
+            self.calibration[min(probability // 1000, 9)] += residual
+            if enhanced:
+                self.brier_sum += residual**2
 
     def report(self) -> CohortReport:
         cohort = self.cohort
@@ -83,9 +109,10 @@ class Metrics:
         ood = sum(count for key, count in self.features.items() if not reference.get(key))
         feature_tv = _distance(self.features, reference, n_features)
         regime_ref = {entry.regime: entry.weight_bps for entry in cohort.regime_reference}
-        regime_tv = _distance(self.regimes, regime_ref, self.forecasts)
+        n_regimes = sum(self.regimes.values())
+        regime_tv = _distance(self.regimes, regime_ref, n_regimes)
         fm, lm = cohort.minimum_forecasts, cohort.minimum_labels
-        findings = (
+        findings: tuple[Finding, ...] = (
             _finding("missing", 10_000 * self.missing, self.forecasts, fm, bound.missing_bps),
             _finding("stale_evidence", 10_000 * self.stale, self.forecasts, fm, bound.stale_bps),
             _finding(
@@ -97,7 +124,7 @@ class Metrics:
             ),
             _finding("out_of_distribution", 10_000 * ood, n_features, fm, bound.out_of_distribution_bps),
             _finding("feature_shift", feature_tv, n_features, fm, bound.feature_shift_bps),
-            _finding("regime_shift", regime_tv, self.forecasts, fm, bound.regime_shift_bps),
+            _finding("regime_shift", regime_tv, n_regimes, fm, bound.regime_shift_bps),
             _finding("error", 10_000 * self.errors, self.scored, lm, bound.error_bps),
             _finding("calibration", sum(map(abs, self.calibration)), self.scored, lm, bound.calibration_bps),
             _finding(
@@ -109,6 +136,29 @@ class Metrics:
             ),
             _finding("cost_microusd", self.cost_sum, self.costs, fm, bound.cost_microusd),
         )
+        reliability = None
+        if cohort.reliability is not None:
+            controls = self._reliability_findings(cohort.reliability)
+            predictive = {
+                row.status
+                for row in (*findings, *controls)
+                if row.name in ("error", "calibration", "false_positive", "brier")
+            }
+            incomplete = any(
+                row.status != "within_limit"
+                for row in (*findings, *controls)
+                if row.name in ("arrival_shortfall", "label_shortfall", "coverage_shortfall")
+            )
+            reliability = ForecastReliability(
+                labelled=self.labelled,
+                abstained=self.abstained,
+                status="unknown"
+                if self.stale or incomplete or "unknown" in predictive
+                else "degraded"
+                if "breach" in predictive
+                else "healthy",
+            )
+            findings += controls
         return CohortReport(
             name=cohort.name,
             forecasts=self.forecasts,
@@ -116,6 +166,53 @@ class Metrics:
             eligible=self.eligible,
             scored=self.scored,
             findings=findings,
+            reliability=reliability,
+        )
+
+    def _reliability_findings(self, limits: ReliabilityLimits) -> tuple[Finding, ...]:
+        early, late = self.early_regimes.total(), self.late_regimes.total()
+        samples = min(early, late)
+        transition = None
+        if samples >= limits.minimum_per_half:
+            distance = sum(
+                max(count * late - self.late_regimes[key] * early, 0) for key, count in self.early_regimes.items()
+            )
+            transition = _ceil(distance * 10_000, early * late)
+        expected = limits.expected_forecasts
+        return (
+            _finding(
+                "arrival_shortfall",
+                10_000 * max(expected - self.forecasts, 0),
+                expected,
+                1,
+                limits.arrival_shortfall_bps,
+            ),
+            _finding(
+                "label_shortfall",
+                10_000 * (self.eligible - self.labelled),
+                self.eligible,
+                self.cohort.minimum_labels,
+                limits.label_shortfall_bps,
+            ),
+            _finding(
+                "abstention",
+                10_000 * self.abstained,
+                self.forecasts,
+                self.cohort.minimum_forecasts,
+                limits.abstention_bps,
+            ),
+            _finding("brier", self.brier_sum, self.scored, self.cohort.minimum_labels, limits.brier_bps, scale=10_000),
+            Finding(
+                name="regime_transition",
+                value=transition,
+                limit=limits.regime_transition_bps,
+                samples=samples,
+                status="unknown"
+                if transition is None
+                else "breach"
+                if transition > limits.regime_transition_bps
+                else "within_limit",
+            ),
         )
 
 

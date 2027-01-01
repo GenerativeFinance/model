@@ -31,6 +31,11 @@ For a pull request GitHub tests a merge commit. `tested_sha` is therefore requir
 
 ## Outcomes
 
+Source tracing uses the exact tested repository and commit. For Python, an unambiguous test ID names the module and
+qualified definition. A conflicting stack frame is retained as a discrepancy. When only a file can be resolved, the
+explanation does not attribute that file's calls to the test. Incomplete evidence supplies no test citations, assertion
+counts or replay command. An omitted check cannot supply the passing half of a flaky diagnosis.
+
 | Outcome | When | Best confidence |
 |---|---|---|
 | `code_failure` | A tool named a failing test, compile error or command | `likely`; `supported` if another attempt failed the same way |

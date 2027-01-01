@@ -11,7 +11,7 @@ from pydantic import Field, model_validator
 
 from gefi_model.adaptation.finance_data import Audit, FinanceDataset, ReadInput, Slice, Task, inspect_dataset
 from gefi_model.adaptation.improvement import TRAINING_ENABLED
-from gefi_model.adaptation.portfolio import Candidate, Effort, Limits, PortfolioDecision, decide_portfolio
+from gefi_model.adaptation.portfolio import Candidate, Domain, Effort, Limits, PortfolioDecision, decide_portfolio
 from gefi_model.canonical import canonical_bytes, digest
 from gefi_model.contracts.common import (
     Code,
@@ -84,6 +84,7 @@ class Plan(Model):
     budget: Budget
     independent_plan: Digest
     fallback_manifest: Digest
+    portfolio_limits: Digest | None = None
 
     @model_validator(mode="after")
     def _arms(self) -> Self:
@@ -91,6 +92,8 @@ class Plan(Model):
         contender = "retrieval" if self.task == "retrieval_explanation" else "small_ml"
         if roles != {"deterministic", contender} or len(self.configurations) > self.budget.attempts:
             raise inconsistent("a task needs a deterministic control and a separate, budgeted candidate")
+        if len({digest(row.to_wire()) for row in self.configurations.values()}) != len(self.configurations):
+            raise inconsistent("distinct configuration names must bind distinct configurations")
         if any(
             c.role == "deterministic" and c.manifest != self.fallback_manifest for c in self.configurations.values()
         ):
@@ -98,7 +101,23 @@ class Plan(Model):
         return self
 
     def identity(self) -> Digest:
-        return digest(self.to_wire())
+        wire = self.to_wire()
+        if self.portfolio_limits is None:
+            wire.pop("portfolio_limits")
+        return digest(wire)
+
+
+def methodology_digest(dataset: FinanceDataset, plan: Plan) -> Digest:
+    """Version the target, named feature recipes, evaluation protocol and portfolio thresholds together."""
+    return digest([
+        "gefi.model.finance-methodology.v1", dataset.task, dataset.target_contract,
+        {name: feature.recipe for name, feature in dataset.features.items()},
+        plan.independent_plan, plan.portfolio_limits,
+    ])  # fmt: skip
+
+
+ReadMethodology = Callable[[Access, Digest], Digest | None]
+"""Resolve the currently approved methodology for the registered trial's research line, under caller scope."""
 
 
 class SliceResult(Model):
@@ -291,24 +310,42 @@ class FinanceRegistry(Store):
             )
         return audit
 
-    def history(self, access: Access, name: Digest, read: ReadInput, guard: HoldoutGuard | None) -> tuple[Attempt, ...]:
+    def history(
+        self,
+        access: Access,
+        name: Digest,
+        read: ReadInput,
+        guard: HoldoutGuard | None,
+        *,
+        read_methodology: ReadMethodology | None = None,
+    ) -> tuple[Attempt, ...]:
         """Release recorded measurements only while their dataset rights still hold."""
-        audit = self.preflight(access, name, read, guard)
+        dataset, plan = self._plan(access, name)
+        method = methodology_digest(dataset, plan)
+        audit = inspect_dataset(dataset, access, self.now, read, guard)
         require(audit.allowed and audit.checked_at <= self.now < audit.valid_until, "finance_history_not_current")
-        attempts = self._history(name)
-        final = self.preflight(access, name, read, guard)
+        attempts, admissions = self._attempts(name)
+        method_problem = _methodology_problem(read_methodology, access, name, method)
+        final = inspect_dataset(dataset, access, self.now, read, guard)
         require(
-            final.allowed and audit.checked_at <= final.checked_at <= self.now < final.valid_until,
+            final.allowed
+            and audit.checked_at <= final.checked_at <= self.now < final.valid_until
+            and _same_authority(audit, final)
+            and not _admission_problems(attempts, admissions, final)
+            and (method_problem is None or (read_methodology is None and final.integration is Integration.MOCK)),
             "finance_history_not_current",
         )
         return attempts
 
-    def _history(self, name: Digest) -> tuple[Attempt, ...]:
-        return tuple(
-            Attempt.model_validate_json(row["body"])
-            for row in self.db.execute(
-                "SELECT body FROM finance_attempts WHERE plan = ? ORDER BY configuration", (name,)
-            )
+    def _attempts(self, name: Digest) -> tuple[tuple[Attempt, ...], dict[str, Audit]]:
+        rows = self.db.execute(
+            "SELECT a.configuration, a.body, p.body AS admission FROM finance_attempts a "
+            "LEFT JOIN finance_admissions p USING (id) WHERE a.plan = ? ORDER BY a.configuration",
+            (name,),
+        ).fetchall()
+        return (
+            tuple(Attempt.model_validate_json(row["body"]) for row in rows),
+            {row["configuration"]: Audit.model_validate_json(row["admission"]) for row in rows if row["admission"]},
         )
 
     def affected(self, access: Access, subject: Subject) -> tuple[Digest, ...]:
@@ -330,25 +367,21 @@ class FinanceRegistry(Store):
         candidate: Candidate,
         limits: Limits,
         read_review: ReadReview | None = None,
+        read_methodology: ReadMethodology | None = None,
     ) -> Decision:
         """Recheck data before reporting the result of the established portfolio gate."""
         dataset, plan = self._plan(access, name)
         now = self.now
+        method = methodology_digest(dataset, plan)
         audit = inspect_dataset(dataset, access, now, read, guard)
-        attempts = self._history(name)
-        reasons = set(audit.reasons) | _attempt_problems(plan, attempts)
-        admissions = {
-            row["configuration"]: Audit.model_validate_json(row["body"])
-            for row in self.db.execute("SELECT configuration, body FROM finance_admissions WHERE plan = ?", (name,))
-        }
-        if any(
-            (before := admissions.get(attempt.configuration)) is None
-            or not before.allowed
-            or before.dataset != plan.dataset
-            or not before.checked_at <= attempt.started_at <= attempt.ended_at < before.valid_until
-            for attempt in attempts
-        ):
-            reasons.add("attempt_admission_missing_or_stale")
+        attempts, admissions = self._attempts(name)
+        reasons = (
+            set(audit.reasons) | _attempt_problems(plan, attempts) | _admission_problems(attempts, admissions, audit)
+        )
+        if problem := _methodology_problem(read_methodology, access, name, method):
+            reasons.add(problem)
+        if plan.portfolio_limits != digest(limits.to_wire()):
+            reasons.add("portfolio_limits_not_registered")
         if candidate.approach == "deterministic_lookup":
             reasons.add("research_arm_mismatch")
         if audit.integration is Integration.MOCK:
@@ -366,20 +399,24 @@ class FinanceRegistry(Store):
             reasons.add("independent_review_missing")
         else:
             reasons.update(_review_problems(review, dataset, plan, attempts, baseline, candidate, now))
+        if problem := _methodology_problem(read_methodology, access, name, method):
+            reasons.add(problem)
         # Verify again after external review and before returning a decision that could be retained.
         final = inspect_dataset(dataset, access, self.now, read, guard)
         reasons.update(final.reasons)
         if final.integration is Integration.MOCK:
             reasons.add("evidence_is_mock")
         decided_at = self.now
-        if not now <= final.checked_at <= decided_at < final.valid_until:
+        if not now <= final.checked_at <= decided_at < final.valid_until or not _same_authority(audit, final):
             reasons.add("input_changed_during_review")
         if review is not None and not review.evaluated_at <= decided_at < review.expires_at:
             reasons.add("independent_review_expired")
         candidate = candidate.model_copy(
             update={
                 "source_problems": tuple(sorted(set(candidate.source_problems) | reasons)),
-                "integration": audit.integration if audit.integration is Integration.MOCK else candidate.integration,
+                "integration": Integration.MOCK
+                if Integration.MOCK in (audit.integration, final.integration)
+                else candidate.integration,
                 "evidence_expires_at": min(
                     candidate.evidence_expires_at,
                     audit.valid_until,
@@ -389,13 +426,15 @@ class FinanceRegistry(Store):
             }
         )
         contenders = () if candidate.approach == "deterministic_lookup" else (candidate,)
-        ranking = decide_portfolio(baseline, contenders, limits, decision_id=name, now=decided_at)
+        domain: Domain = "research" if plan.task == "retrieval_explanation" else "quantitative"
+        ranking = decide_portfolio(baseline, contenders, limits, decision_id=name, now=decided_at, eligible=(domain,))
         proposed = any(row.outcome == "propose" for domain in ranking.domains for row in domain.rows)
         if not proposed:
             reasons.update(
                 r
-                for domain in ranking.domains
-                for row in domain.rows
+                for decision in ranking.domains
+                if decision.domain == domain
+                for row in decision.rows
                 if row.approach == candidate.approach
                 for r in row.reasons
             )
@@ -408,6 +447,35 @@ class FinanceRegistry(Store):
                 plan=name, dataset=plan.dataset, keep=plan.fallback_manifest, retire=candidate.manifest_digest
             ),
         )
+
+
+def _methodology_problem(read: ReadMethodology | None, access: Access, name: Digest, expected: Digest) -> Code | None:
+    try:
+        current = read(access, name) if read else None
+    except (OSError, sqlite3.Error, GefiModelError):
+        current = None
+    if current is None:
+        return "methodology_unavailable"
+    return None if current == expected else "methodology_changed"
+
+
+def _same_authority(before: Audit, after: Audit) -> bool:
+    return before.authority_snapshot is not None and before.authority_snapshot == after.authority_snapshot
+
+
+def _admission_problems(attempts: tuple[Attempt, ...], admissions: dict[str, Audit], current: Audit) -> set[str]:
+    reasons = set()
+    for attempt in attempts:
+        before = admissions.get(attempt.configuration)
+        if (
+            before is None or not before.allowed or before.dataset != current.dataset
+            or not before.checked_at <= attempt.started_at <= attempt.ended_at <= current.checked_at
+            or not attempt.ended_at < before.valid_until
+        ):  # fmt: skip
+            reasons.add("attempt_admission_missing_or_stale")
+        elif not _same_authority(before, current):
+            reasons.add("attempt_authority_changed")
+    return reasons
 
 
 def _attempt_problems(plan: Plan, attempts: tuple[Attempt, ...]) -> set[str]:
@@ -441,7 +509,11 @@ def _review_problems(
         or review.baseline != digest(baseline.to_wire())
         or review.candidate != digest(candidate.to_wire())
         or review.attempts != digest([attempt.to_wire() for attempt in attempts])
-        or any(result.plan_digest != plan.independent_plan for result in candidate.results.values())
+        or any(
+            (result.plan_digest, result.control, result.candidate)
+            != (plan.independent_plan, baseline.manifest_digest, candidate.manifest_digest)
+            for result in candidate.results.values()
+        )
     ):
         reasons.add("review_binding_mismatch")
     if (
@@ -472,12 +544,26 @@ def _review_problems(
         role == "retrieval" and candidate.approach not in ("lexical_retrieval", "graph_search", "reranking")
     ):
         reasons.add("research_arm_mismatch")
-    effort = candidate.effort.get("quantitative" if role == "small_ml" else "research")
-    development = [item.effort for item in attempts if plan.configurations[item.configuration].role == role]
-    if effort is None or (
-        effort.attempts < len(development)
-        or (effort.wall_ms or 0) < sum(item.wall_ms or 0 for item in development)
-        or (effort.machine_microusd or 0) < sum(item.machine_microusd or 0 for item in development)
+    if role == "retrieval" and candidate.approach in ("graph_search", "reranking"):
+        # This plan format compares to a deterministic control only. A more complex retrieval arm needs
+        # additional, independently registered comparisons with simpler retrieval approaches.
+        reasons.add("simpler_retrieval_not_measured")
+    if baseline.integration is Integration.MOCK:
+        reasons.add("control_evidence_is_mock")
+    domain: Domain = "quantitative" if role == "small_ml" else "research"
+    for arm, configuration_role, code in (
+        (baseline, "deterministic", "control_attempt_cost_incomplete"),
+        (candidate, role, "candidate_attempt_cost_incomplete"),
     ):
-        reasons.add("candidate_attempt_cost_incomplete")
+        effort = arm.effort.get(domain)
+        development = [
+            item.effort for item in attempts if plan.configurations[item.configuration].role == configuration_role
+        ]
+        if effort is None or (
+            effort.attempts < len(development)
+            or (effort.wall_ms or 0) < sum(item.wall_ms or 0 for item in development)
+            or (effort.machine_microusd or 0) < sum(item.machine_microusd or 0 for item in development)
+            or (effort.peak_memory_mb or 0) < max((item.peak_memory_mb or 0 for item in development), default=0)
+        ):
+            reasons.add(code)
     return reasons

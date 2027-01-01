@@ -114,6 +114,12 @@ A loaded source also has to match its imported revision and tenant. An unimporte
 permissions. A rights expiry, withdrawal, change to a dependency digest or correction to a bound view can retire the
 held package on its next access. Operators must compile again from current evidence after restarting a process.
 
+For a complete held package based only on research claims, an update to an unrelated source can reuse the previous
+verification. The package checks up to 256 audit events and follows claim ancestry to find relevant sources. It
+revalidates on a relevant source update, change to a claim, change to authority or datasets, or a gap beyond that
+window. The original expiry still bounds the held package. Vintage-bound and delivery-backed packages use full
+revalidation when evidence changes.
+
 [`package-cases.v1.json`](../experiments/adaptation/package-cases.v1.json) contains synthetic complete and refused
 packages and their specialist bindings. An incomplete package gives a binding with status `withdrawn`.
 
@@ -130,11 +136,25 @@ uv run gefi-model specialist-coverage --repo "$GEFI_REPO" --map "$PRODUCT_MAP" \
 uv run gefi-model specialist-versions --repo "$GEFI_REPO" --map "$PRODUCT_MAP" --crosswalk "$CROSSWALK"
 ```
 
+The private `library/coverage.json` includes a `families` map keyed by financial model family, model and engine
+version. Each version shows missing concepts, reasons per concept, and unresolved evidence such as absent slot lists
+or an engine revision mismatch. The report keeps definition-level gaps alongside package readiness. The CLI reports
+declared coverage without loading research. A caller with a current package can pass `live=[held]` to `coverage`
+for a tenant- and purpose-scoped evidence check. An unchecked package is listed as `package_not_revalidated`. A
+version marked `ready_for_review` has the evidence needed for package review. Qualification remains a separate decision.
+The per-family rows carry no claim text, claim IDs or source locations.
+
 The audited revision has 92 definitions and 192 declared engine records. It has 18 definitions with a routed version,
 21 definitions without an engine declaration, 31 without admitted evidence and 89 without a slot list. Three definitions
 have an exact-version slot list. There are zero review-ready or qualified packages. The historical research-ID map still
 needs an approved register and owners to reconcile candidates with implemented definitions.
 [Public coverage counts](../experiments/adaptation/specialist-coverage.json)
+
+The private report replay against product commit `860957cc4dfe6597f7fe4d20c45cb365e927f9ab` covered 45
+families. The GF-M38, GF-M31 and GF-M32 slot lists showed 13, 10 and 10 missing concepts, respectively, in
+this catalogue-only replay. Each was withheld from review pending admitted knowledge packages. The report file
+had mode `0600`. The Drive collection was unreachable from the cloud environment.
+[Pinned product evidence register](https://github.com/GenerativeFinance/gefi/blob/860957cc4dfe6597f7fe4d20c45cb365e927f9ab/platform/docs/financial/model-evidence-register.json#L37)
 
 ### Synthetic performance
 
@@ -151,6 +171,12 @@ sequentially on the same host. The benchmark uses a fixed synthetic dependency c
 `uv run pytest -q -s tests/knowledge/test_pairing.py::test_the_work_grows_with_the_rows_and_not_with_their_product`
 measured 0.183 s for 1,000 observations and 3.36 s for 10,000 observations per side, with 2,000 and 20,000 indexed
 identity lookups respectively. These measurements exercise synthetic evidence on the shared Linux host.
+
+Run `uv run python tests/knowledge/benchmark_package.py --research-only` for complete packages backed by
+synthetic research. Against model commit `699019d6e04992da2be629201796fd5bb1ca2e40`, marking one unrelated source
+unavailable reduced recompilations from 1, 15 and 92 to zero for the three sizes. In the 92-package run, checking all
+held packages after that change took 16.55 s before and 72 ms with the audit check. Withdrawing the shared source
+retired all 92 packages in both runs. These are elapsed times on a shared host running other checks.
 
 To undo the package changes, revert the implementation. Packages remain process-local and require no storage migration.
 
