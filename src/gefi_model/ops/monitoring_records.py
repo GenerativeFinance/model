@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -106,6 +106,16 @@ class RegimeWeight(Model):
     weight_bps: Bps
 
 
+class ReliabilityLimits(Model):
+    expected_forecasts: Annotated[int, Field(ge=1, le=MAX_WINDOW_ROWS)]
+    minimum_per_half: Annotated[int, Field(ge=1, le=MAX_WINDOW_ROWS // 2)]
+    arrival_shortfall_bps: Bps
+    label_shortfall_bps: Bps
+    abstention_bps: Bps
+    brier_bps: Bps
+    regime_transition_bps: Bps
+
+
 class Cohort(Model):
     name: Identifier
     asset: Identifier | None = None
@@ -117,6 +127,7 @@ class Cohort(Model):
     feature_reference: Annotated[tuple[Bps, ...], Field(min_length=1, max_length=32)]
     regime_reference: Annotated[tuple[RegimeWeight, ...], Field(min_length=1, max_length=32)]
     limits: Thresholds
+    reliability: ReliabilityLimits | None = None
 
     @model_validator(mode="after")
     def _distribution(self) -> Self:
@@ -158,6 +169,14 @@ class MonitorPolicy(Model):
     def identity(self) -> str:
         return digest(self.to_wire())
 
+    def to_wire(self) -> dict[str, Any]:
+        wire = super().to_wire()
+        # Preserve the signature and grant identity of policies issued without this opt-in.
+        for cohort in wire["cohorts"]:
+            if cohort["reliability"] is None:
+                del cohort["reliability"]
+        return wire
+
 
 class Fallback(Model):
     format: Literal["gefi.model.monitor-fallback.v1"] = "gefi.model.monitor-fallback.v1"
@@ -176,6 +195,12 @@ class Finding(Model):
     status: Literal["within_limit", "breach", "unknown"]
 
 
+class ForecastReliability(Model):
+    labelled: Count
+    abstained: Count
+    status: Literal["healthy", "degraded", "unknown"]
+
+
 class CohortReport(Model):
     name: Identifier
     forecasts: Count
@@ -183,6 +208,7 @@ class CohortReport(Model):
     eligible: Count
     scored: Count
     findings: tuple[Finding, ...]
+    reliability: ForecastReliability | None = None
 
 
 class MonitorReport(Model):
@@ -203,3 +229,10 @@ class MonitorReport(Model):
     alert: bool
     alert_at: Time | None
     qualifies: Literal["nothing"] = "nothing"
+
+    def to_wire(self) -> dict[str, Any]:
+        wire = super().to_wire()
+        for cohort in wire["cohorts"]:
+            if cohort["reliability"] is None:
+                del cohort["reliability"]
+        return wire

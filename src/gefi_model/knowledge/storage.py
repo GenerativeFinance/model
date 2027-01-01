@@ -181,7 +181,9 @@ class Store:
             yield
             self.db.execute("COMMIT")
         except BaseException:
-            self.db.execute("ROLLBACK")
+            # SQLite may have rolled the transaction back itself on I/O errors or disk exhaustion.
+            if self.db.in_transaction:
+                self.db.execute("ROLLBACK")
             raise
 
     def _audit(self, actor: str, action: str, subject: str, detail: dict[str, Any] | None = None) -> str:
@@ -219,10 +221,8 @@ class Store:
         previous, seen, count = GENESIS, {GENESIS}, 0
         for row in self.db.execute("SELECT * FROM audit ORDER BY seq"):
             count += 1
-            body = {key: row[key] for key in ("seq", "at", "actor", "action", "subject", "previous")}
-            body["detail"] = strict_loads(row["detail"])
             require(
-                row["seq"] == count and row["previous"] == previous and digest(body) == row["digest"],
+                self._valid_audit_row(row, count, previous),
                 "audit_chain_broken",
             )
             previous = row["digest"]
@@ -230,6 +230,12 @@ class Store:
         require(includes is None or includes in seen, "audit_history_missing")
         self._verify_rows()
         return count
+
+    @staticmethod
+    def _valid_audit_row(row: sqlite3.Row, seq: int, previous: str) -> bool:
+        body = {key: row[key] for key in ("seq", "at", "actor", "action", "subject", "previous")}
+        body["detail"] = strict_loads(row["detail"])
+        return bool(row["seq"] == seq and row["previous"] == previous and digest(body) == row["digest"])
 
     def _append(
         self, table: str, row: tuple[object, ...], *, actor: str, action: str, subject: str, detail: dict[str, Any]

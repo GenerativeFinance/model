@@ -9,7 +9,17 @@ from knowledge_support import H
 
 from gefi_model.contracts.common import Integration
 from gefi_model.knowledge.datasets import Access
-from gefi_model.knowledge.model_graph import Bridge, Dimension, EvidencePin, FinancialGraph, Link, ModelPin, Node, Query
+from gefi_model.knowledge.model_graph import (
+    Bridge,
+    Dimension,
+    EvidencePin,
+    ExplanationQuery,
+    FinancialGraph,
+    Link,
+    ModelPin,
+    Node,
+    Query,
+)
 from gefi_model.knowledge.products import DataUse
 from gefi_model.knowledge.rights import RightsState, Subject
 
@@ -171,3 +181,79 @@ def graph(catalogue_size: int = 0) -> tuple[list[Node], list[Link], Owner]:
 
 def build(nodes: Iterable[Node], links: Iterable[Link], owner: Owner) -> FinancialGraph:
     return FinancialGraph(nodes, links, owner)
+
+
+TRANSMISSION_CONDITIONS = (
+    "persistent-inflation",
+    "floating-debt",
+    "banks-reprice",
+    "bank-dependent-borrower",
+    "unchanged-operating-outlays",
+    "unhedged-invoices",
+    "operating-leverage",
+    "rate-sensitive-valuation",
+    "domestic-fiscal-demand",
+    "spare-labour-capacity",
+    "reaction-function-in-scope",
+)
+
+
+def transmission_world(catalogue_size: int = 0) -> tuple[list[Node], list[Link], Owner]:
+    nodes, edges, owner = graph(catalogue_size)
+    stock = FLOW.model_copy(update={"time_basis": "stock"})
+    labour = Dimension(geography="XA", unit="person", basis="not_applicable", time_basis="stock", period="2026-01")
+    nodes.extend((
+        node("bank-credit", "institution", RATE),
+        node("cash-flow", "statement", FLOW),
+        node("capital-cost", "market_variable", RATE),
+        node("equity-value", "model_output", stock, model("DEMO-EQUITY")),
+        node("fiscal-spending", "sector", FLOW),
+        node("employment", "external_series", labour),
+        node("unverified-real-cash", "statement", FLOW.model_copy(update={"basis": "real"})),
+    ))  # fmt: skip
+    conditions = {
+        "a-policy": ("persistent-inflation",),
+        "c-finance": ("floating-debt",),
+        "f-feedback": ("reaction-function-in-scope",),
+        "g-import": ("unhedged-invoices",),
+    }
+    edges = [edge.model_copy(update={"conditions": conditions.get(edge.id, ())}) for edge in edges]
+
+    def mechanism(
+        name: str, origin: str, result: str, alternative: str, lag: tuple[int, int], required: str, **kwargs: Any
+    ) -> Link:
+        return link(
+            name, origin, result, kind="economic_mechanism", alternatives=(alternative,),
+            lag_days=lag, conditions=(required,), uncertainty="conditional", **kwargs,
+        )  # fmt: skip
+
+    edges.extend((
+        mechanism("policy-banks", "policy", "bank-credit", "Deposits can absorb part of the rate shock.",
+                  (15, 60), "banks-reprice", shared_exposure="rates"),
+        mechanism("bank-funding", "bank-credit", "financing", "The firm could substitute bond funding.",
+                  (15, 120), "bank-dependent-borrower", shared_exposure="rates",
+                  bridge=Bridge(source=RATE, target=FLOW, contract=pin("bank-facility-schedule"))),
+        mechanism("service-cash", "debt-service", "cash-flow", "Higher receipts could offset interest costs.",
+                  (0, 30), "unchanged-operating-outlays"),
+        mechanism("margin-cash", "margin", "cash-flow", "Suppliers could absorb the FX move.",
+                  (0, 90), "operating-leverage"),
+        mechanism("yields-discount", "yields", "capital-cost", "Equity risk premia can move independently.",
+                  (0, 30), "rate-sensitive-valuation"),
+        mechanism("discount-valuation", "capital-cost", "equity-value", "Higher expected sales can offset discounting.",
+                  (0, 30), "rate-sensitive-valuation",
+                  bridge=Bridge(source=RATE, target=stock, contract=pin("valuation-assumptions"))),
+        mechanism("fiscal-labour", "fiscal-spending", "employment", "Imports can absorb some stimulus.",
+                  (60, 365), "domestic-fiscal-demand",
+                  bridge=Bridge(source=FLOW, target=labour, contract=pin("fiscal-employment-assumptions"))),
+        mechanism("labour-inflation", "employment", "inflation", "Productivity can offset higher wage costs.",
+                  (90, 365), "spare-labour-capacity",
+                  bridge=Bridge(source=labour, target=RATE, contract=pin("wage-price-assumptions"))),
+        link("missing-deflator", "cash-flow", "unverified-real-cash"),
+    ))  # fmt: skip
+    return nodes, edges, owner
+
+
+def explain_query(start: str, target: str, **options: Any) -> ExplanationQuery:
+    return ExplanationQuery(**(query(start).model_dump() | {
+        "target": target, "conditions": TRANSMISSION_CONDITIONS,
+    } | options))  # fmt: skip

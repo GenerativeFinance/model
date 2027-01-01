@@ -137,7 +137,9 @@ def _coverage(args: argparse.Namespace, settings: Settings) -> int:
     made = coverage(library, wanted, ())
     home = private_directory(settings.state_dir / "library")
     write_private(home / "coverage.json", (json.dumps(made, indent=1, sort_keys=True) + "\n").encode())
-    sys.stdout.write(json.dumps({k: v for k, v in made.items() if k != "rows"}, indent=2, sort_keys=True) + "\n")
+    sys.stdout.write(
+        json.dumps({k: v for k, v in made.items() if k not in ("rows", "families")}, indent=2, sort_keys=True) + "\n"
+    )
     return 0
 
 

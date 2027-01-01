@@ -51,19 +51,26 @@ class Owner:
         self.revoked: set[str] = set()
         self.changed: set[str] = set()
         self.no_export = False
+        self.denied_use: DataUse | None = None
+        self.authority = H("research")
+        self.uses: set[DataUse] = set()
         self.count = 0
 
     def __call__(self, access: Access, subject: Subject, use: DataUse, purpose: str) -> tuple[str, RightsState]:
         self.count += 1
+        self.uses.add(use)
         identity = subject.identity.removesuffix("-export")
         export = use == "export"
         denied = (
-            identity in self.revoked or export != subject.identity.endswith("-export") or (export and self.no_export)
+            identity in self.revoked
+            or export != subject.identity.endswith("-export")
+            or (export and self.no_export)
+            or use == self.denied_use
         )
         revision = H(identity if identity not in self.changed else f"new-{identity}")
         return revision, RightsState(
             tenant=access.tenant, purpose=purpose, use=use, subject=subject, state="denied" if denied else "allowed",
-            reasons=("licence_ambiguous",) if denied else (), catalogue_sha256=None, research_head=H("research"),
+            reasons=("licence_ambiguous",) if denied else (), catalogue_sha256=None, research_head=self.authority,
             data_head=H("data"), evaluated_at=self.clock.now, next_change=None, needed_clearances=(),
             integration=Integration.MOCK,
         )  # fmt: skip

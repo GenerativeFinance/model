@@ -194,9 +194,20 @@ class StudyBook(TimedBook):
                                 "consents": given, "agreed": said})  # fmt: skip
             return True
 
-    def _append(self, conn: Any, body: Json) -> None:
+    def _append(self, conn: Any, body: Json, *, at: int | None = None) -> None:
         seq, previous = self.last(conn)
-        self.add(conn, body | {"seq": seq + 1, "previous": previous, "at": stamp(self._now(conn))})
+        self.add(
+            conn, body | {"seq": seq + 1, "previous": previous, "at": stamp(self._now(conn) if at is None else at)}
+        )
+
+    def require_current(self, decision: AssuranceDecision, *, checked_head: str | None) -> None:
+        """Recheck an offline replay just before returning it to the caller."""
+        with self.write() as conn:
+            if self.last(conn)[1] != checked_head:
+                raise StudyRefused("decision_superseded")
+            at = self._checked_at(conn, decision.valid_until)
+        if at is None:
+            raise StudyRefused("decision_expired")
 
     def enter(
         self,
@@ -213,18 +224,21 @@ class StudyBook(TimedBook):
         """Nothing may have been written between the look at the history and this."""
         name = (decision.study_id, decision.round_id)
         with self.write() as conn:
-            if self.last(conn)[1] != checked_head:
+            head = self.last(conn)[1]
+            if head != checked_head:
                 raise StudyRefused("decision_superseded")
-            if decision.valid_until is None or self._now(conn) >= seconds(decision.valid_until):
-                raise StudyRefused("decision_expired")
             row = conn.execute("SELECT evidence FROM decided WHERE study_id = ? AND round_id = ?", name).fetchone()
-            if row is not None and row[0] == decision.evidence_commitment:
-                return
-            if row is not None or self.last(conn)[1] != decision.reproduction.history_head:
+            if (row is None and head != decision.reproduction.history_head) or (
+                row is not None and row[0] != decision.evidence_commitment
+            ):
                 raise StudyRefused("decision_superseded")
-            conn.execute("INSERT INTO decided VALUES (?, ?, ?)", (*name, decision.evidence_commitment))
-            body = _body(decision, authority, evidence, key, accounted, limits)
-            self._append(conn, body | {"contract": ROUND, "number": record.number})
+            body = None if row is not None else _body(decision, authority, evidence, key, accounted, limits)
+            at = self._checked_at(conn, decision.valid_until)
+            if at is not None and body is not None:
+                conn.execute("INSERT INTO decided VALUES (?, ?, ?)", (*name, decision.evidence_commitment))
+                self._append(conn, body | {"contract": ROUND, "number": record.number}, at=at)
+        if at is None:
+            raise StudyRefused("decision_expired")
 
     def attempt(
         self,

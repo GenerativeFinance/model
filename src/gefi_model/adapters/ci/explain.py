@@ -56,8 +56,7 @@ def _check(check: dict[str, Any], others: Sequence[dict[str, Any]]) -> Diagnosis
     if status == "blocked":
         reason = "tool_missing" if kind == "tool_missing" else "check_blocked"
         return say("infrastructure_failure", "likely", reason, "The runner could not start this check.")
-    passed = [o for o in others if o["name"] == name and o["status"] == "passed"]
-    if passed:
+    if status == "failed" and any(o["name"] == name and o["status"] == "passed" for o in others):
         return say("flaky", "likely", "passed_and_failed_on_same_source", "Another attempt passed on the same bytes.")
     if check["exit_code"] == 124:
         return say("unsupported", "possible", "command_timed_out", "A slow runner and a hanging test look the same.")
@@ -67,7 +66,9 @@ def _check(check: dict[str, Any], others: Sequence[dict[str, Any]]) -> Diagnosis
             "The message names a network, disk, memory or runner problem. A code fault can print the same words.",
         )  # fmt: skip
     if kind in CODE_KINDS:
-        again = any(o["name"] == name and o["fingerprint"] == check["fingerprint"] for o in others)
+        again = bool(check["fingerprint"]) and any(
+            o["name"] == name and o["status"] == "failed" and o["fingerprint"] == check["fingerprint"] for o in others
+        )
         if again:
             return say("code_failure", "supported", kind, "The same failure happened in another attempt.")
         return say("code_failure", "likely", kind, "The tool reported a failure. It was seen in one attempt only.")
@@ -116,17 +117,19 @@ def _without_evidence(state: str, findings: list[dict[str, Any]]) -> Diagnosis:
     return Diagnosis(outcome=outcome, confidence="supported", reason=reason, basis=basis)
 
 
-def _span(index: Index, site: dict[str, Any]) -> tuple[str, Span | None] | None:
+def _span(index: Index, site: dict[str, Any], lane: str) -> tuple[str, Span | None] | None:
     """The failing file in the index and the symbol that holds the failure."""
     file, line, test_id = site["file"], site["line"], site["test_id"]
-    if not (file and exists(index, file)):
-        file, line = python_file(index, test_id, file), None
-    if file is None:
+    if site["kind"] == "test_failed" and test_id and lane == "python":
+        path = python_file(index, test_id, file)
+        if path is not None:
+            return path, index.test_symbol(path, test_id)
+        if DOTTED.fullmatch(test_id) or "::" in test_id:
+            return None  # A stack frame cannot disambiguate a test identity.
+    if file is None or not exists(index, file) or str(index.file(file)[3]).startswith("withheld:"):
         return None
-    if test_id and DOTTED.fullmatch(test_id):
-        named = [s for s in index.symbols(test_id.rsplit(".", 1)[-1]) if s.path == file]
-        if len(named) == 1:
-            return file, named[0]
+    if site["kind"] == "test_failed" and test_id and (span := index.test_symbol(file, test_id)):
+        return file, span
     return file, index.enclosing(file, line) if line and line <= (index.file(file)[4] or 0) else None
 
 
@@ -134,24 +137,30 @@ def affected(index: Index, path: str, span: Span | None) -> list[AffectedPath]:
     """What the failing place calls and imports. These are places to read, not suspects."""
     out = [AffectedPath(path=path, symbol=span.name if span else None, relation="failing_file")]
     seen = {(path, None)}
+    seen_files = {path}
     rows = index.db.execute(
-        "SELECT kind,line,dst,symbol FROM edges WHERE src=? AND status='resolved' AND dst IS NOT NULL AND "
-        "kind IN ('call','import') ORDER BY kind, id", (path,)
-    ).fetchall()  # fmt: skip
-    for kind, line, dst, uid in rows:
-        if dst == path or (kind == "call" and span and not span.start <= line <= span.end):
+        "SELECT kind,line,dst,symbol,caller FROM edges WHERE src=? AND status='resolved' AND dst IS NOT NULL AND "
+        "kind IN ('call','import','require','use','mod') ORDER BY kind, id", (path,)
+    )  # fmt: skip
+    for kind, line, dst, uid, caller in rows:
+        if dst == path or (kind == "call" and span and (
+            not span.start <= line <= span.end or (caller and caller.partition("#")[2].rsplit("@", 1)[0] != span.name)
+        )):  # fmt: skip
             continue
         name = uid.split("#", 1)[-1].rsplit("@", 1)[0] if kind == "call" and uid else None
-        if (dst, name) in seen or (name is None and any(p == dst for p, _ in seen)):
+        if (dst, name) in seen or (name is None and dst in seen_files):
             continue
         seen.add((dst, name))
+        seen_files.add(dst)
         out.append(
             AffectedPath(
                 path=dst, symbol=name,
                 relation="called_by_failing_test" if kind == "call" else "imported_by_failing_test",
             )
         )  # fmt: skip
-    return out[:32]
+        if len(out) == 32:
+            break
+    return out
 
 
 def _site(check: dict[str, Any]) -> dict[str, Any]:
@@ -198,7 +207,9 @@ def explain(
 ) -> CiExplanation:
     """`others` are verified records of the same lane and commit; `index` must be of the tested commit to be used."""
     receipt, evidence = record["receipt"], record["evidence"]
-    state, checks = evidence["state"], evidence.get("checks", [])
+    state = evidence["state"]
+    checks = evidence.get("checks", []) if state == "verified" else []
+    assertions = evidence.get("assertions", []) if state == "verified" else []
     unknowns: list[str] = []
     conflicts: list[str] = []
     if note := _workflow(git or (index.git if index else None), receipt):
@@ -213,7 +224,8 @@ def explain(
     else:
         if job is not None:
             found.insert(0, job)
-        for name in sorted({c["name"] for c in elsewhere if c["status"] == "failed"} - {c["name"] for c in bad}):
+        passed = {c["name"] for c in checks if c["status"] == "passed"}
+        for name in sorted({c["name"] for c in elsewhere if c["status"] == "failed"} & passed):
             found.append(
                 Diagnosis(
                     outcome="flaky", confidence="likely", check=name, reason="passed_and_failed_on_same_source",
@@ -229,11 +241,11 @@ def explain(
                 + where.get(receipt["failed_phase"] or "", "")
             )
         unknowns += [f"{u['check']}: {u['state']}, so not known to have passed" for u in evidence["uncovered"]][:32]
-        if not evidence["assertions"]:
+        if not assertions:
             unknowns.append("Per-test outcomes are unknown: the artifact has no bound assertion document.")
-        if evidence["assertions"] and any(a["binding"] != "bound" for a in evidence["assertions"]):
+        if any(a["binding"] != "bound" for a in assertions):
             unknowns.append("An assertion document is not bound to this artifact and was ignored.")
-    missing = sum((a.get("counts") or {}).get("missing", 0) for a in evidence.get("assertions", []))
+    missing = sum((a.get("counts") or {}).get("missing", 0) for a in assertions)
     if missing:
         unknowns.append(f"{missing} expected assertions have no outcome. They are unknown, not passed.")
 
@@ -259,12 +271,24 @@ def explain(
     if failing is not None:
         facts = _site(failing)
         source = None
-        usable = index if index is not None and index.commit == receipt["tested_sha"] else None
+        usable = index if index is not None and (index.commit, index.repo.casefold()) == (
+            receipt["tested_sha"], receipt["repo"].casefold(),
+        ) else None  # fmt: skip
         if usable is None:
             unknowns.append("No index of the tested commit, so the failure is not traced to a symbol.")
-        elif at := _span(usable, facts):
+        elif at := _span(usable, facts, receipt["lane"]):
             path, span = at
-            places = affected(usable, path, span)
+            if span is None and receipt["lane"] == "python" and facts["kind"] == "test_failed" and facts["test_id"]:
+                places = [AffectedPath(path=path, symbol=None, relation="failing_file")]
+                unknowns.append("The named test has no unique indexed definition in the matched file.")
+            else:
+                places = affected(usable, path, span)
+            if facts["file"] is not None and facts["file"] != path:
+                unknowns.append("The reported frame and the indexed test are in different files.")
+                facts["line"] = None
+            elif span and facts["line"] is not None and not span.start <= facts["line"] <= span.end:
+                facts["line"] = None
+            facts["file"] = path
             facts["symbol"] = span.name if span else None
             if span:
                 source = usable.cite(path, span.start, span.end).reference
@@ -273,7 +297,7 @@ def explain(
         site = FailureSite(**facts, source=source)
         action = command(usable, receipt["lane"], failing["name"], failing["test_id"], failing["file"])
     summaries = []
-    for a in evidence.get("assertions", []):
+    for a in assertions:
         n = a.get("counts") or {}
         summaries.append(
             AssertionSummary(
