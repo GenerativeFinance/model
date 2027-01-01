@@ -391,3 +391,8 @@ and all 20 structured hits included the explicit cash-column label.
 At 10,000 rows, 20 searches took 92 / 104 ms and publication produced 230 / 10,020 chunks. A separately citable
 row and its column labels cost more disk space and index writes than a flattened paragraph group. An unchanged
 refresh parsed zero files in both arms. One edited file parsed once in both arms.
+
+Exact citation lookup now uses the existing `(alias, chunk_id)` index once per candidate alias. At eight aliases and
+100,000 synthetic chunk rows, the lookup SQL for a hit in the last alias fell from 400,018 to 72 SQLite instructions.
+An absent citation fell from 400,010 to 61. The full trace still checks current rights, scope freshness and the holdout
+under an index snapshot. The lookup preserves first-alias ordering and skips quarantined chunks.

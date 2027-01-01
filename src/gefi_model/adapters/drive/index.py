@@ -1004,8 +1004,11 @@ class DriveIndex(Store):
         for _ in range(3):
             before = self._research.audit_head()
             with self._snapshot():
+                # Probe the existing (alias, chunk_id) key for each import. Searching by chunk alone scans the index.
                 ref = self.row(
-                    "SELECT alias FROM chunks WHERE chunk_id = ? AND quarantined = 0 ORDER BY alias", chunk_id
+                    "SELECT i.alias FROM imports i WHERE EXISTS (SELECT 1 FROM chunks c"
+                    " WHERE c.alias = i.alias AND c.chunk_id = ? AND c.quarantined = 0) ORDER BY i.alias LIMIT 1",
+                    chunk_id,
                 )
                 if ref is None:
                     raise Refused("citation_withdrawn")
