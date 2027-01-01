@@ -19,7 +19,7 @@ test("all 85 reviewed operations are present, and none can change without a revi
   const states = Object.groupBy([...OPERATIONS.values()], (o) => o.state);
   assert.deepEqual([states.supported?.length, states.gated?.length, states.unavailable?.length], [48, 37, 6]);
   // The digest names this exact register. Change it here in the same review that changes the register.
-  assert.equal(REGISTRY_DIGEST, "1526a9317151614b1de1d889ad77473a1c61b4e4ced6fde240a5438027bf2636");
+  assert.equal(REGISTRY_DIGEST, "b34404345dee26f346c536d320ae28d8007a43070df6c29ff8200b4d89adb516");
 });
 
 test("every change is off by default, and every operation that is off says why", () => {
@@ -172,4 +172,39 @@ test("registry identity binds paging, typed queries, and the reviewed schema", (
   assert.notEqual(registryIdentity(withRow({ query: new Set([...row.query, "extra"]) }), snapshot.operations), REGISTRY_DIGEST);
   assert.notEqual(registryIdentity(operations, change({ requiredHeaders: ["x-review"] }).operations), REGISTRY_DIGEST);
   assert.equal(registryIdentity(withRow({ stateReason: "different wording" }), snapshot.operations), REGISTRY_DIGEST);
+});
+
+test("inherited query serialization changes block a previously reviewed operation", () => {
+  const path = "/accounts/{account_id}";
+  const read = (encoding: object, override: object[] = []) => new SpecReader({
+    paths: {
+      [path]: {
+        parameters: [{ $ref: "#/components/parameters/labels" }],
+        get: { parameters: override, responses: { 200: {} } },
+      },
+    },
+    components: { parameters: { labels: { name: "labels", in: "query", schema: { type: "array", items: { type: "string" } }, ...encoding } } },
+  }).operation("accounts.get", "GET", path)!;
+  const reviewed = read({});
+  assert.deepEqual(reviewed, read({ style: "form", explode: true, allowReserved: false }));
+  const changed = read({ explode: false });
+  assert.deepEqual([...quarantined(findDrift(
+    { ...snapshot, operations: [reviewed] },
+    { ...snapshot, operations: [changed] },
+  ))], ["accounts.get"]);
+  const override = [{ name: "labels", in: "query", schema: { type: "array", items: { type: "string" } } }];
+  assert.deepEqual(read({ explode: false }, override), reviewed);
+});
+
+test("a change to a secondary success response blocks the operation", () => {
+  const path = "/accounts/{account_id}/workers/scripts/{script_name}/content";
+  const primary = { content: { "text/plain": {} } };
+  const read = (responses: object) => new SpecReader({
+    paths: { [path]: { get: { responses } } },
+  }).operation("workers.scripts.content", "GET", path)!;
+  const reviewed = read({ 200: primary, 204: {} });
+  const current = read({ 200: primary, 204: { content: { "application/json": { schema: { type: "object" } } } } });
+  assert.notEqual(read({ 200: primary }).responseDigest, read({ 201: primary }).responseDigest);
+  assert.deepEqual(findDrift({ ...snapshot, operations: [reviewed] }, { ...snapshot, operations: [current] }),
+    [{ id: "workers.scripts.content", kind: "response_changed", detail: "response schema differs", blocks: true }]);
 });

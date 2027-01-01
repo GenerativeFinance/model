@@ -122,6 +122,19 @@ export class SpecReader {
     return sha256(stable({ root, refs: Object.fromEntries(seen) }));
   }
 
+  #parameterDigest(parameter: Any, defaultStyle: "form" | "simple"): string {
+    const schema = parameter["schema"] ?? null;
+    const style = parameter["style"] ?? defaultStyle;
+    const explode = parameter["explode"] ?? (style === "form");
+    const allowReserved = parameter["allowReserved"] ?? false;
+    const allowEmptyValue = parameter["allowEmptyValue"] ?? false;
+    const content = parameter["content"] ?? null;
+    if (style === defaultStyle && explode === (defaultStyle === "form") && !allowReserved && !allowEmptyValue && content === null) {
+      return this.#digest(schema);
+    }
+    return this.#digest({ schema, style, explode, allowReserved, allowEmptyValue, content });
+  }
+
   #properties(schema: unknown, depth = 0): Any {
     const at = this.#resolve(schema);
     if (depth > 8) return {};
@@ -152,13 +165,16 @@ export class SpecReader {
           required: parameter["required"] === true,
           min: bound(schema, "minimum"),
           max: bound(schema, "maximum"),
-          schemaDigest: this.#digest(parameter["schema"] ?? null),
+          schemaDigest: this.#parameterDigest(parameter, "form"),
         };
       })
       .sort((a, b) => (a.name < b.name ? -1 : 1));
     const responses = operation["responses"] as Any;
-    const success = Object.keys(responses).filter((status) => status.startsWith("2")).sort()[0];
-    const response = this.#resolve(success ? responses[success] : {});
+    const success = Object.keys(responses).filter((status) => status.startsWith("2")).sort();
+    const [primary] = success;
+    const response = this.#resolve(primary ? responses[primary] : {});
+    const responseDigest = success.length === 1 && primary === "200" ? this.#digest(response)
+      : this.#digest({ success: Object.fromEntries(success.map((status) => [status, responses[status]])) });
     const content = (response["content"] ?? {}) as Any;
     const json = (content["application/json"] ?? {}) as Any;
     const fields = this.#properties(json["schema"]);
@@ -174,7 +190,7 @@ export class SpecReader {
         // The register and the schema may name an argument differently, so its place counts.
         const theirs = [...original.matchAll(/\{([^}]*)\}/g)][place]?.[1];
         const found = parameters.find((parameter) => parameter["in"] === "path" && parameter["name"] === theirs);
-        return [name ?? "", this.#digest(found?.["schema"] ?? null)];
+        return [name ?? "", this.#parameterDigest(found ?? {}, "simple")];
       }))),
       requiredHeaders: parameters
         .filter((parameter) => parameter["in"] === "header" && parameter["required"] === true)
@@ -184,7 +200,7 @@ export class SpecReader {
       responseTypes: Object.keys(content).sort(),
       resultInfo: Object.keys(this.#properties(fields["result_info"])).sort(),
       requestDigest: requestBody ? this.#digest(requestBody) : null,
-      responseDigest: this.#digest(response),
+      responseDigest,
       deprecated: operation["deprecated"] === true || Boolean(operation["x-stainless-deprecation-message"] ?? operation["x-sunset"]),
       availability: typeof availability === "string" ? availability : null,
       // Answers that are not JSON have no envelope at all.
