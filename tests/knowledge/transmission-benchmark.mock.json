@@ -1,0 +1,191 @@
+{
+  "integration": "mock",
+  "catalogue_commit": "cc38353703a7134e98afc50ff41cb3a9e31203db",
+  "repetitions": 50,
+  "illustrative_financials": {
+    "unchanged_floating_principal_usd": "12000000",
+    "monthly_interest_before_after_usd": [
+      "50000.00",
+      "60000.00"
+    ],
+    "unhedged_eur_invoice": "100000",
+    "invoice_cost_before_after_usd": [
+      "110000.00",
+      "120000.00"
+    ]
+  },
+  "runs": [
+    {
+      "catalogue_models": 92,
+      "nodes": 105,
+      "links": 106,
+      "traversal": {
+        "visited_nodes": 8,
+        "examined_links": 104,
+        "paths": 2,
+        "longest_path": 5,
+        "feedback": [
+          {
+            "links": [
+              "b-curve",
+              "f-feedback"
+            ],
+            "lag_days": [
+              1,
+              120
+            ],
+            "conditions": [
+              "reaction-function-in-scope"
+            ],
+            "missing_conditions": [],
+            "evidence": [
+              "17ad92e63c962393c0329c658937d16eccaea13036412a3d1d0a5b6b8f29d738",
+              "4f9793c281f28a2b4b51c1eeafc4ec884a75e345ccd4818e40a9b867064a57a8",
+              "920203b7707dab94604dadc48467a8ea8f5a551ebebfa6a988736098df553663",
+              "abca03c60de03786bbc09f747d58733a8021ecc77164a682657ec86d5e2455c3",
+              "f3128f83a2be57369a714c3a01c033c370eabb0819b01b0d57e66814039853d4"
+            ],
+            "status": "documented"
+          }
+        ],
+        "latency_p50_ms": 4.643,
+        "latency_p95_ms": 9.825,
+        "rights_reads": 42
+      },
+      "build_ms": 0.459,
+      "build_and_first_query_peak_bytes": 36380,
+      "reversed_order_consistent": true,
+      "targeted_invalidation": {
+        "withdrawn_paths": 1,
+        "preserved_paths": 1,
+        "independent_trade_path_unchanged": true,
+        "latency_ms": 2.324,
+        "rights_reads": 41
+      },
+      "examples": {
+        "rate_to_cash_flow": [
+          [
+            "a-policy",
+            "b-curve",
+            "c-finance",
+            "d-service",
+            "service-cash"
+          ],
+          [
+            "a-policy",
+            "policy-banks",
+            "bank-funding",
+            "d-service",
+            "service-cash"
+          ]
+        ],
+        "fx_to_cash_flow": [
+          "g-import",
+          "h-margin",
+          "margin-cash"
+        ],
+        "fiscal_to_equity_value": [
+          "fiscal-labour",
+          "labour-inflation",
+          "a-policy",
+          "b-curve",
+          "yields-discount",
+          "discount-valuation"
+        ],
+        "nominal_to_real_gap": {
+          "link": "missing-deflator",
+          "reason": "missing_bridge",
+          "source": "cash-flow",
+          "target": "unverified-real-cash",
+          "missing_conditions": []
+        }
+      }
+    },
+    {
+      "catalogue_models": 400,
+      "nodes": 413,
+      "links": 414,
+      "traversal": {
+        "visited_nodes": 8,
+        "examined_links": 412,
+        "paths": 2,
+        "longest_path": 5,
+        "feedback": [
+          {
+            "links": [
+              "b-curve",
+              "f-feedback"
+            ],
+            "lag_days": [
+              1,
+              120
+            ],
+            "conditions": [
+              "reaction-function-in-scope"
+            ],
+            "missing_conditions": [],
+            "evidence": [
+              "17ad92e63c962393c0329c658937d16eccaea13036412a3d1d0a5b6b8f29d738",
+              "4f9793c281f28a2b4b51c1eeafc4ec884a75e345ccd4818e40a9b867064a57a8",
+              "920203b7707dab94604dadc48467a8ea8f5a551ebebfa6a988736098df553663",
+              "abca03c60de03786bbc09f747d58733a8021ecc77164a682657ec86d5e2455c3",
+              "f3128f83a2be57369a714c3a01c033c370eabb0819b01b0d57e66814039853d4"
+            ],
+            "status": "documented"
+          }
+        ],
+        "latency_p50_ms": 4.58,
+        "latency_p95_ms": 9.384,
+        "rights_reads": 42
+      },
+      "build_ms": 0.555,
+      "build_and_first_query_peak_bytes": 60712,
+      "reversed_order_consistent": true,
+      "targeted_invalidation": {
+        "withdrawn_paths": 1,
+        "preserved_paths": 1,
+        "independent_trade_path_unchanged": true,
+        "latency_ms": 4.529,
+        "rights_reads": 41
+      },
+      "examples": {
+        "rate_to_cash_flow": [
+          [
+            "a-policy",
+            "b-curve",
+            "c-finance",
+            "d-service",
+            "service-cash"
+          ],
+          [
+            "a-policy",
+            "policy-banks",
+            "bank-funding",
+            "d-service",
+            "service-cash"
+          ]
+        ],
+        "fx_to_cash_flow": [
+          "g-import",
+          "h-margin",
+          "margin-cash"
+        ],
+        "fiscal_to_equity_value": [
+          "fiscal-labour",
+          "labour-inflation",
+          "a-policy",
+          "b-curve",
+          "yields-discount",
+          "discount-valuation"
+        ],
+        "nominal_to_real_gap": {
+          "link": "missing-deflator",
+          "reason": "missing_bridge",
+          "source": "cash-flow",
+          "target": "unverified-real-cash",
+          "missing_conditions": []
+        }
+      }
+    }
+  ]
+}
