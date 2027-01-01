@@ -7,16 +7,27 @@ import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from itertools import chain
+from itertools import chain, islice
 from pathlib import Path
 
 import pytest
-from isolation.monitoring_cases import HORIZON, WINDOW, Harness, batch, rows, source
+from isolation.monitoring_cases import (
+    HORIZON,
+    WINDOW,
+    Harness,
+    batch,
+    reliability_policy,
+    rows,
+    source,
+    template,
+    temporal_rows,
+)
 from isolation.world import KEYS, NOW
 
+from gefi_model.canonical import canonical_bytes, digest
 from gefi_model.ops.common import Refused
 from gefi_model.ops.monitoring import ShadowMonitor
-from gefi_model.ops.monitoring_records import MonitorReport, Observation, Source
+from gefi_model.ops.monitoring_records import MonitorPolicy, MonitorReport, Observation, Source
 from gefi_model.ops.monitoring_store import MonitorError, MonitorStore
 from gefi_model.policy.common import Denied
 from gefi_model.policy.signing import Keyring
@@ -322,3 +333,158 @@ def test_evaluation_floor_is_captured_after_observation_writer(tmp_path: Path, m
     assert decision.report.evaluation_floor == h.world.now
     assert decision.report.verdict == "healthy"
     assert decision.report.cohorts[0].scored == len(data)
+
+
+def test_half_window_break_surfaces_when_the_pooled_histogram_stays_normal(tmp_path: Path) -> None:
+    h = Harness.create(tmp_path, policy=reliability_policy())
+    monitor = h.monitor()
+    for i in range(2):
+        h.world.now = at(i)
+        batch(monitor, chain.from_iterable(temporal_rows(h.store.feed, i, structural_break=bool(i))))
+        report = monitor.evaluate(at(i)).report
+        assert metric(report, "regime_shift") == 0
+        assert metric(report, "feature_shift") == 0
+        assert metric(report, "regime_transition") == 10_000 * i
+        assert metric(report, "brier") == 100
+        assert report.verdict == ("degraded" if i else "healthy")
+        assert report.alert is bool(i)
+    assert report.cohorts[0].reliability is not None
+    assert report.cohorts[0].reliability.status == "healthy"
+
+
+def test_reliability_distinguishes_volume_label_arrival_and_abstention(tmp_path: Path) -> None:
+    h = Harness.create(tmp_path, policy=reliability_policy())
+    monitor = h.monitor()
+    h.world.now = at(0)
+    batch(monitor, chain.from_iterable(temporal_rows(h.store.feed, 0, count=24)))
+    coverage = monitor.evaluate(at(0)).report
+    assert metric(coverage, "arrival_shortfall") == 7600
+    assert metric(coverage, "label_shortfall") == 0
+    assert coverage.cohorts[0].reliability is not None
+    assert coverage.cohorts[0].reliability.status == "unknown"
+
+    h.world.now = at(1)
+    batch(monitor, chain.from_iterable(temporal_rows(h.store.feed, 1, abstain=24)))
+    abstention = monitor.evaluate(at(1)).report
+    assert metric(abstention, "missing") == 0
+    assert metric(abstention, "coverage_shortfall") == 2400
+    assert metric(abstention, "label_shortfall") == 0
+    assert metric(abstention, "abstention") == 2400
+    assert abstention.cohorts[0].reliability is not None
+    assert abstention.cohorts[0].reliability.abstained == 24
+    assert abstention.cohorts[0].reliability.labelled == 100
+    assert abstention.cohorts[0].reliability.status == "unknown"
+
+
+def test_revised_labels_restage_forecast_quality_without_overwriting_old_receipts(tmp_path: Path) -> None:
+    h = Harness.create(tmp_path, policy=reliability_policy())
+    monitor = h.monitor()
+    h.world.now = at(0)
+    data = tuple(temporal_rows(h.store.feed, 0))
+    monitor.append(row for row, _ in data)
+    pending = monitor.evaluate(at(0))
+    assert metric(pending.report, "label_shortfall") == 10_000
+    assert metric(pending.report, "brier") is None
+    assert pending.report.cohorts[0].reliability is not None
+    assert pending.report.cohorts[0].reliability.status == "unknown"
+
+    h.world.now += 3
+    labels = tuple(label for _, label in data)
+    assert monitor.append(labels) == len(data)
+    original = monitor.evaluate(at(0))
+    assert metric(original.report, "brier") == 100
+    assert original.report.proposal == "independent_review_required"
+
+    h.world.now += 1
+    revision = source("revised-economy", at=h.world.now)
+    revised = (
+        label.model_copy(update={
+            "revision": 2, "released_at": h.world.now, "source": revision,
+            "observed": not label.observed,
+        }) for label in labels
+    )  # fmt: skip
+    assert monitor.append(revised) == len(data)
+    corrected = monitor.evaluate(at(0))
+    assert metric(corrected.report, "brier") == 8100
+    assert metric(corrected.report, "calibration") == 9000
+    assert corrected.report.cohorts[0].reliability is not None
+    assert corrected.report.cohorts[0].reliability.status == "degraded"
+    assert len({pending.receipt_sha256, original.receipt_sha256, corrected.receipt_sha256}) == 3
+    restarted = h.monitor(store=h.reopened(h.head()))
+    replay = restarted.evaluate(at(0))
+    assert not replay.newly_recorded
+    assert replay.receipt_sha256 == corrected.receipt_sha256
+    assert replay.report == corrected.report
+
+
+def test_minority_quality_can_deteriorate_without_an_aggregate_forecast_breach(tmp_path: Path) -> None:
+    h = Harness.create(tmp_path, policy=reliability_policy(minority=12))
+    monitor = h.monitor()
+    h.world.now = at(0)
+    data = temporal_rows(h.store.feed, 0, minority=12, minority_error=True)
+    batch(monitor, chain.from_iterable(data))
+    report = monitor.evaluate(at(0)).report
+    assert metric(report, "error") == 1200
+    assert metric(report, "false_positive", cohort=1) == 10_000
+    assert metric(report, "brier", cohort=1) == 8100
+    aggregate, minority = report.cohorts
+    assert aggregate.reliability is not None
+    assert aggregate.reliability.status == "healthy"
+    assert minority.reliability is not None
+    assert minority.reliability.status == "degraded"
+    assert report.verdict == "degraded"
+
+
+def test_permitted_but_stale_evidence_withholds_a_healthy_verdict(tmp_path: Path) -> None:
+    h = Harness.create(tmp_path, policy=reliability_policy())
+    monitor = h.monitor()
+    h.world.now = at(0)
+    first, *rest = temporal_rows(h.store.feed, 0)
+    forecast, label = first
+    soon = forecast.model_copy(update={"features": source("near-expiry", until=h.world.now + 1)})
+    batch(monitor, chain((soon, label), chain.from_iterable(rest)))
+    assert monitor.evaluate(at(0)).report.verdict == "healthy"
+    h.world.now += 1
+    report = monitor.evaluate(at(0)).report
+    assert metric(report, "stale_evidence") == 100
+    assert metric(report, "brier") == 100
+    assert report.cohorts[0].reliability is not None
+    assert report.cohorts[0].reliability.status == "unknown"
+    assert report.verdict == "unknown"
+
+
+def test_missing_feature_bins_cannot_be_scored_as_reliable_predictions(tmp_path: Path) -> None:
+    h = Harness.create(tmp_path, policy=reliability_policy())
+    monitor = h.monitor()
+    h.world.now = at(0)
+    batch(
+        monitor,
+        chain.from_iterable(
+            (row.model_copy(update={"feature_bin": None}), label) for row, label in temporal_rows(h.store.feed, 0)
+        ),
+    )
+    report = monitor.evaluate(at(0)).report
+    cohort = report.cohorts[0]
+    assert cohort.reliability is not None
+    assert (cohort.scored, cohort.reliability.labelled, cohort.reliability.abstained) == (0, 100, 0)
+    assert cohort.reliability.status == "unknown"
+    assert metric(report, "brier") is None
+
+
+def test_half_window_transition_with_one_empty_half_is_unknown(tmp_path: Path) -> None:
+    h = Harness.create(tmp_path, policy=reliability_policy(expected=50))
+    monitor = h.monitor()
+    h.world.now = at(0)
+    batch(monitor, chain.from_iterable(islice(temporal_rows(h.store.feed, 0), 50)))
+    report = monitor.evaluate(at(0)).report
+    assert metric(report, "regime_shift") == 0
+    assert metric(report, "regime_transition") is None
+    assert (report.verdict, report.proposal) == ("unknown", "abstain")
+
+
+def test_legacy_policy_identity_omits_the_optional_controls() -> None:
+    policy = template(minority=True)
+    legacy = policy.model_dump(mode="json", exclude={"cohorts": {"__all__": {"reliability"}}})
+    assert MonitorPolicy.model_validate_json(canonical_bytes(legacy)).to_wire() == legacy
+    assert policy.identity() == digest(legacy)
+    assert reliability_policy().identity() != template().identity()

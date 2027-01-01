@@ -84,7 +84,7 @@ def attention(
                 found.append(Attention("abandoned", name, f"{tx.now - at} seconds without an event"))
             for effect in tx.sql.execute(
                 "SELECT kind FROM effects WHERE task_id = ? AND"
-                " (status = 'in_doubt' OR (status = 'started' AND deadline <= ?)) ORDER BY kind",
+                " (status = 'in_doubt' OR (status IN ('started', 'dispatching') AND deadline <= ?)) ORDER BY kind",
                 (name, tx.now),
             ):
                 found.append(Attention("effect_in_doubt", name, effect["kind"]))

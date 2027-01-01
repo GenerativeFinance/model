@@ -9,9 +9,10 @@ import pytest
 from adaptation.test_portfolio import BASELINE, LIMITS, candidate
 from knowledge.finance_ml_cases import ACCESS, LABEL_EXPIRY, NOW, Clock, Owner, attempts, corpus, score, trial
 from knowledge_support import H
+from pydantic import ValidationError
 
 from gefi_model.adaptation.finance_data import FinanceDataset, Fit, inspect_dataset
-from gefi_model.adaptation.finance_registry import Attempt, Decision, FinanceRegistry, Review
+from gefi_model.adaptation.finance_registry import Attempt, Decision, FinanceRegistry, Plan, Review, methodology_digest
 from gefi_model.canonical import digest
 from gefi_model.knowledge.datasets import Access
 from gefi_model.knowledge.holdout import HoldoutGuard
@@ -206,3 +207,101 @@ def test_a_hidden_failure_unadmitted_attempt_and_changed_features_hold_a_trial()
             "attempt_admission_missing_or_stale",
             "independent_review_missing",
         } <= set(decision.reasons)
+
+
+def test_target_vintage_alias_and_supervised_transform_cannot_hide_leakage() -> None:
+    dataset, guard, _ = corpus()
+    reader = Owner(Clock())
+    raw, label = dataset.inputs["raw"], dataset.inputs["labels"]
+    dataset.inputs["labels"] = label.model_copy(update={"snapshot": raw.snapshot})
+    assert "target_in_feature_lineage" in inspect_dataset(dataset, ACCESS, NOW, reader, guard).reasons
+    dataset.inputs["labels"] = label
+    feature = dataset.features["change"]
+    fit = Fit(fold="outer", fitted_at="2026-01-13T00:00:00Z", training_rows=frozenset({"r1"}))
+    dataset.features["change"] = feature.model_copy(update={"fit": fit})
+    assert "fit_not_training_only" not in inspect_dataset(dataset, ACCESS, NOW, reader, guard).reasons
+    before = dataset.identity()
+    dataset.features["change"] = feature.model_copy(update={"fit": fit.model_copy(update={"uses_targets": True})})
+    assert dataset.identity() != before
+    assert "fit_not_training_only" in inspect_dataset(dataset, ACCESS, NOW, reader, guard).reasons
+
+
+def test_retrieval_uses_its_own_rights_and_no_training_grant() -> None:
+    dataset, guard, _ = corpus()
+    data = dataset.model_copy(update={"task": "retrieval_explanation"})
+    reader = Owner(Clock())
+    reader.denied_use = "training"
+    assert inspect_dataset(data, ACCESS, NOW, reader, guard).allowed
+    assert reader.uses == {"retrieval", "export"}
+    reader.denied_use = "retrieval"
+    assert "retrieval_rights_denied" in inspect_dataset(data, ACCESS, NOW, reader, guard).reasons
+    assert inspect_dataset(dataset, ACCESS, NOW, reader, guard).allowed
+
+
+def test_plan_identity_ignores_legacy_optional_field_and_rejects_configuration_alias() -> None:
+    dataset, _, _ = corpus()
+    plan = trial(dataset)
+    wire = plan.to_wire()
+    wire.pop("portfolio_limits")
+    assert Plan.model_validate(wire).identity() == digest(wire) == plan.identity()
+    renamed = {**wire, "configurations": dict(wire["configurations"])}
+    renamed["configurations"]["failure"] = renamed["configurations"]["candidate"]
+    with pytest.raises(ValidationError, match="distinct configuration"):
+        Plan.model_validate(renamed)
+
+
+def test_valid_replacement_grant_cannot_revalidate_old_attempts(tmp_path: Path) -> None:
+    dataset, guard, values = corpus()
+    clock = Clock()
+    source = Owner(clock)
+    path = tmp_path / "finance.sqlite"
+    with FinanceRegistry(path, clock=clock) as book:
+        name = book.register(ACCESS, dataset, trial(dataset))
+        finish(book, name, guard, source, attempts(dataset, values))
+        before = book.preflight(ACCESS, name, source, guard)
+    clock.now = "2026-03-16T00:00:00Z"
+    with FinanceRegistry(path, clock=clock) as book:
+        after = book.preflight(ACCESS, name, source, guard)
+        assert before.rights_digests != after.rights_digests
+        assert before.authority_snapshot == after.authority_snapshot
+        assert len(book.history(ACCESS, name, source, guard)) == 3
+        source.authority = H("replacement-grant")
+        assert book.preflight(ACCESS, name, source, guard).allowed
+        with pytest.raises(Refused, match="finance_history_not_current"):
+            book.history(ACCESS, name, source, guard)
+        decision = book.decide(
+            ACCESS, name, read=source, guard=guard, baseline=BASELINE,
+            candidate=candidate("small_classifier"), limits=LIMITS,
+        )  # fmt: skip
+        assert "attempt_authority_changed" in decision.reasons
+        assert decision.outcome == "no_go"
+
+
+def test_changed_methodology_and_substituted_limits_hold_identical_data() -> None:
+    dataset, guard, values = corpus()
+    source = Owner(Clock())
+    plan = Plan.model_validate(trial(dataset).to_wire() | {"portfolio_limits": digest(LIMITS.to_wire())})
+    with FinanceRegistry(":memory:", clock=source.clock) as book:
+        name = book.register(ACCESS, dataset, plan)
+        finish(book, name, guard, source, attempts(dataset, values))
+        expected = methodology_digest(dataset, plan)
+        assert len(book.history(ACCESS, name, source, guard, read_methodology=lambda *_: expected)) == 3
+        alternatives = (
+            methodology_digest(dataset.model_copy(update={"target_contract": H("new-target")}), plan),
+            methodology_digest(dataset, plan.model_copy(update={"independent_plan": H("new-protocol")})),
+        )
+        for revision in alternatives:
+            with pytest.raises(Refused, match="finance_history_not_current"):
+                book.history(ACCESS, name, source, guard, read_methodology=lambda *_, value=revision: value)
+
+        def rework(_: str) -> None:
+            nonlocal expected
+            expected = alternatives[0]
+
+        refusal = book.decide(
+            ACCESS, name, read=source, guard=guard, baseline=BASELINE, candidate=candidate("small_classifier"),
+            limits=LIMITS.model_copy(update={"most_cost_ratio_percent": 500}),
+            read_methodology=lambda *_: expected, read_review=rework,
+        )  # fmt: skip
+        assert {"methodology_changed", "portfolio_limits_not_registered"} <= set(refusal.reasons)
+        assert all(domain.proposed == "deterministic_lookup" for domain in refusal.portfolio.domains)

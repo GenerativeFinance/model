@@ -280,7 +280,7 @@ class GitHubForge:
 
     def commit_info(self, repo: str, commit_sha: str) -> CommitInfo:
         self._open(repo)
-        found = self._get(f"commits/{commit_sha}")
+        found = self._commit_at(commit_sha)
         parents = [_text(parent, "sha") for parent in _of(found, list, "parents")]
         # The name in a commit is free text. Only the account that GitHub links to it counts.
         author = _login(found, "author")
@@ -290,7 +290,7 @@ class GitHubForge:
 
     def contains(self, repo: str, commit_sha: str, base_sha: str, patch: bytes) -> bool:
         self._open(repo)
-        root, tree = (_text(self._get(f"commits/{sha}"), "commit", "tree", "sha") for sha in (base_sha, commit_sha))
+        root, tree = (_text(self._commit_at(sha), "commit", "tree", "sha") for sha in (base_sha, commit_sha))
         wanted = {
             path: None if content is None else _Entry(mode, _blob_name(content))
             for path, (mode, content) in self._patched(root, patch).items()
@@ -428,9 +428,14 @@ class GitHubForge:
 
     # Writing -----------------------------------------------------------------------------------------------------
 
-    def create_branch(self, repo: str, branch: str, commit_sha: str) -> None:
+    def create_branch(
+        self, repo: str, branch: str, commit_sha: str, still_allowed: Callable[[], object] = lambda: None
+    ) -> None:
         self._open(repo, again=True)
-        made = self._write("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit_sha}, "the branch exists")
+        made = self._write(
+            "POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit_sha}, "the branch exists",
+            still_allowed=still_allowed,
+        )  # fmt: skip
         if _text(made, "object", "sha") != commit_sha:
             raise _unexpected("the new branch points elsewhere")
 
@@ -450,28 +455,38 @@ class GitHubForge:
             raise PolicyError(ReasonCode.CONFLICT, "the branch has moved")
         if any(part in GUARDED for path in changed_paths(patch) for part in path.casefold().split("/")):
             raise PolicyError("path_denied", "the patch changes how the repository runs or reads its files")
-        root = _text(self._get(f"commits/{base_sha}"), "commit", "tree", "sha")
+        root = _text(self._commit_at(base_sha), "commit", "tree", "sha")
         entries = []
         for path, (mode, content) in self._patched(root, patch).items():
             sha = None
             if content is not None:
                 body = {"content": base64.b64encode(content).decode(), "encoding": "base64"}
-                sha = _text(self._write("POST", "git/blobs", body), "sha")
+                sha = _text(self._write("POST", "git/blobs", body, still_allowed=still_allowed), "sha")
             entries.append({"path": path, "mode": mode, "type": "blob", "sha": sha})
-        tree = _text(self._write("POST", "git/trees", {"base_tree": root, "tree": entries}), "sha")
+        tree = _text(
+            self._write("POST", "git/trees", {"base_tree": root, "tree": entries}, still_allowed=still_allowed), "sha"
+        )
         described = {"message": message, "tree": tree, "parents": [parent]}
-        new = _text(self._write("POST", "git/commits", described), "sha")
+        new = _text(self._write("POST", "git/commits", described, still_allowed=still_allowed), "sha")
         self._open(repo, again=True)
-        still_allowed()
         # GitHub refuses a move that is not forward. The commit's only parent is `parent`, so nobody's work is lost.
         moved = self._write(
-            "PATCH", f"git/refs/heads/{branch}", {"sha": new, "force": False}, "the branch has moved"
+            "PATCH", f"git/refs/heads/{branch}", {"sha": new, "force": False}, "the branch has moved",
+            still_allowed=still_allowed,
         )  # fmt: skip
         if _text(moved, "object", "sha") != new:
             raise _unexpected("the branch points elsewhere")
         return new
 
-    def open_draft(self, repo: str, branch: str, base: str, title: str, body: str) -> int:
+    def open_draft(
+        self,
+        repo: str,
+        branch: str,
+        base: str,
+        title: str,
+        body: str,
+        still_allowed: Callable[[], object] = lambda: None,
+    ) -> int:
         self._open(repo, again=True)
         if base != self._grant.base_branch:
             raise PolicyError("base_denied", "the grant names another base branch")
@@ -480,6 +495,7 @@ class GitHubForge:
             "pulls",
             {"title": title, "head": branch, "base": base, "body": body, "draft": True, "maintainer_can_modify": False},
             "the branch already has an open pull request",
+            still_allowed=still_allowed,
         )
         if _of(made, int, "base", "repo", "id") != self._grant.repository_id:
             raise _unexpected("the draft is in another repository; a person has to look")
@@ -487,13 +503,19 @@ class GitHubForge:
             raise _unexpected("the pull request is not a draft; a person has to look")
         return _of(made, int, "number")
 
-    def comment(self, repo: str, number: int, body: str) -> None:
+    def comment(self, repo: str, number: int, body: str, still_allowed: Callable[[], object] = lambda: None) -> None:
         self._open(repo, again=True)
         if not any(self._made(item) and item.get("number") == number for item in self._list("pulls")):
             raise PolicyError("comment_denied", "this is no open draft of this workflow")
-        self._write("POST", f"issues/{number}/comments", {"body": body})
+        self._write("POST", f"issues/{number}/comments", {"body": body}, still_allowed=still_allowed)
 
     # Internals ---------------------------------------------------------------------------------------------------
+
+    def _commit_at(self, sha: str) -> dict[str, Any]:
+        found = self._get(f"commits/{sha}")
+        if _text(found, "sha") != sha:
+            raise _unexpected("the commit response names another commit")
+        return found
 
     def _open(self, repo: str, *, again: bool = False) -> None:
         """The grant is checked on every call. The repository behind the name is checked once, and `again` before a
@@ -566,8 +588,17 @@ class GitHubForge:
             raise GefiModelError("changed_while_reading", "the list has an item twice")
         return items
 
-    def _write(self, method: str, path: str, body: Mapping[str, Any], conflict: str = "") -> dict[str, Any]:
-        """Sent once and never repeated here. `PublicationDesk` asks what happened before it tries again."""
+    def _write(
+        self,
+        method: str,
+        path: str,
+        body: Mapping[str, Any],
+        conflict: str = "",
+        *,
+        still_allowed: Callable[[], object] = lambda: None,
+    ) -> dict[str, Any]:
+        """Check the current permit at the mutation boundary."""
+        still_allowed()
         self._in_time()  # A commit takes several requests, and the grant may end between two of them.
         if self._left <= 0:
             raise PolicyError(ReasonCode.BUDGET_EXCEEDED, "the grant allows no more writes")
