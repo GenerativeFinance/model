@@ -143,18 +143,27 @@ def _spread(times: list[int]) -> Record:
 
 
 def measure(
-    finished: int, plain: bool, rounds: int = ROUNDS, *, mixed: bool = False, scan_pending: bool = False
+    finished: int,
+    plain: bool,
+    rounds: int = ROUNDS,
+    *,
+    mixed: bool = False,
+    scan_pending: bool = False,
+    indexed: type[Coordinator] = Coordinator,
+    eligible_every: int = 11,
+    multiple_profiles: bool = False,
 ) -> Record:
     """One process for one case, so that its peak memory is its own."""
     clock, decoded = [0], [0]
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder, "queue.db")
-        make: type[Coordinator] = Plain if plain else ScanPending if scan_pending else Coordinator
+        make = Plain if plain else ScanPending if scan_pending else indexed
         worker = {"key": KEY, "host_id": "a", "kinds": list(KINDS), "slots": 2, "profiles": [MODEL]}
         workers = {"w1": worker}
         if mixed:
+            eligible_profiles = [MODEL, "7" * 64] if multiple_profiles else [MODEL]
             workers = {
-                "w1": {**worker, "kinds": ["inference"]},
+                "w1": {**worker, "kinds": ["inference"], "profiles": eligible_profiles},
                 "unused": {**worker, "profiles": ["6" * 64]},
             }
         options: Any = {"hosts": {"a": 1 << 40}, "workers": workers, "now_ms": lambda: clock[0]}
@@ -165,11 +174,12 @@ def measure(
             clock[0] += 1
             manifest = _manifest(number)
             if mixed:
-                eligible = offset % 11 == 0
+                eligible = offset % eligible_every == 0
                 execution = not eligible and offset % 5 == 4
+                profile = eligible_profiles[offset // eligible_every % len(eligible_profiles)] if eligible else "6" * 64
                 manifest = manifest | {
                     "kind": "execution" if execution else "inference",
-                    "profile_digest": None if execution else MODEL if eligible else "6" * 64,
+                    "profile_digest": None if execution else profile,
                     "weight_bytes": 0 if execution else 1 << 32,
                 }
             queue.submit(manifest, tenant=f"t{number % TENANTS}", project=f"p{number % PROJECTS}")
@@ -227,7 +237,8 @@ def measure(
                 raise RuntimeError("claimed job missing")
             waits.append(row["started_ms"] - row["submitted_ms"])
             served[row["tenant"]] += 1
-            resident = MODEL if lease["load"] != "none" or resident else None
+            if lease["load"] != "none":
+                resident = lease["manifest"]["profile_digest"]
             clock[0] += 250
             client.complete(lease, "f" * 64)
         run_ns = time.perf_counter_ns() - begun
@@ -254,9 +265,8 @@ def measure(
             (
                 sql
                 for sql in statements
-                if sql.startswith(
-                    ("SELECT jobs.* FROM json_each", "SELECT * FROM jobs WHERE state = 'queued' ORDER BY position")
-                )
+                if sql.startswith(("SELECT jobs.* FROM json_each", "SELECT * FROM jobs WHERE state = 'queued'"))
+                and sql.endswith(("ORDER BY jobs.position", "ORDER BY position"))
             ),
             None,
         )

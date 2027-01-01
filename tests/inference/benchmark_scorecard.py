@@ -118,6 +118,60 @@ def regime_rehearsal(report: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def runtime_comparison(scripted: dict[str, Any], configurations: list[dict[str, Any]]) -> dict[str, Any]:
+    """Plan one comparison per capability and deployment target. Results from different scopes are not paired."""
+    if scripted.get("integration") != "mock" or any(row["routable"] for row in configurations):
+        raise ValueError("the deployment comparison accepts offline rehearsal evidence only")
+    runtime_plans: dict[str, dict[str, Any]] = {
+        "python_cpu": {
+            "role": "reference_calculations_and_orchestration",
+            "rehearsal_control": "pinned_calculator_and_python_queue",
+            "next_comparison": "trace end-to-end CPU and allocation at the intended request mix",
+        },
+        "rust_native_finance": {
+            "role": "candidate_for_a_profiled_deterministic_hotspot",
+            "rehearsal_control": None,
+            "next_comparison": "pair exact amounts and refusals with Python, including FFI and serialization costs",
+        },
+        "mlx": {
+            "role": "generation_on_apple_silicon",
+            "rehearsal_control": "scripted_worker_protocol",
+            "next_comparison": "measure sustained generation and unified-memory pressure on an approved Apple host",
+        },
+        "llama_cpp": {
+            "role": "generation_or_vector_backend",
+            "rehearsal_control": "scripted_unix_socket",
+            "next_comparison": "test CPU and approved Apple builds separately with exact artifacts and templates",
+            "scripted_samples": scripted["warm_requests"],
+        },
+    }
+    for name, plan in runtime_plans.items():
+        plan["declared_status_counts"] = dict(
+            Counter(row["status"] for row in configurations if row["runtime"] == name)
+        )
+        plan["qualified_samples"] = None
+        plan["measured_cost_per_accepted_microusd"] = None
+        plan["live_selection"] = None
+    return {
+        "integration": "mock",
+        "pairing_keys": ["capability", "workload_digest", "independent_cases_digest", "host_class", "concurrency"],
+        "record_per_configuration": [
+            "artifact_and_runtime_digests",
+            "quantization_and_context",
+            "tokenizer_template_and_limits",
+            "authority_and_data_rights",
+        ],
+        "ordered_checks": [
+            "match_exact_results_units_receipts_and_refusals",
+            "meet_independent_coverage_and_correctness_thresholds_in_each_holdout",
+            "measure_deadlines_cancellation_and_restart_under_load",
+            "measure_peak_host_and_device_memory_and_latency_at_the_target_concurrency",
+            "compare_total_cost_per_verified_accepted_task_including_review_and_retries",
+        ],
+        "configurations": runtime_plans,
+    }
+
+
 def build(directory: Path) -> dict[str, Any]:
     loaded = {name: _read(directory / f"{name}.json") for name in FILES}
     data = {name: body for name, (body, _) in loaded.items()}
@@ -196,6 +250,7 @@ def build(directory: Path) -> dict[str, Any]:
             "reliability_evidence": "synthetic",
             "reliability_decision": data["reliability"]["decision"],
         },
+        "runtime_comparison": runtime_comparison(data["runtime"], matrix["rows"]),
         "local_software": {name: data[name] for name in ("queue", "context", "runtime")},
     }
 
