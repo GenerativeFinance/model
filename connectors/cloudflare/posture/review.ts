@@ -5,7 +5,7 @@
 import { canonical, digest } from "../policy/canonical.ts";
 import type { Profile, References } from "../identity/profile.ts";
 import { Denied } from "../policy/reasons.ts";
-import { seconds } from "../policy/shape.ts";
+import { seconds, stamp } from "../policy/shape.ts";
 import type { Caller, Ledger } from "../policy/ledger.ts";
 import type { Env } from "../policy/shape.ts";
 import { type Assessment, assess, type Finding, isCurrent } from "./assess.ts";
@@ -34,6 +34,11 @@ export interface ProposalRequest {
 }
 
 export interface ReviewProposal extends ProposalRequest {
+  readonly contract: "gefi.cloudflare.posture-review.v1";
+  readonly profile_digest: string;
+  readonly policy_epoch: number;
+  readonly assessment_digest: string;
+  readonly review_digest: string;
   readonly project: string;
   readonly environment: Env;
   readonly snapshot_digest: string;
@@ -45,6 +50,12 @@ export interface ReviewProposal extends ProposalRequest {
   readonly requires: "human_approval";
 }
 
+interface ReviewEvidence {
+  readonly assessment: Assessment;
+  readonly snapshot: unknown;
+  readonly expected: unknown;
+}
+
 /** Prepare review material for an exact update. The authenticated host supplies the current snapshot and policy.
  * Read-only, inferential, scope-level and multi-resource findings remain available for manual investigation.
  * The returned document grants no authorization. The normal plan and approval path must still check live state.
@@ -52,16 +63,18 @@ export interface ReviewProposal extends ProposalRequest {
 export function reviewProposal(
   ledger: Pick<Ledger, "permitted">, references: References, caller: Caller,
   project: string, environment: Env, request: ProposalRequest,
-  evidence: { readonly assessment: Assessment; readonly snapshot: unknown; readonly expected: unknown }, now: number,
+  evidence: ReviewEvidence, now: number,
 ): ReviewProposal {
-  const { profile, rules } = ledger.permitted(caller, project, environment);
+  const { profile, rules, epoch, at } = ledger.permitted(caller, project, environment);
   const target = references.resolve(profile, request.resource);
   const sensitive = profile.principals.some((p) => p.id === caller.principal.id && p.kind === caller.principal.kind && p.sensitive);
   if (!sensitive || target.type !== "resource" || target.resource.access !== "modify" ||
       !rules.some((r) => r.operation === "update" && r.kind === target.kind)) throw new Denied("operation_denied");
 
   const assessment = validate(profile, references, evidence.assessment, evidence.snapshot, evidence.expected);
-  if (!isCurrent(assessment, now)) throw new Denied("snapshot_stale");
+  const checkedAt = Math.max(now, at);
+  if (!isCurrent(assessment, checkedAt)) throw new Denied("snapshot_stale");
+  if (checkedAt >= seconds(profile.expires_at)) throw new Denied("profile_expired");
   const matches = assessment.findings.filter((f) => f.id === request.finding && f.resource === target.ref &&
     f.remediation.proposal_digest === request.proposal_digest);
   if (matches.length !== 1) throw new Denied("plan_mismatch");
@@ -75,12 +88,26 @@ export function reviewProposal(
   const { sections } = SNAPSHOT(evidence.snapshot);
   const observations = target.kind === "dns_record" ? sections.dns.items : sections.workers.items;
   if (observations.filter((item) => item.ref === target.ref).length !== 1) throw new Denied("plan_mismatch");
-  return {
+  const body: Omit<ReviewProposal, "review_digest"> = {
+    contract: "gefi.cloudflare.posture-review.v1",
+    profile_digest: digest(profile), policy_epoch: epoch, assessment_digest: digest(assessment),
     finding: finding.id, resource: target.ref, proposal_digest: finding.remediation.proposal_digest,
     project, environment, snapshot_digest: assessment.snapshot_digest, policy_digest: assessment.policy_digest,
-    expires_at: assessment.expires_at, instructions: finding.remediation.proposal, prerequisites: finding.remediation.prerequisites,
+    expires_at: stamp(Math.min(seconds(assessment.expires_at), seconds(profile.expires_at))), instructions: finding.remediation.proposal, prerequisites: finding.remediation.prerequisites,
     verification: finding.verification, requires: finding.remediation.requires,
   };
+  return { ...body, review_digest: digest(body) };
+}
+
+/** Rebuild stored review material against the authenticated host's current evidence and authority. */
+export function verifyReviewProposal(
+  ledger: Pick<Ledger, "permitted">, references: References, caller: Caller,
+  stored: ReviewProposal, evidence: ReviewEvidence, now: number,
+): ReviewProposal {
+  const current = reviewProposal(ledger, references, caller, stored.project, stored.environment, stored, evidence, now);
+  if (current.policy_epoch !== stored.policy_epoch) throw new Denied("epoch_stale");
+  if (canonical(current) !== canonical(stored)) throw new Denied("integrity_failed");
+  return current;
 }
 
 export interface Problem {

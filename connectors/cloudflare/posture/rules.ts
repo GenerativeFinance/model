@@ -71,6 +71,9 @@ export function before(a: string, b: string): boolean {
   return i >= 0 && x[i]! < y[i]!;
 }
 
+export const hasUniquePolicyOrders = (policies: Items["access"]["policies"]): boolean =>
+  new Set(policies.map((policy) => policy.order)).size === policies.length;
+
 type Waf = Items["waf"];
 const PHASES = ["custom", "ratelimit", "managed"] as const;
 const place = (r: Waf): number => PHASES.indexOf(r.phase) * 1e6 + (r.level === "zone" ? 1e5 : 0) + r.order;
@@ -82,7 +85,7 @@ function protectedBy(phase: Waf["phase"], host: string, rules: readonly Waf[]): 
   const doubtful = (r: Waf): boolean => r.hosts === null || r.enabled === null;
   for (const r of rules.filter((x) => x.phase === phase && x.action !== "skip" && x.action !== "log" && x.log_only !== true && applies(x))) {
     const skips = rules.filter((s) => {
-      // Two rules with one number contradict each other. Then the skip counts, so that nothing is taken for protected.
+      // A skip at the same position in another ruleset may also apply.
       if (s.action !== "skip" || !applies(s) || place(s) > place(r)) return false;
       if (s.phase !== phase) return phase !== "custom" && s.skips.includes(phase);
       return s.skips.includes("remaining") && s.level === r.level; // It does not reach the other level.
@@ -189,7 +192,7 @@ export const RULESET: readonly Rule[] = [
     ]),
   }),
   define({
-    id: "waf-coverage", version: 1, section: "waf",
+    id: "waf-coverage", version: 2, section: "waf",
     needs: ["The plan of the zone includes this phase.", "The rule ran in log mode, and its events were reviewed."],
     check: () => [],
     missing: (items, { expected }) => expected.waf_hosts.flatMap((host) => expected.waf_phases.map((phase) => {
@@ -201,7 +204,7 @@ export const RULESET: readonly Rule[] = [
     })),
   }),
   define({
-    id: "waf-log-only", version: 1, section: "waf",
+    id: "waf-log-only", version: 2, section: "waf",
     needs: ["The logged events were reviewed for false matches."],
     check: (items) => items.filter((r) => r.action === "execute").map((r) =>
       judge(r.enabled === false ? false : r.log_only, {
@@ -223,9 +226,9 @@ export const RULESET: readonly Rule[] = [
     missing: (items, { expected, snapshot }) => expected.access_hosts.map((host) => passesProxy(host, items, snapshot, "critical", "Requests to a host behind Access pass the proxy, or nobody has to log in.")),
   }),
   define({
-    id: "access-order", version: 1, section: "access",
+    id: "access-order", version: 2, section: "access",
     needs: ["The owner confirms who must be kept out."],
-    check: (items) => items.flatMap((app) => app.policies.filter((p) => p.decision === "deny" && !p.include.includes("everyone")).map((p) => {
+    check: (items) => items.filter((app) => hasUniquePolicyOrders(app.policies)).flatMap((app) => app.policies.filter((p) => p.decision === "deny" && !p.include.includes("everyone")).map((p) => {
       // Allow and Block run in their order, and the first match decides.
       const earlier = app.policies.filter((a) => a.decision === "allow" && a.order < p.order).map((a) => a.order);
       return judge(earlier.length > 0, {
@@ -235,18 +238,20 @@ export const RULESET: readonly Rule[] = [
     })),
   }),
   define({
-    id: "access-policy", version: 1, section: "access",
+    id: "access-policy", version: 2, section: "access",
     needs: ["The identity provider and the groups exist.", "Callers without a browser have service tokens."],
     check: (items, { expected }) => items.flatMap((app) => {
       const open = expected.public_paths.includes(app.host);
-      const reach = app.policies.filter((p) => p.decision === "bypass" || p.decision === "allow");
+      const policies = hasUniquePolicyOrders(app.policies) ? app.policies : [];
+      const reach = policies.filter((p) => p.decision === "bypass" || p.decision === "allow");
       const bypass = reach.filter((p) => p.decision === "bypass");
       const wide = reach.filter((p) => p.decision === "allow" && openTo(p.include)); // An earlier deny may narrow it, so a person decides.
       return [
+        ...(!open && policies.length === 0 ? [judge(null, { subject: `${app.host}#policies`, ref: app.ref, severity: "medium", observed: { policies: app.policies.length }, expected: "Ordered policy evidence for this protected application.", fix: "Confirm the current policies with the application owner.", verify: "Read all policies of the application again." })] : []),
         judge(!open && bypass.length > 0, { subject: `${app.host}#bypass`, ref: app.ref, severity: bypass.some((p) => p.include.includes("everyone")) ? "critical" : "high", observed: { host: app.host, bypass_orders: bypass.map((p) => p.order) }, expected: "No bypass policy. It runs before every other policy and is not logged.", fix: "Remove the bypass policy, or use Service Auth.", verify: "Read all policies of the application again." }),
         judge(!open && wide.length > 0, { subject: `${app.host}#everyone`, ref: app.ref, severity: "critical", observed: { host: app.host, allow_orders: wide.map((p) => p.order) }, expected: "An allow policy names groups or people.", fix: "Replace the open selector with a group.", verify: "Read all policies of the application again." }),
-        ...app.policies.filter((p) => p.decision === "allow" && !open).map((p) => judge(p.require_mfa === null ? null : !p.require_mfa, { subject: `${app.host}#mfa-${p.order}`, ref: app.ref, severity: "medium", observed: { host: app.host, order: p.order, require_mfa: p.require_mfa }, expected: "Allow policies need a second factor.", fix: "Require multi-factor authentication.", verify: "Read all policies of the application again." })),
-        ...app.policies.filter((p) => p.decision === "service_auth" && p.include.includes("any_token")).map((p) => judge(true, { subject: `${app.host}#any-token-${p.order}`, ref: app.ref, severity: "high", observed: { host: app.host, include: p.include }, expected: "Service Auth names its tokens.", fix: "List the allowed service tokens.", verify: "Read all policies of the application again." })),
+        ...policies.filter((p) => p.decision === "allow" && !open).map((p) => judge(p.require_mfa === null ? null : !p.require_mfa, { subject: `${app.host}#mfa-${p.order}`, ref: app.ref, severity: "medium", observed: { host: app.host, order: p.order, require_mfa: p.require_mfa }, expected: "Allow policies need a second factor.", fix: "Require multi-factor authentication.", verify: "Read all policies of the application again." })),
+        ...policies.filter((p) => p.decision === "service_auth" && p.include.includes("any_token")).map((p) => judge(true, { subject: `${app.host}#any-token-${p.order}`, ref: app.ref, severity: "high", observed: { host: app.host, include: p.include }, expected: "Service Auth names its tokens.", fix: "List the allowed service tokens.", verify: "Read all policies of the application again." })),
         judge(app.session_hours === null ? null : app.session_hours > expected.session_hours, { subject: `${app.host}#session`, ref: app.ref, severity: "low", observed: { session_hours: app.session_hours }, expected: `Sessions last at most ${expected.session_hours} hours.`, fix: "Shorten the session.", verify: "Read the application again." }),
       ];
     }),

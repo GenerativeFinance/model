@@ -4,7 +4,7 @@ import { type Profile, References } from "../identity/profile.ts";
 import { Denied } from "../policy/reasons.ts";
 import { seconds, stamp } from "../policy/shape.ts";
 import { COVERAGE, type Coverage, EXPECTED, type Expected, type Section, SECTIONS, SNAPSHOT, type Snapshot } from "./model.ts";
-import { type Rule, RULESET, type Severity, type Verdict } from "./rules.ts";
+import { hasUniquePolicyOrders, type Rule, RULESET, type Severity, type Verdict } from "./rules.ts";
 
 export interface Finding {
   readonly id: string;
@@ -94,8 +94,21 @@ function observedCoverage(snapshot: Snapshot, expected: Expected, kinds: Readonl
   remaining("workers", expected.bindings.map((item) => item.worker));
   remaining("storage", expected.public_buckets);
   if (coverage.access === "complete" && snapshot.sections.access.items.some((app) =>
-    new Set(app.policies.map((policy) => policy.order)).size !== app.policies.length)) coverage.access = "partial";
+    !hasUniquePolicyOrders(app.policies))) coverage.access = "partial";
   return coverage;
+}
+
+/** An ambiguous slot cannot support a finding or a pass. Evidence digests still cover every original row. */
+function consistentRows<T>(items: readonly T[], keyOf: (item: T) => string): { items: readonly T[]; conflicted: boolean } {
+  const first = new Map<string, T>();
+  const conflicts = new Set<string>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const previous = first.get(key);
+    if (previous === undefined) first.set(key, item);
+    else if (!conflicts.has(key) && digest(previous) !== digest(item)) conflicts.add(key);
+  }
+  return { items: conflicts.size ? items.filter((item) => !conflicts.has(keyOf(item))) : items, conflicted: conflicts.size > 0 };
 }
 
 export function assess(profile: Profile, references: References, rawSnapshot: unknown, rawExpected: unknown, now: number): Assessment {
@@ -112,6 +125,10 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
   if (expected.residency !== null && profile.residency !== "global" && expected.residency !== profile.residency) throw new Denied("profile_conflict");
 
   const sections = observedCoverage(snapshot, expected, kinds, targets.filter((t) => t.type === "scope" && t.kind === "zone").map((t) => t.ref));
+  const waf = consistentRows(snapshot.sections.waf.items, (r) => `${r.ref} ${r.level} ${r.phase} ${r.order}`);
+  const access = consistentRows(snapshot.sections.access.items, (app) => `${app.ref} ${app.host}`);
+  if (waf.conflicted && sections.waf === "complete") sections.waf = "partial";
+  if (access.conflicted && sections.access === "complete") sections.access = "partial";
   const judgments: Judgment[] = [];
   const findings: Finding[] = [];
   const context = { expected, snapshot, environment: profile.environment, now, kinds };
@@ -135,7 +152,7 @@ export function assess(profile: Profile, references: References, rawSnapshot: un
     return { section, items_digest, snapshot_digest, taken_at: snapshot.taken_at };
   };
   for (const rule of RULESET) {
-    const { items } = snapshot.sections[rule.section];
+    const items = rule.section === "waf" ? waf.items : rule.section === "access" ? access.items : snapshot.sections[rule.section].items;
     const uses = rule.uses ?? [];
     // The least that any of its sections gives.
     const coverage = COVERAGE[Math.max(...[rule.section, ...uses].map((s) => COVERAGE.indexOf(sections[s])))]!;

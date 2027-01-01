@@ -94,7 +94,6 @@ export const POSITIVE: readonly Case[] = [
   ["custom rule skips rate limits for this host", (s, _e, r) => void s.waf.items.push(rule(r, "custom", 9, { action: "skip", skips: ["ratelimit"], hosts: ["app.example.com"] })), ["waf-coverage app.example.com#ratelimit"]],
   ["account rule skips both later phases", (s, _e, r) => void s.waf.items.push(rule(r, "custom", 1, { level: "account", action: "skip", skips: ["ratelimit", "managed"] })), ["waf-coverage app.example.com#managed", "waf-coverage app.example.com#ratelimit"]],
   ["exception before the managed ruleset", (s, _e, r) => { s.waf.items[2]!.order = 2; s.waf.items.push(rule(r, "managed", 1, { action: "skip", skips: ["remaining"] })); }, ["waf-coverage app.example.com#managed"]],
-  ["exception with the same number as the managed ruleset", (s, _e, r) => void s.waf.items.push(rule(r, "managed", 1, { action: "skip", skips: ["remaining"] })), ["waf-coverage app.example.com#managed"]],
   ["custom rule only logs", (s) => void (s.waf.items[0]!.action = "log"), ["waf-coverage app.example.com#custom"]],
   ["no rate limit", (s) => void s.waf.items.splice(1, 1), ["waf-coverage app.example.com#ratelimit"]],
   ["bypass for everyone behind an allow policy", (s) => void app(s).policies.push(allow(9, ["everyone"], "bypass")), ["access-policy admin.example.com#bypass"]],
@@ -154,6 +153,7 @@ export const POSITIVE: readonly Case[] = [
 ];
 
 export const NEGATIVE: readonly Case[] = [
+  ["conflicting actions at the same managed ruleset position", (s, _e, r) => void s.waf.items.push(rule(r, "managed", 1, { action: "skip", skips: ["remaining"] }))],
   ["the good configuration", () => {}],
   ["AAAA record past the proxy next to a proxied A record, which makes both proxied", (s) => void s.dns.items.push({ ...s.dns.items[1]!, type: "AAAA", proxied: false })],
   ["listed DNS-only host with an origin of its own", (s) => void s.dns.items.push({ ...dns(s), name: "mail.example.com", proxied: false, origin: ORIGIN(9) })],
