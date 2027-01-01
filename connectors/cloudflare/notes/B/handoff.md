@@ -172,3 +172,6 @@ credential deadline checks, provider observation boundary, scoped posture compar
 
 The [posture evidence and independent-review checklist](posture-evidence.md) records the current
 unknown-state regressions, exact-resource advisory handoff and 180-case offline evaluation for #70 and #119.
+
+The [security regression review packet](independent-security-review.md) records new WAF and Access unknown-state
+regressions, the authority-bound review document and the #63 and #64 replay checklist.

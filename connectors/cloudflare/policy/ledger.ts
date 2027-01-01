@@ -443,13 +443,13 @@ export class Ledger {
   }
 
   /** Read-only: the caller's profile and what the caller may do with it now. */
-  permitted(caller: Caller, project: string, environment: Env): { profile: Profile; rules: Rule[] } {
+  permitted(caller: Caller, project: string, environment: Env): { profile: Profile; rules: Rule[]; epoch: number; at: number } {
     return this.#decide("capabilities", (draft, now) => {
       draft.actor = caller.principal.id;
       const profile = this.#profileOf(caller, project, environment, now);
       Object.assign(draft, { chain: project, environment, budget: { project, environment }, profile_digest: digest(profile), task: caller.task });
       this.#charge(profile, now, 0);
-      return { profile, rules: [...RULES.values()].filter((r) => refusal(profile, caller.principal, r) === null) };
+      return { profile, rules: [...RULES.values()].filter((r) => refusal(profile, caller.principal, r) === null), epoch: this.status().epoch, at: now };
     });
   }
 
