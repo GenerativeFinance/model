@@ -115,6 +115,7 @@ BEFORE: dict[str, tuple[str, Any]] = {
     "too many": ("batch_too_many_items", ["a"] * 4097),
     "one that is too long": ("context_exceeded", ["a", "x" * 4097]),
     "one whose bytes are too many": ("context_exceeded", ["é" * 2049]),
+    "one that leaves no room for framing": ("context_exceeded", ["a", "x" * 4089]),
 }
 
 
@@ -160,20 +161,39 @@ def test_a_runtime_with_another_model_is_stopped_and_not_asked_again(tmp_path: P
 
 def test_the_whole_operation_has_a_limit_too() -> None:
     texts = ["x" * 4096] * 4096
-    assert batches.plan("embedding", texts, 4096).bytes == batches.MAX_BYTES
-    assert refusal(batches.plan, "reranking", texts, 4097, "q") == "batch_too_large"
-    assert batches.plan("reranking", ["x" * 4095], 4096, "q").bytes == 4096
-    assert refusal(batches.plan, "reranking", ["x" * 4095], 4096, "qq") == "context_exceeded"
+    assert batches.plan("embedding", texts, 4104).bytes == batches.MAX_BYTES
+    assert refusal(batches.plan, "reranking", texts, 4105, "q") == "batch_too_large"
+    assert batches.plan("reranking", ["x" * 4087], 4096, "q").tokens == 4096
+    assert refusal(batches.plan, "reranking", ["x" * 4087], 4096, "qq") == "context_exceeded"
     assert refusal(batches.plan, "embedding", ["x" * (batches.MAX_BYTES + 1)], 1 << 30) == "batch_too_large"
 
 
 def test_one_item_and_repeated_query_must_fit_the_wire_limit() -> None:
     limit = batches.BATCH_BYTES
     largest = "é" * (limit // 2)
-    assert batches.plan("embedding", [largest], limit + 1).largest == limit
-    assert refusal(batches.plan, "embedding", [largest + "x"], limit + 1) == "batch_too_large"
-    assert refusal(batches.plan, "reranking", ["x"], limit + 1, largest) == "batch_too_large"
-    assert refusal(batches.plan, "reranking", ["x"], limit + 1) == "batch_malformed"
+    context = limit + 1 + batches.SPARE_TOKENS
+    assert batches.plan("embedding", [largest], context).largest == limit
+    assert refusal(batches.plan, "embedding", [largest + "x"], context) == "batch_too_large"
+    assert refusal(batches.plan, "reranking", ["x"], context, largest) == "batch_too_large"
+    assert refusal(batches.plan, "reranking", ["x"], context) == "batch_malformed"
+
+
+def test_rerank_reserves_framing_and_multibyte_query_before_first_batch(tmp_path: Path) -> None:
+    backend = Counting()
+    session = opened(tmp_path, backend, task="reranking")
+    try:
+        query = "金利"
+        size = session.profile["limits"]["context_tokens"] - len(query.encode()) - batches.SPARE_TOKENS
+        texts = ["short"] * batches.BATCH_ITEMS["reranking"] + ["x" * (size + 1)]
+        assert refusal(session.rerank, query, texts) == "context_exceeded"
+        assert backend.sizes == []
+        assert session.budget.spent["tokens"] == 0
+        texts[-1] = "x" * size
+        assert len(session.rerank(query, texts)) == len(texts)
+        assert backend.sizes == [256, 1]
+        assert last(tmp_path)["batch"]["charged_tokens"] == session.budget.spent["tokens"]
+    finally:
+        session.unload()
 
 
 def test_later_batches_receive_the_validated_input_snapshot(tmp_path: Path) -> None:

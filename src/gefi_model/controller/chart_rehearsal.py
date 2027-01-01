@@ -25,6 +25,7 @@ from gefi_model.controller.chart_workflow import (
     ChartReply,
     ChartRequest,
     ChartWorkflow,
+    PlatformChartReply,
     refusal,
 )
 from gefi_model.controller.specialist_run import SpecialistRun, SpecialistTask
@@ -164,6 +165,9 @@ def arguments(parser: argparse.ArgumentParser) -> None:
     mode.add_argument("--example", choices=(*MODELS, SAVED), help="print a packaged synthetic request")
     mode.add_argument("--request", help="read a chart request from a JSON file or stdin (-)")
     parser.add_argument("--mock", action="store_true", help="rehearse a packaged synthetic request")
+    parser.add_argument(
+        "--platform", action="store_true", help="include authorized source locations in the v1 platform envelope"
+    )
 
 
 def run(args: argparse.Namespace, settings: Settings) -> int:
@@ -171,11 +175,12 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         emit(FixturePorts(args.example).example.to_wire())
         return 0
     request = cast(ChartRequest, ContractRegistry((ChartRequest,)).parse(read_document(args.request)))
-    reply: ChartReply
+    envelope: PlatformChartReply
     if args.mock and request.model_id in MODELS:
         model = SAVED if request.model_id == "GF-M38" and request.origin.kind == "specialist_run" else request.model_id
-        reply = ChartWorkflow(FixturePorts(model), now=lambda: NOW).run(ACTOR, request)
+        envelope = ChartWorkflow(FixturePorts(model), now=lambda: NOW).run_platform(ACTOR, request)
     else:
-        reply = refusal(request, "scope_denied")
-    emit(reply.to_wire())
+        envelope = PlatformChartReply(reply=refusal(request, "scope_denied"))
+    reply: ChartReply = envelope.reply
+    emit(envelope.to_wire() if args.platform else reply.to_wire())
     return 0 if reply.status in {"answered", "clarify"} or reply.reason == "no_chart" else 2
