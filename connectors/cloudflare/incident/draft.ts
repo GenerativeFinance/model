@@ -40,10 +40,16 @@ export function draftIssue(file: CaseFile, fingerprint: string, plan: Remediatio
   const { diagnosis } = file;
   const lead = diagnosis.leading;
   const key = dedupeKey(file.project, fingerprint);
+  const runtime = (file.runtime ?? []).slice(0, 8).map(({ ref, evidence }) => {
+    const format = (reading: typeof evidence.cpu): string => reading.peak === null ? `unavailable (${words(reading.reason ?? "not_reported")})`
+      : `${reading.peak.value} microseconds at ${stamp(reading.peak.at)}, ${words(reading.sampling)}, ${reading.coverageBps / 100}% coverage`;
+    return `${ref}. Highest observed bucket p99 for CPU ${format(evidence.cpu)}. Wall duration ${format(evidence.wall)}.`;
+  });
   const title = `[incident][${file.env}] ${file.refs[0] ?? "unknown"}: ${[...new Set(file.symptoms.map((s) => words(s.kind)))].join(", ")}`;
   const body = [
     simulated ? "**Simulated data. This describes no live service.**\n" : "",
     "## What was observed", list(file.symptoms.map((s) => `${s.ref}: ${words(s.kind)}, ${s.onset === null ? "start unknown" : `since ${stamp(s.onset)}`}`)),
+    runtime.length ? `\n${list(runtime)}` : "",
     "\n## Possible causes",
     lead ? `Best supported: **${words(lead.cause)}** at ${lead.ref}. Confidence: ${diagnosis.confidence}. Support ${lead.lowBps / 100} % to ${lead.highBps / 100} % of the evidence weight.`
       : "No cause is supported well enough to name one.",

@@ -163,3 +163,15 @@ test("bad answers of the provider never make a faulty service healthy", async ()
   for (const row of rows.filter((r) => r.ratePercent === 100 && r.mode !== "rows_lost")) assert.equal(row.calmStillClaimed, 0, row.mode);
   assert.ok(rows.some((r) => r.calmStillClaimed > 0));
 });
+
+test("an inconclusive nonzero control is insufficient to isolate a deployment regression", async () => {
+  const snapshot = await look(new World(spec([{ kind: "release", ref: "worker-c", ago: 50, share: 3_000 }])));
+  const services = new Map(snapshot.services);
+  const control = services.get("worker-a")!;
+  services.set("worker-a", {
+    ...control,
+    requests: { ...control.requests!, points: control.requests!.points.map((point) => ({ ...point, value: 1 })) },
+    errors: { ...control.errors!, points: control.errors!.points.map((point) => ({ ...point, value: 0 })) },
+  });
+  assert.deepEqual(deploymentImpact({ ...snapshot, services }, "worker-c").map(({ finding }) => finding), ["not_compared"]);
+});

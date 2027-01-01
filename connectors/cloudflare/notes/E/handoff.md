@@ -317,3 +317,6 @@ Rollback: close the pull request. No resource exists. Only tests of other sessio
 ## Shadow action review
 
 [Configuration, replay and rollback](shadow-review.md) covers scoped case evidence, calendar holds, budget previews and review-only GitHub handoff. The added controls keep independent qualification and any production execution separate.
+
+The [incident corroboration scorecard](incident-scorecard.md) records synthetic competing causes, runtime read overhead,
+queue and charge evidence, and restart checks for budget and repeated alerts.

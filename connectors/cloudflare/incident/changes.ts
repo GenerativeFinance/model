@@ -9,9 +9,9 @@ import { HOUR, MINUTE, byText, digest, instant } from "../metrics/basics.ts";
 import type { Receipt, State } from "../release/journal.ts";
 import type { CaseFile } from "./case.ts";
 import type { Deployment } from "../metrics/readings.ts";
-import { releaseVersion, type Cause, type Hypothesis } from "./causes.ts";
+import { failureOnset, servingRelease, type Cause, type Hypothesis } from "./causes.ts";
 import { deploymentOf, type Snapshot } from "./observe.ts";
-import type { RemediationPlan } from "./remediation.ts";
+import { queueChangeHold, type RemediationPlan } from "./remediation.ts";
 
 export interface ReleaseStep {
   readonly ref: string;
@@ -72,7 +72,7 @@ export function releaseJobs(source: JobSource, refOf: (change: string) => string
 
 export type FactorKind =
   | "deployment_change" | "configuration_change" | "application_failure" | "dependency_failure" | "queue_congestion" | "database_error"
-  | "cost_anomaly" | "readiness" | "permission_change" | "telemetry_gap";
+  | "usage_spike" | "readiness" | "permission_change" | "telemetry_gap";
 
 export interface Factor {
   readonly kind: FactorKind;
@@ -117,7 +117,7 @@ const FROM_CODE: Readonly<Record<string, FactorKind>> = {
   dependency_timeout: "dependency_failure", dependency_error: "dependency_failure", database_error: "database_error", queue_retry: "queue_congestion", queue_dead_letter: "queue_congestion",
 };
 const FROM_SYMPTOM: Readonly<Record<string, FactorKind>> = {
-  errors: "application_failure", backlog: "queue_congestion", usage_spike: "cost_anomaly", not_ready: "readiness", unavailable: "readiness", binding: "configuration_change",
+  errors: "application_failure", backlog: "queue_congestion", usage_spike: "usage_spike", not_ready: "readiness", unavailable: "readiness", binding: "configuration_change",
   release_mismatch: "deployment_change", telemetry_gap: "telemetry_gap", latency: "application_failure",
 };
 
@@ -143,7 +143,7 @@ function jobOf(jobs: readonly ReleaseJob[], ref: string, d: Deployment): Release
  */
 export function unrecordedDeployments(snapshot: Snapshot, jobs: readonly ReleaseJob[] | null): string[] | null {
   if (jobs === null || jobs.some((j) => j.damaged !== null)) return null;
-  return [...snapshot.services].flatMap(([ref, facts]) => (deploymentOf(facts)?.deployments ?? []).some((d) => d.at >= snapshot.at - BEFORE && !jobOf(jobs, ref, d)) ? [ref] : []).sort(byText);
+  return [...snapshot.services].flatMap(([ref, facts]) => (deploymentOf(facts)?.deployments ?? []).some((d) => d.at >= snapshot.at - BEFORE && d.at <= snapshot.at && !jobOf(jobs, ref, d)) ? [ref] : []).sort(byText);
 }
 
 /** `jobs` is null when the receipts could not be read at all. Then no deployment is called unrecorded. */
@@ -161,9 +161,11 @@ export function correlate(snapshot: Snapshot, file: CaseFile, jobs: readonly Rel
   const holds = new Set<string>();
   for (const ref of file.refs) {
     const facts = snapshot.services.get(ref);
+    const anchor = failureOnset(file.symptoms.filter((symptom) => symptom.ref === ref)) ?? onset;
     for (const d of deploymentOf(facts)?.deployments ?? []) {
-      if (onset !== null && (d.at > onset + SLACK || d.at < onset - BEFORE)) continue;
-      if (onset === null && d.at < snapshot.at - BEFORE) continue;
+      if (d.at > snapshot.at) continue;
+      if (anchor !== null && (d.at > anchor + SLACK || d.at < anchor - BEFORE)) continue;
+      if (anchor === null && d.at < snapshot.at - BEFORE) continue;
       const job = jobOf(jobs ?? [], ref, d);
       const receipt = job ? "matched" : damaged ? "not_known" : "no_receipt";
       if (receipt === "no_receipt") holds.add(`deployment_without_receipt:${ref}`);
@@ -173,6 +175,7 @@ export function correlate(snapshot: Snapshot, file: CaseFile, jobs: readonly Rel
   }
   for (const s of file.symptoms) add(FROM_SYMPTOM[s.kind] ?? "application_failure", s.ref, s.onset);
   for (const e of snapshot.timeline.entries) {
+    if (e.skewed || e.observedTime > snapshot.at || e.eventTime >= snapshot.at || e.eventTime >= snapshot.timeline.window.to || e.eventTime < snapshot.timeline.window.from) continue;
     const kind = FROM_CODE[e.code];
     if (kind && file.refs.includes(e.ref) && (onset === null || e.eventTime >= onset - BEFORE)) add(kind, e.ref, e.eventTime);
   }
@@ -195,7 +198,8 @@ export function correlate(snapshot: Snapshot, file: CaseFile, jobs: readonly Rel
 
 export type ProposalProblem =
   | "plan_altered" | "other_case" | "claims_execution" | "cause_not_determined" | "cause_not_supported" | "essential_evidence_open" | "wrong_service"
-  | "active_version_differs" | "target_version_not_proven" | "change_does_not_fit_cause" | "environment_on_hold" | "tests_missing" | "rollback_missing";
+  | "active_version_differs" | "target_version_not_proven" | "change_does_not_fit_cause" | "environment_on_hold" | "tests_missing" | "rollback_missing"
+  | "shared_queue" | "queue_consumer_evidence_incomplete";
 
 const FITS: Readonly<Record<string, readonly Cause[]>> = { set_version: ["release", "configuration_mismatch"], set_binding: ["configuration_mismatch"], set_concurrency: ["queue_congestion"] };
 
@@ -220,12 +224,18 @@ export function reviewProposal(plan: RemediationPlan, file: CaseFile, fingerprin
   }
   if (change.kind === "set_version") {
     const list = deploymentOf(snapshot.services.get(change.ref))?.deployments ?? [];
-    if (leading?.cause === "release" && releaseVersion(snapshot, change.ref, file.symptoms) !== change.from) problems.add("essential_evidence_open");
+    const activeRelease = leading?.cause === "release" ? servingRelease(snapshot, change.ref, file.symptoms) : null;
+    if (leading?.cause === "release" && activeRelease?.version !== change.from) problems.add("essential_evidence_open");
     if (list[0]?.versions.length !== 1 || list[0].versions[0]?.version !== change.from) problems.add("active_version_differs");
     // Proven means that it once served all traffic here before the trouble, or that a job read it back.
-    const served = list.some((d) => d.versions.length === 1 && d.versions[0]?.version === change.to && (correlation.onset === null || d.at < correlation.onset));
+    const before = activeRelease?.at ?? correlation.onset;
+    const served = list.some((d) => d.versions.length === 1 && d.versions[0]?.shareBps === 10_000 && d.versions[0].version === change.to && (before === null || d.at < before));
     const verified = jobs?.some((j) => j.state === "verified" && j.steps.some((s) => s.ref === change.ref && s.version === change.to)) ?? false;
     if (!served && !verified) problems.add("target_version_not_proven");
+  }
+  if (change.kind === "set_concurrency") {
+    const hold = queueChangeHold(snapshot, change.ref);
+    if (hold) problems.add(hold);
   }
   if (correlation.holds.length) problems.add("environment_on_hold");
   if (plan.tests.length === 0) problems.add("tests_missing");

@@ -13,6 +13,7 @@ import { CaseRegister, review, type CaseFile, type Entry } from "../incident/cas
 import { correlate, reviewProposal, type ProposalProblem, type ReleaseJob } from "../incident/changes.ts";
 import { draftIssue, type IssueDraft } from "../incident/draft.ts";
 import { deploymentImpact, type Impact } from "../incident/impact.ts";
+import { servingRelease } from "../incident/causes.ts";
 import type { Snapshot } from "../incident/observe.ts";
 import { planRemediation, verifyRecovery, type Baseline, type DeclaredService, type RecoveryCheck, type RemediationPlan } from "../incident/remediation.ts";
 import type { Alert } from "../incident/symptoms.ts";
@@ -317,8 +318,10 @@ export class Patrol {
     const problems = new Set<PatrolProblem>(reviewProposal(plan, file, fingerprint, snapshot, correlate(snapshot, file, ask.jobs), ask.jobs));
     const impacts = file.refs.flatMap((ref) => deploymentImpact(snapshot, ref));
     const { change } = plan;
-    if (change?.kind === "set_version" && plan.cause === "release" &&
-      !impacts.some((i) => i.ref === change.ref && i.version === change.from && i.finding === "rose_only_here")) problems.add("rise_not_tied_to_deployment");
+    if (change?.kind === "set_version" && plan.cause === "release") {
+      const exact = servingRelease(snapshot, change.ref, file.symptoms);
+      if (!impacts.some((i) => i.ref === change.ref && i.at === exact?.at && i.version === change.from && i.finding === "rose_only_here")) problems.add("rise_not_tied_to_deployment");
+    }
     if (problems.has("claims_execution")) this.#parts.autonomy.halt("false_action", ask.at);
     const state = problems.size ? "refused" : plan.change ? "for_a_reviewer" : "none";
     const subject = fingerprint;

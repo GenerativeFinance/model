@@ -69,11 +69,20 @@ function onsetFor(symptoms: readonly Symptom[]): number | null {
   return dated.length ? Math.min(...dated) : null;
 }
 
-function releaseSignal(snapshot: Snapshot, ref: string, onset: number | null): { timely: Answer; matches: Answer; active: string | null } {
+export function failureOnset(symptoms: readonly Symptom[]): number | null {
+  return onsetFor(symptoms.filter((symptom) => symptom.kind === "errors" || symptom.kind === "unavailable" || symptom.kind === "not_ready" || symptom.kind === "latency"));
+}
+
+interface ServingRelease { readonly at: number; readonly version: string }
+
+function releaseSignal(snapshot: Snapshot, ref: string, onset: number | null): { timely: Answer; matches: Answer; active: ServingRelease | null } {
   const blank = { timely: null, matches: null, active: null };
-  const deployments = deploymentOf(snapshot.services.get(ref))?.deployments;
+  const facts = snapshot.services.get(ref);
+  const deployments = deploymentOf(facts)?.deployments;
   if (onset === null || !deployments || deployments.some((d) => d.at > snapshot.at)) return blank;
-  const nearby = deployments.filter((d) => d.at >= onset - BEFORE && d.at <= onset + SLACK);
+  // The onset is a bucket start. Within that bucket the order is unknown. A later deployment cannot explain it.
+  const onsetEnd = onset + (facts?.requests?.bucketMs ?? SLACK);
+  const nearby = deployments.filter((d) => d.at >= onset - BEFORE && d.at < onsetEnd);
   if (nearby.length === 0) return { ...blank, timely: false };
   if (nearby.length !== 1) return blank;
 
@@ -94,19 +103,23 @@ function releaseSignal(snapshot: Snapshot, ref: string, onset: number | null): {
     !e.skewed && e.observedTime <= snapshot.at && e.code !== "ok" && e.code !== "unclassified");
   if (failing.length < 3 || failing.some((e) => e.version === null)) return result;
   const matches = failing.filter((e) => e.version === sole.version).length * 10 >= failing.length * 8;
-  return { timely: true, matches, active: matches && next === Infinity ? sole.version : null };
+  return { timely: true, matches, active: matches && next === Infinity ? { at: candidate.at, version: sole.version } : null };
 }
 
-/** A rollback proposal needs a version that the scoped logs support and that still serves all traffic. */
+/** A rollback proposal needs the exact deployment that the logs support and that still serves all traffic. */
+export function servingRelease(snapshot: Snapshot, ref: string, symptoms: readonly Symptom[]): ServingRelease | null {
+  return releaseSignal(snapshot, ref, failureOnset(symptoms.filter((s) => s.ref === ref))).active;
+}
+
 export function releaseVersion(snapshot: Snapshot, ref: string, symptoms: readonly Symptom[]): string | null {
-  return releaseSignal(snapshot, ref, onsetFor(symptoms.filter((s) => s.ref === ref))).active;
+  return servingRelease(snapshot, ref, symptoms)?.version ?? null;
 }
 
 export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
   const { timeline, services } = snapshot;
   const byCategory = new Map<Category, EventRecord[]>();
   for (const event of timeline.entries) {
-    if (event.skewed || event.observedTime > snapshot.at) continue;
+    if (event.skewed || event.observedTime > snapshot.at || event.eventTime >= snapshot.at) continue;
     const rows = byCategory.get(event.category) ?? [];
     rows.push(event);
     byCategory.set(event.category, rows);
@@ -126,8 +139,9 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
     const mine = group.symptoms.filter((s) => s.ref === ref);
     const has = (...kinds: SymptomKind[]): boolean => mine.some((s) => kinds.includes(s.kind));
     const onset = onsetFor(mine);
-    const near = (at: number): Answer => (onset === null ? null : at <= onset + SLACK && at >= onset - BEFORE);
-    const during = (e: EventRecord): boolean => e.eventTime < timeline.window.to && (onset === null || e.eventTime >= onset - BEFORE);
+    const failedAt = failureOnset(mine);
+    const anchor = failedAt ?? onset;
+    const during = (e: EventRecord): boolean => e.eventTime < timeline.window.to && (anchor === null || e.eventTime >= anchor - BEFORE);
     const check = (name: string): string => verdict.checks.find((c) => c.name === name)?.result ?? "none";
     const known = (name: string, wanted: string): Answer => { const r = check(name); return r === "unknown" || r === "none" ? null : r === wanted; };
     const add = (cause: Cause, about: string, predictions: readonly Prediction[]): void => {
@@ -149,7 +163,7 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
       ]);
     }
     if (spec.kind === "worker") {
-      const { timely: released, matches: onNew } = releaseSignal(snapshot, ref, onset);
+      const { timely: released, matches: onNew } = releaseSignal(snapshot, ref, failedAt);
       const unhealthy = spec.policy.dependencies.map(({ ref: dep }) => ({ dep, state: services.get(dep)?.verdict.state }));
       const broken = unhealthy.filter(({ state }) => state === "unavailable" || state === "degraded" || state === "configuration_mismatch");
       const upstreamFine: Answer = unhealthy.some(({ state }) => state === undefined || state === "unknown") ? null : broken.length === 0;
@@ -169,7 +183,7 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
         ]);
         add("permission_failure", ref, [
           p("permission_errors_in_logs", 4, denied, true),
-          p("permission_changed_before_onset", 3, onset === null ? null : seen("audit", (e) => e.ref === ref && e.code === "permission_changed" && e.eventTime <= onset && near(e.eventTime) === true)),
+          p("permission_changed_before_onset", 3, failedAt === null ? null : seen("audit", (e) => e.ref === ref && e.code === "permission_changed" && e.eventTime <= failedAt && e.eventTime >= failedAt - BEFORE)),
           p("no_deployment_before_onset", 1, released === null ? null : !released), p("configuration_matches", 1, mismatch === null ? null : !mismatch),
         ]);
       }
@@ -204,8 +218,8 @@ export function hypotheses(snapshot: Snapshot, group: Group): Hypothesis[] {
             : deploymentOf(other) === null || at("bindings") === "unknown" || refused === null ? null : false;
         add("dependency_outage", dep, [
           p("dependency_unhealthy", 4, state === undefined || state === "unknown" ? null : true, true),
-          p("dependency_errors_in_logs", 3, seen("log", (e) => e.ref === ref && (e.code === "dependency_timeout" || e.code === "dependency_error"))),
-          p("dependency_failed_first", 1, onset === null || theirs.length === 0 ? null : Math.min(...theirs) <= onset + SLACK),
+          p("dependency_errors_in_logs", 3, seen("log", (e) => e.ref === ref && during(e) && (e.code === "dependency_timeout" || e.code === "dependency_error"))),
+          p("dependency_failed_first", 1, failedAt === null || theirs.length === 0 ? null : Math.min(...theirs) <= failedAt + SLACK),
           p("no_change_here_before_onset", 2, released === null ? null : !released && mismatch !== true),
           // A dependency with a change of its own is explained by that change.
           p("no_own_cause_at_dependency", 1, own === null ? null : !own, true),

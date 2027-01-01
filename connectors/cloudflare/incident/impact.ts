@@ -44,11 +44,16 @@ function share(facts: ServiceFacts, from: number, to: number): Share | "idle" | 
 }
 
 /** `idle` had no requests before or after, so it can neither show nor rule out trouble. */
-const rise = (facts: ServiceFacts, at: number): boolean | "idle" | null => {
-  const before = share(facts, at - SPAN, at), after = share(facts, at, at + SPAN);
+function rise(before: Share | "idle" | null, after: Share | "idle" | null, allowed: number): boolean | "idle" | null {
   if (before === null || after === null) return null;
-  return before === "idle" || after === "idle" ? "idle" : after.low > before.high;
-};
+  if (before === "idle" || after === "idle") return "idle";
+  if (after.low > before.high) return true;
+  return Math.max(before.high, after.high) <= allowed ? false : null;
+}
+
+function allowedErrors(facts: ServiceFacts): number {
+  return facts.spec.kind === "worker" ? 10_000 - facts.spec.policy.availability.targetBps : 0;
+}
 
 /** Everything that depends on `ref`, directly or through others. Its errors are a consequence, not a comparison. */
 function dependents(snapshot: Snapshot, ref: string): Set<string> {
@@ -72,13 +77,16 @@ export function deploymentImpact(snapshot: Snapshot, ref: string): Impact[] {
     if (version === null || deployments.some((other) => other !== d && Math.abs(other.at - d.at) < SPAN)) {
       return { ref, at: d.at, version, finding: "undetermined", elsewhere: [], established: false };
     }
-    const here = rise(facts, d.at), allowed = 10_000 - (facts.spec.kind === "worker" ? facts.spec.policy.availability.targetBps : 0);
-    const before = share(facts, d.at - SPAN, d.at);
-    const others = [...snapshot.services].filter(([name]) => !affected.has(name)), workers = others.filter(([, o]) => o.spec.kind === "worker").map(([name, o]) => [name, rise(o, d.at)] as const);
+    const before = share(facts, d.at - SPAN, d.at), allowed = allowedErrors(facts);
+    const here = rise(before, share(facts, d.at, d.at + SPAN), allowed);
+    const others = [...snapshot.services].filter(([name]) => !affected.has(name));
+    const workers = others.filter(([, o]) => o.spec.kind === "worker").map(([name, o]) => [
+      name, rise(share(o, d.at - SPAN, d.at), share(o, d.at, d.at + SPAN), allowedErrors(o)),
+    ] as const);
     const services = others.filter(([name, o]) => o.spec.kind === "external" && needs.includes(name));
     const elsewhere = [...workers.filter(([, rose]) => rose === true), ...services.filter(([, o]) => o.verdict.state === "unavailable")].map(([name]) => name).sort(byText);
     const compared = workers.some(([, rose]) => rose === false) && workers.every(([, rose]) => rose !== null) && services.every(([, o]) => o.verdict.state !== "unknown");
-    const finding: ImpactFinding = here === null || here === "idle" ? "undetermined" : before !== null && before !== "idle" && before.low > allowed ? "rose_before"
+    const finding: ImpactFinding = before !== null && before !== "idle" && before.low > allowed ? "rose_before" : here === null || here === "idle" ? "undetermined"
       : !here ? "no_rise" : elsewhere.length ? "rose_elsewhere_too" : compared ? "rose_only_here" : "not_compared";
     return { ref, at: d.at, version, finding, elsewhere, established: false };
   });
