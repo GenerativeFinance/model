@@ -13,6 +13,7 @@ import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from decimal import Decimal
 from functools import cache
 from importlib import resources
 from typing import Any
@@ -217,13 +218,13 @@ def _accounting(authority: StudyAuthority, evidence: StudyEvidence) -> set[str]:
         if epsilon < exact - 1e-9:  # A larger value is loose but not wrong, and the budget limits it.
             found.add("privacy_bound_implausible")
     if budget is not None:
-        if (receipt.protected_scope, receipt.adjacency) != (budget.protected_scope, budget.adjacency) or delta != float(
-            budget.delta
-        ):
+        if (receipt.protected_scope, receipt.adjacency, Decimal(receipt.delta)) != (
+            budget.protected_scope, budget.adjacency, Decimal(budget.delta),
+        ):  # fmt: skip
             found.add("accounting_mismatch")
         if len(receipt.exposures) != budget.exposures_before + 1:
             found.add("accounting_history_incomplete")
-        if epsilon > float(budget.epsilon):
+        if Decimal(receipt.epsilon) > Decimal(budget.epsilon):
             found.add("privacy_budget_exceeded")
     return found
 
