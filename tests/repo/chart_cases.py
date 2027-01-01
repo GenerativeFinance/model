@@ -6,6 +6,7 @@ import hashlib
 import json
 from typing import Any
 
+from gefi_model.adapters.repo import register
 from gefi_model.adapters.repo.charts import DEFINITIONS, DIRECTORY, LOADER
 from gefi_model.adapters.repo.register import REGISTER
 
@@ -129,3 +130,69 @@ def tree(value: str = "7.50") -> dict[str, str | bytes | None]:
     files[REGISTER] = json.dumps({"models": identities})
     files[DEFINITIONS] = json.dumps({"schema": "gefi.web.model-chart-sources.v1", "models": models})
     return files
+
+
+def nested_tree(amount: str = "7.50") -> dict[str, str | bytes | None]:
+    """Two invented scenarios and an explicit strike column in the public row grammar."""
+    files = tree()
+    records = [
+        {"point": {"tenor": 6, "strike": "95", "market": "north"},
+         "outputs": [{"id": "base", "value/~": amount}, {"id": "late", "value/~": "7.50"}]},
+        {"point": {"tenor": 6, "strike": "105", "market": "north"},
+         "outputs": [{"id": "base", "value/~": "8e0"}, {"id": "late", "value/~": "7.25"}]},
+        {"point": {"tenor": 12, "strike": "95", "market": "south"}, "outputs": None},
+    ]  # fmt: skip
+    source = json.dumps({"result": {"curves/~": [{"kind": "synthetic", "rows": records}]}, "target": "4.00"})
+    spec, document_value = document(MODEL, SOURCE, source, amount)
+    (definition,) = spec["views"]
+    (view,) = document_value["views"]
+    definition["order"]["names"] = "Market {point.market}"
+    definition["lists"] = [{"rows": 'data:result["curves/~"][kind=synthetic].rows', "order": "point.tenor"}]
+    definition["series"][0]["field"] = 'outputs[id=base]["value/~"]'
+    definition["series"].append({"id": "late", "label": "Late receipts", "field": 'outputs[id=late]["value/~"]',
+                                 "role": "comparison"})  # fmt: skip
+    definition["columns"] = [
+        {"id": "strike", "label": "Strike", "field": "point.strike", "role": "input", "unit": "USD"}
+    ]
+    view["order"].update(field="point.tenor")
+    view["lists"] = [
+        {"source": "data", "place": 'result["curves/~"][0].rows', "recorded": 3, "kept": 3, "subset": None}
+    ]
+    view["series"][0]["field"] = 'outputs[0]["value/~"]'
+    view["series"].append({
+        "id": "late", "label": "Late receipts", "field": 'outputs[1]["value/~"]', "list": 0,
+        "number": "decimal", "role": "comparison", "unit": "basis points", "opening": True,
+    })  # fmt: skip
+    view["units"].append({"label": "USD", "stated": []})
+    view["columns"] = [definition["columns"][0] | {"list": 0, "value": "decimal"}]
+    view["rows"] = [
+        {"order": "6", "name": "Market north", "at": [0], "values": [amount, "7.50"], "cells": ["95"]},
+        {"order": "6", "name": "Market north", "at": [1], "values": ["8e0", "7.25"], "cells": ["105"]},
+        {"order": "12", "name": "Market south", "at": [2], "values": [None, None], "cells": ["95"]},
+    ]
+    manifest = json.loads(str(files[DEFINITIONS]))
+    manifest["models"][MODEL] = spec
+    return files | {FILE: json.dumps(document_value), SOURCE: source, DEFINITIONS: json.dumps(manifest)}
+
+
+def register_versions(files: dict[str, Any], tags: tuple[str, ...]) -> dict[str, str | bytes | None]:
+    models = json.loads(files[register.REGISTER])["models"]
+    for row in models:
+        row["definitionId"] = row["definitionId"].lower()
+    added: dict[str, str | bytes | None] = {}
+    for tag in tags:
+        path = f"{tag}.json"
+        added[register.DECLARATIONS + path] = json.dumps(
+            {"modelDefinitionId": f"synthetic-{MODEL.lower()}", "producer": {"version": tag}}
+        )
+    models[0]["declaredVersions"] = [
+        {"version": tag, "file": f"{tag}.json", "importClosure": "incomplete"} for tag in tags
+    ]
+    definitions = [
+        {"id": row["definitionId"], "experimentId": row["experimentId"], "slug": row["slug"]} for row in models
+    ]
+    return added | {
+        register.REGISTER: json.dumps({"view": register.VIEW, "models": models, "totals": {"models": len(models)}}),
+        register.DEFINITIONS: json.dumps(definitions), register.CATALOGUE: json.dumps({"definitions": definitions}),
+        register.SOURCE: json.dumps({"count": len(models)}),
+    }  # fmt: skip

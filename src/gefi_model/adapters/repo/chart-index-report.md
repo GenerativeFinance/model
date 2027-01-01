@@ -63,7 +63,7 @@ matched cell and a refusal after changing its source without regenerating the ch
 propagate the evidence status and keep the original commit, view, model and source digest together.
 
 
-## Current product coverage by family
+## Coverage by family at the previous audit
 
 An unresolved count of zero represents the hydrated, pinned sample. The live coverage command also includes chart
 form, axis type and reasons or source paths for unavailable inputs.
@@ -121,7 +121,7 @@ form, axis type and reasons or source paths for unavailable inputs.
 Run the benchmark from the model checkout with both sets of pinned product Git blobs available.
 
 ```sh
-uv run python tests/repo/bench_charts.py --repo /path/to/gefi \
+PYTHONPATH=tests uv run python tests/repo/bench_charts.py --repo /path/to/gefi \
   --old cc38353703a7134e98afc50ff41cb3a9e31203db \
   --new e62af91fd9ab877c823b44fadaacdde7d2f4d2b1 --repeat 12
 ```
@@ -140,3 +140,114 @@ and clean snapshots had identical coverage and lookup results.
 
 The refresh read 36,995,629 bytes, down from 78,661,634 for a cold build. Reopening the exact same commit read the
 three catalogue metadata blobs and reused all 92 model entries, including the no-table entry.
+
+## Current main audit and batch handoff
+
+The product main ref resolved to `1b134dd59f1398e8264b7fb51e5cb3c15a38a809`. The audit read its committed Git objects
+and independently reconciled the register against the lock at `a81d26931d59006789e1157a0260df00c39da205`. It did not
+run product code. The loader, recorded charts, source manifest and register match the prior chart audit revision.
+The current register states and the older model lock remain distinct. [Register on GeFi main](https://github.com/GenerativeFinance/gefi/blob/1b134dd59f1398e8264b7fb51e5cb3c15a38a809/platform/docs/financial/model-evidence-register.json#L1-L38)
+
+| Current main | Count |
+| --- | ---: |
+| Model identities joined to the same-commit register | 92 |
+| Recorded charts, families, views | 91, 45, 296 |
+| Bars, lines, tables | 230, 44, 22 |
+| Verified cells, of which numeric | 8,644, 7,258 |
+| Verified references, including 18 new row-name traces | 4,108 |
+| Unresolved cells or sources | 0 |
+| Gaps from absent optional fields, explicit nulls, unmatched joins and null fractions | 686, 234, 30, 7 |
+| Views with repeated displayed labels on ordered axes | 3 |
+| Recorded charts with explicit version binding | 0 |
+| Model declarations at the lock and current main | 113, 224 |
+| Current declarations with complete, incomplete and unpinned import closure | 199, 17, 8 |
+| Current declaration records with ambiguous normalized versions | 26 |
+| Routed models at the lock and current main | 10, 58 |
+| Current experiment protocols verified, drifted and absent per declaration | 63, 2, 159 |
+| Verified experiment protocols also bound by their declaration | 47 |
+
+GF-M76 still has a documented no-table state. The register independently retains 5 assigned and 219 unassigned
+versions, with two fully owned and three partly owned models. Both current drifted experiment protocols are visible
+under GF-M65 and GF-M90. GF-M38 still has incomplete import closure even with a verified declaration, matching route
+and bound protocol. Static availability describes present implementation evidence. Product authority and specialist
+qualification require separate decisions.
+
+| Question or evidence | What the index supports |
+| --- | --- |
+| Exact value, position and unit in a recorded chart | Return the selected cell's value, source digest, and RFC 6901 pointer. Keep missing cells null. |
+| Repeated names and nested, multi-series comparisons | Verify recorded names against the manifest and nested source fields. Match by row ordinal and field ID. Use a single bounded batch for several fields and rows. |
+| An ordered series or a named method comparison | Provide exact inputs and units for a recorded comparison. A separately reviewed verifier resolves compatibility and validates the arithmetic. |
+| Scenario or volatility displays | Supply recorded columns and series, including verified coordinate cells where present. Scenario assumptions, semantic surface axes, and predictive meaning require separately reviewed evidence. |
+| A tested model version or calculation that produced the chart | Report the matching model identity, candidate declarations, import closure, route and protocol status. Public charts lack a version-attested calculation receipt. |
+| Private run, forecasts, or real-world qualification | Require the product-host scope, authorized source and independent evaluation. The public matrix grants no capability. |
+
+`cells` returns up to 400 consecutive rows and 12 distinct plotted or table fields, in row-major order. It retains
+both source revision and cell status. An unresolved selected cell exits with status 1. Check the `view_reasons`
+field for unresolved evidence elsewhere in the view. A complete selection can contain known gaps. Row labels in
+a batch come from the checked display order. Bind downstream evidence to the exact commit, chart, field, row and
+source digest. The new status fields keep a verified test statement distinct from the ability to reproduce a result.
+[Public row labels, nested fields and source locations](https://github.com/GenerativeFinance/gefi/blob/1b134dd59f1398e8264b7fb51e5cb3c15a38a809/platform/apps/web/scripts/build-model-charts.mjs#L216-L281)
+
+```sh
+sha=1b134dd59f1398e8264b7fb51e5cb3c15a38a809
+gefi-model chart-index cells --repo /path/to/gefi --sha "$sha" --model GF-M04 --chart curve-by-maturity \
+  --select today --select later --start 0 --stop 4
+gefi-model chart-index matrix --repo /path/to/gefi --sha "$sha" > chart-coverage.json
+uv run python tests/repo/chart_product_check.py --repo /path/to/gefi --current "$sha" --all-models
+```
+
+The `matrix` and `--all-models` modes require the referenced register objects in addition to the chart inputs.
+`matrix` records a per-model and per-view field inventory, reasons for gaps, repeated labels and independent
+register evidence. It joins by exact definition and experiment identity at the same commit. A declaration-only
+addition refreshes the register context while reusing verified chart values. Editing or removing a referenced
+source invalidates its dependent chart. An older snapshot retains its own evidence. The synthetic tests use
+invented scenario values, nested escaped paths and a separate coordinate column. They also reject a substituted
+field with the same value and a test outcome without a source.
+
+### Reproduce current measurements
+
+```sh
+PYTHONPATH=tests uv run python tests/repo/bench_charts.py --repo /path/to/gefi \
+  --old cc38353703a7134e98afc50ff41cb3a9e31203db \
+  --new 1b134dd59f1398e8264b7fb51e5cb3c15a38a809 --repeat 6 --cli-rounds 3
+PYTHONPATH=tests uv run python tests/repo/bench_index.py --files 1000 10000 --rounds 2 --changes same edit remove
+```
+
+The CLI comparison reads the same eight source-backed cells, with one catalogue build for `cells` and eight for
+the separate `cell` calls. In-process measurements exclude interpreter startup. The targeted benchmark checks
+clean and incremental equality after adding a declaration, changing one source, regenerating the chart, and
+removing the source. The broader repository benchmark uses its existing synthetic parser double. Model inference
+and real-world qualification are outside these measurements.
+
+| Chart benchmark on this Linux workspace | Runs | p50 | p95 | Models rebuilt |
+| --- | ---: | ---: | ---: | ---: |
+| Cold catalogue build | 6 | 5.548 s | 7.117 s | 92 |
+| Refresh from the issue revision | 6 | 1.681 s | 2.035 s | 8 |
+| Reopen the same commit | 6 | 87.353 ms | 147.190 ms | 0 |
+| In-process scoped lookup | 2,000 | 0.004 ms | 0.018 ms | 0 |
+| In-process eight-cell batch | 2,000 | 0.049 ms | 0.134 ms | 0 |
+| Eight CLI calls | 3 | 59.322 s | 66.899 s | Eight catalogue builds |
+| One batch CLI call | 3 | 6.339 s | 8.574 s | One catalogue build |
+| Synthetic source edit | 6 | 11.510 ms | 14.402 ms | 1 |
+| Synthetic source removal | 6 | 11.071 ms | 13.945 ms | 1 |
+| Synthetic declaration addition | 6 | 8.256 ms | 11.505 ms | 0 |
+
+The three paired CLI trials were about 9.4 times faster at the median with batching. Peak chart benchmark process
+RSS was 435.3 MiB. The small CLI sample describes this workspace. The cold and incremental builds read 78.7 and
+37.0 MB of Git blobs, respectively. All selected cells matched between the single-cell and batch paths.
+
+Among the displayed fields, all 1,096 input cells resolved. The 957 gaps are in result, comparison, note or limit
+columns. The index found a declared and source-matched chart test statement in 282 views. Of those, 232 recorded
+pass, 32 recorded failure and 18 recorded inconclusive. The other 14 views have no such statement. A chart test
+statement is separate from the experiment protocol and the provenance of each calculation.
+
+| Synthetic repository index | Cold p50 | Same tree p50 | One edit p50 | One removal p50 |
+| --- | ---: | ---: | ---: | ---: |
+| 1,000 files | 0.524 s | 0.378 s | 0.271 s | 0.234 s |
+| 10,000 files | 5.173 s | 3.700 s | 3.332 s | 2.658 s |
+
+Every incremental logical digest matched a clean build. At 10,000 files, the cold run parsed 9,501 content units,
+the one-file edit parsed one, and removal parsed zero. Peak RSS was 91 MiB across the 10,000-file incremental
+cases. Timing includes index publication and the synthetic parser. In a separate three-run Git read benchmark,
+the current register took 2.919 s cold and 2.749 s with a reused reader at the median. Both modes read 1,187 Git
+blobs and produced the same register digest.

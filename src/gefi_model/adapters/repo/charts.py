@@ -29,6 +29,8 @@ _SOURCE_PATH = re.compile(r"platform/(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9
 _MODES = {"100644", "100755"}
 _MAX_BLOB = 32 * 1024 * 1024
 _METADATA = frozenset({LOADER, DEFINITIONS, REGISTER})
+MAX_BATCH_ROWS = 400
+MAX_BATCH_FIELDS = 12
 
 
 def _regular(entry: Entry | None) -> str | None:
@@ -199,7 +201,7 @@ def _index_model(
         if len(definitions) != len(view_specs) or ids != list(definitions):
             raise ChartError("chart_view_catalogue_mismatch", "chart views and public definitions differ")
         views = {
-            name: check_view(model, raw_view, definitions[name], spec["files"], blobs)
+            name: check_view(model, raw_view, definitions[name], spec["files"], blobs, spec.get("test", {}))
             for name, raw_view in zip(definitions, document.views, strict=True)
         }
     except ChartError as error:
@@ -485,7 +487,46 @@ class ChartIndex:
         }
 
     def cell(self, model: str, view_id: str, series: str, row: int) -> Record:
+        return self._cell(self._view(model, view_id), model, view_id, series, row)
+
+    def cells(self, model: str, view_id: str, fields: tuple[str, ...], start: int, stop: int) -> Record:
+        """Return a bounded row-major selection from one immutable snapshot."""
+        if type(start) is not int or type(stop) is not int or not 1 <= stop - start <= MAX_BATCH_ROWS or start < 0:
+            raise ChartError("chart_range_invalid", f"select between 1 and {MAX_BATCH_ROWS} consecutive rows")
+        if not 1 <= len(fields) <= MAX_BATCH_FIELDS or len(set(fields)) != len(fields):
+            raise ChartError("chart_fields_invalid", f"select between 1 and {MAX_BATCH_FIELDS} distinct fields")
         view = self._view(model, view_id)
+        rows = view.raw.get("rows")
+        if not isinstance(rows, list) or stop > len(rows):
+            raise ChartError("chart_row_unknown", "batch rows are not in the selected view")
+        known = {
+            entry["id"]
+            for kind in ("series", "columns")
+            if isinstance(items := view.raw.get(kind), list)
+            for entry in items
+            if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+        }
+        if any(field not in known for field in fields):
+            raise ChartError("chart_series_unknown", "series or column not in the selected view")
+        cells = [self._cell(view, model, view_id, field, row) for row in range(start, stop) for field in fields]
+        return {
+            "commit": self.commit,
+            "identity": self._models[model].identity(),
+            "chart": view_id,
+            "fields": list(fields),
+            "start": start,
+            "stop": stop,
+            "status": "unresolved" if any(cell["status"] == "unresolved" for cell in cells) else "complete",
+            "view_reasons": list(view.reasons),
+            "row_labels": [
+                {"row": row, "order": rows[row]["order"], "name": rows[row].get("name")}
+                for row in range(start, stop)
+                if view.points
+            ],
+            "cells": cells,
+        }
+
+    def _cell(self, view: CheckedView, model: str, view_id: str, series: str, row: int) -> Record:
         rows = view.raw.get("rows")
         if not isinstance(rows, list) or type(row) is not int or not 0 <= row < len(rows):
             raise ChartError("chart_row_unknown", "row not in the selected view")
@@ -523,6 +564,41 @@ class ChartIndex:
                         **_trace_data(found[row], view),
                     }
         raise ChartError("chart_series_unknown", "series or column not in the selected view")
+
+    def matrix(self, register: Record) -> Record:
+        """Join chart lineage to same-commit declaration evidence without assigning a chart version."""
+        if register.get("repository") != PRODUCT or register.get("commit") != self.commit:
+            raise ChartError("chart_register_pin_mismatch", "coverage needs the product register at the chart commit")
+        models = {}
+        for key, chart in self._models.items():
+            candidate = register["models"].get(chart.definition_id)
+            matched = candidate is not None and candidate["experiment_id"] == key
+            versions = (
+                {name: _version_evidence(entry) for name, entry in candidate["versions"].items()} if matched else {}
+            )
+            models[key] = {
+                **chart.identity(),
+                "register_join": "matched" if matched else "unresolved",
+                "version_evidence": versions,
+                "views": {name: _view_matrix(view) for name, view in chart.views.items()},
+            }
+        return {
+            **self.coverage(),
+            "register": {
+                "counts": register["counts"],
+                "agreement": register["agreement"],
+                "stated_totals": register["stated_totals"],
+                "problems": dict(Counter(item["code"] for item in register["problems"])),
+            },
+            "models": models,
+            "scope": {
+                "recorded_cells": "exact_observations_and_compatible_recorded_comparisons",
+                "chart_version": "unattested",
+                "calculation_replay": "not_attested_by_chart",
+                "surface_coordinates": "not_in_chart_contract",
+                "scenario_or_forecast_claims": "require_independent_semantics_and_authority",
+            },
+        }
 
     def coverage(self) -> Record:
         families: dict[str, Counter[str]] = defaultdict(Counter)
@@ -586,3 +662,63 @@ def _coverage(view: CheckedView) -> Counter[str]:
     counts["views_unresolved" if view.reasons else "views_verified"] += 1
     counts.update(f"references_{trace.state}" for group in view.references.values() for trace in group)
     return counts
+
+
+def _version_evidence(entry: Record) -> Record:
+    experiment = entry.get("experiment_evidence")
+    return {
+        "version": entry["version"],
+        "relation": entry["relation"],
+        "declaration_sha256": entry["declaration"]["sha256"],
+        "declared": entry["states"]["declared"],
+        "routed": entry["states"]["routed"],
+        "available": entry["states"]["available"],
+        "experiment": entry["states"]["experiment"],
+        "import_closure": entry["import_closure"],
+        "protocol": experiment["protocol"]["state"] if experiment else "no_record",
+        "protocol_bound_to_declaration": bool(experiment and experiment["bound_to_declaration"]),
+        "problems": list(entry["problems"]),
+    }
+
+
+def _view_matrix(view: CheckedView) -> Record:
+    rows = view.raw.get("rows")
+    row_count = len(rows) if isinstance(rows, list) else 0
+    fields = {}
+    for kind in ("series", "columns"):
+        if not isinstance(items := view.raw.get(kind), list):
+            continue
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                continue
+            traces = view.points.get(item["id"], ())
+            counts = Counter(trace.state for trace in traces)
+            counts["unresolved"] += max(0, row_count - len(traces))
+            form = item.get("number") if kind == "series" else item.get("value")
+            fields[item["id"]] = {
+                "role": item.get("role"),
+                "unit": item.get("unit"),
+                "form": form,
+                "counts": dict(counts),
+                "gaps": dict(Counter(trace.reason for trace in traces if trace.state == "gap")),
+                "recorded_numeric_observations": counts["verified"] if form in ("decimal", "fraction") else 0,
+            }
+    labels = Counter(
+        label
+        for row in (rows if isinstance(rows, list) else ())
+        if isinstance(row, dict) and isinstance(label := row.get("name", row.get("order")), str)
+    )
+    trial = view.references.get("test_outcome", ())
+    evidence_state = trial[0].state if trial else "no_record"
+    return {
+        "form": view.raw.get("form"),
+        "axis": view.raw.get("order"),
+        "counts": dict(_coverage(view)),
+        "reasons": list(view.reasons),
+        "repeated_display_labels": sum(count > 1 for count in labels.values()),
+        "test_evidence": {
+            "state": evidence_state,
+            "outcome": view.raw["test"]["outcome"] if evidence_state == "verified" else None,
+        },
+        "fields": fields,
+    }
