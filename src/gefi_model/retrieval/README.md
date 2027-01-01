@@ -274,6 +274,7 @@ request = EconomicQuery(
     question="Did demand explain higher inflation?",
     series=EconomicSeries(claim="prices", geography="XA", series="XA.CPI.ALL", period="2026-01", unit="yoy-pct"),
     mechanism="demand",
+    entities=("XA.CPI.ALL",),
     event_cutoff="2026-02-14T12:00:00Z",
 )
 scope = Scope("desk", "2026-03-01T12:00:00Z", host_now)
@@ -281,52 +282,63 @@ report = retriever.retrieve(request, scope, limit=5, context_byte_limit=4096)
 wire = report.to_wire()  # gefi.model.economic-report.draft
 ```
 
-The lexical path ranks exact scoped matches by directness, word overlap and publication vintage. Graph mode can discover
-related eligible passages with weaker lexical overlap. The relationship provides a retrieval hint. The passage metadata
-defines its evidence role and whether it is methodology, an official observation, model output or commentary. Identical
-quotes and repeated origins do not crowd out competing evidence. The two arms share a pool of at most 64 ranked candidates,
-at most 16 per role, and reserve room for a direct supporting passage and an opposing or alternative passage before taking
-the final top results. If the context budget cannot hold competing evidence, the result records the omission and abstains.
-The scan for one comparison is bounded to 4,096 eligible annotations and 8 MiB of source text, with at most 1 MiB per source
-and at most 1 KiB per quote. The quote budget measures UTF-8 bytes including separators. Serialization and a tokenizer's
-actual token count are outside that budget.
+All modes apply the same scope, citation, publication and current-rights checks before ranking.
+
+- `mode="lexical"` ranks eligible passages by directness, word overlap and publication vintage.
+- `mode="entity"` matches exact entity IDs in the query and host-reviewed annotations. It can find paraphrases that
+  share no question terms. A query without entity IDs gives an empty result in this mode.
+- `mode="graph"` combines both signals, then expands one hop from at most three initial matches. A graph-only
+  citation includes its exact seed in `relation_source`. The ranking admits a link only when both endpoint revisions
+  match and its review date is at or before the effective as-of time. The seed and its parents must still be readable
+  before the answer is published, even when the seed is outside the returned quotes. Pass host-reviewed `EconomicLink`
+  records for historical analysis. Legacy library links apply only to unambiguous single-revision endpoints and carry
+  the later endpoint's availability as their effective date. They supply no dated review evidence.
+
+Identical quotes and repeated origins do not crowd out competing evidence. The three modes share a pool of at most
+64 ranked candidates and 16 per role. The retriever tries a direct supporting passage, a counterexample and an
+alternative mechanism before filling out the remaining results. The report flags a missing competing role when the
+limit or quote budget excludes it. The scan is bounded to 4,096 eligible annotations and 8 MiB of source text, with at
+most 1 MiB per source and 1 KiB per quote. Context size measures UTF-8 quote bytes including separators. Serialization
+and a tokenizer's actual token count are outside that budget.
 
 For example, the synthetic XA inflation question returns the official 3.1 percent and a 2.8 percent survey as a dispute.
 Graph retrieval also finds the separate freight-cost explanation. The result calls for checking comparable release vintages
 and an unaffected comparison group. Before the synthetic policy minutes become available, a minutes-only query abstains
 with `no_direct_support`. A recorded model result and an observed market association can be cited with those evidence
-levels. A causal conclusion requires a separate host verifier of independent review for the exact passage, query and
-current scope. Fixtures cannot produce `verified_causal` even with an injected verifier. This matters for GeFi's recorded
+levels. Set `requires_causality=True` when the query asks for causal identification. The result then abstains unless
+a separate host verifier confirms independent review for the exact passage, query and current scope. An abstention can
+still carry descriptive statements, empirical associations and competing interpretations. Fixtures cannot produce `verified_causal` even with an injected verifier. This matters for GeFi's recorded
 GF-M55 view, which compares paper results over synthetic events and describes a risk comparability limit.
 [Product chart at `cc38353703a7134e98afc50ff41cb3a9e31203db`](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/apps/web/src/lib/site/model-charts/gf-m55.json#L1-L38)
 
 ### Paired synthetic benchmark
 
-Both arms answer the same eight public development questions at five results under a 4,096-byte quote cap, roughly 1,024
-estimated quote tokens. Labels are author-visible. The larger corpus adds 5,000 sources outside the requested comparisons.
-Cold latency includes building the retriever's metadata index over an already loaded library. Warm latency reuses the
-retriever and includes fresh authorization checks. The table records the median and 95th percentile in milliseconds over
-15 repetitions on a shared Cloud host.
+The three arms answer the same 14 invented questions covering inflation, monetary policy, interest rates, credit,
+equity valuation, FX, commodities and company performance. They use five results and a 4,096-byte quote cap. The
+larger corpus adds 5,000 sources outside the requested comparisons. Cold latency includes constructing the retriever
+over an already loaded library. Warm latency includes current authorization.
 
-| Source count | Arm | Recall@5 | Exact citations | Cold p50 / p95 | Warm p50 / p95 | Max rights reads | Median context bytes |
-|---|---|---:|---:|---:|---:|---:|---:|
-| 18 | Lexical | 8/13 | 8/8 | 1.092 / 8.536 | 0.880 / 9.099 | 9 | 60 |
-| 18 | Graph | 13/13 | 13/13 | 0.825 / 5.319 | 0.709 / 6.990 | 10 | 99 |
-| 5,018 | Lexical | 8/13 | 8/8 | 22.639 / 109.548 | 0.697 / 5.398 | 9 | 60 |
-| 5,018 | Graph | 13/13 | 13/13 | 22.496 / 119.462 | 0.835 / 4.956 | 10 | 99 |
+Results for 5,048 sources over 15 repetitions. Every arm abstained on all five expected questions and issued
+zero unsupported causal verdicts.
 
-Every returned citation matched its development relevance label and its source's exact line and digest. Both arms refused
-the three expected cases, including the causal question, and emitted zero unsupported causal verdicts. The economic path
-uses in-memory metadata plus the existing admission callback. The repository retriever's separate SQL statement bound and
-below-cut ranker tests remain in `tests/repo/test_ranking.py`. [Machine-readable measurements](../../../tests/repo/data/economic-retrieval.mock.json)
+| Arm | Recall@5 | Exact citations | Complete questions | Counterevidence | Alternative mechanisms | Warm p50 / p95 (ms) | Median quote bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lexical | 14/31 | 14/14 | 1/12 | 2/8 | 0/11 | 0.636 / 1.638 | 50.5 |
+| Entity | 20/31 | 20/20 | 1/12 | 8/8 | 0/11 | 0.893 / 2.575 | 88.5 |
+| Graph | 31/31 | 31/31 | 12/12 | 8/8 | 11/11 | 1.030 / 3.031 | 134.5 |
+
+Evidence completeness counts questions for which every expected citation was present. Counterevidence and alternative
+mechanisms are checked against separate development labels. Citation correctness checks the exact source digest,
+revision, line, quote and workspace. The labels are author-visible and support no conclusion about live performance.
+[Three-arm measurements](../../../tests/repo/data/economic-retrieval-comparison.mock.json) · [Earlier two-arm benchmark](../../../tests/repo/data/economic-retrieval.mock.json)
 
 ```bash
 PYTHONPATH=tests:src uv run python tests/repo/bench_economic.py --padding 0 5000 --repeat 15
 uv run pytest tests/repo/test_economic_retrieval.py tests/repo/test_research.py tests/repo/test_ranking.py
 ```
 
-Set `mode="lexical"` to disable relational expansion, or return to `Library.brief` to remove the economic path from a
-caller. Pending work includes approved private source admission, chart and economic knowledge adapters at independently
+Select `mode="lexical"` for a rollout without entity or graph expansion. `Library.brief` remains the fallback for
+callers that use the general research interface. Pending work includes approved private source admission, chart and economic knowledge adapters at independently
 reviewed revisions, and independent assessments of relevance and causal identification. All comparisons here are
 `integration: mock`.
 

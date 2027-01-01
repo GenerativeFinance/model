@@ -1,0 +1,380 @@
+{
+  "integration": "mock",
+  "k": 5,
+  "context_byte_cap": 4096,
+  "estimated_quote_token_cap_at_four_bytes_per_token": 1024,
+  "questions": 14,
+  "repetitions": 15,
+  "comparisons": [
+    {
+      "sources": 48,
+      "arms": {
+        "lexical": {
+          "recall_at_5": {
+            "retrieved": 14,
+            "relevant": 31
+          },
+          "citation_accuracy": {
+            "exact": 14,
+            "returned": 14
+          },
+          "citation_support": {
+            "relevant": 14,
+            "returned": 14
+          },
+          "evidence_completeness": {
+            "complete": 1,
+            "nonempty_judgments": 12
+          },
+          "counterevidence": {
+            "retrieved": 2,
+            "required": 8
+          },
+          "alternative_mechanisms": {
+            "retrieved": 0,
+            "required": 11
+          },
+          "unsupported_causal_claims": 0,
+          "causal_questions": 3,
+          "abstained": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "expected_abstentions": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "latency_ms": {
+            "cold": {
+              "p50": 1.199,
+              "p95": 4.592
+            },
+            "warm": {
+              "p50": 0.717,
+              "p95": 2.632
+            }
+          },
+          "rights_reads": {
+            "p50": 5.0,
+            "max": 9
+          },
+          "context_bytes": {
+            "p50": 50.5,
+            "max": 103
+          }
+        },
+        "entity": {
+          "recall_at_5": {
+            "retrieved": 20,
+            "relevant": 31
+          },
+          "citation_accuracy": {
+            "exact": 20,
+            "returned": 20
+          },
+          "citation_support": {
+            "relevant": 20,
+            "returned": 20
+          },
+          "evidence_completeness": {
+            "complete": 1,
+            "nonempty_judgments": 12
+          },
+          "counterevidence": {
+            "retrieved": 8,
+            "required": 8
+          },
+          "alternative_mechanisms": {
+            "retrieved": 0,
+            "required": 11
+          },
+          "unsupported_causal_claims": 0,
+          "causal_questions": 3,
+          "abstained": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "expected_abstentions": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "latency_ms": {
+            "cold": {
+              "p50": 1.111,
+              "p95": 2.482
+            },
+            "warm": {
+              "p50": 0.742,
+              "p95": 2.003
+            }
+          },
+          "rights_reads": {
+            "p50": 6.0,
+            "max": 9
+          },
+          "context_bytes": {
+            "p50": 88.5,
+            "max": 103
+          }
+        },
+        "graph": {
+          "recall_at_5": {
+            "retrieved": 31,
+            "relevant": 31
+          },
+          "citation_accuracy": {
+            "exact": 31,
+            "returned": 31
+          },
+          "citation_support": {
+            "relevant": 31,
+            "returned": 31
+          },
+          "evidence_completeness": {
+            "complete": 12,
+            "nonempty_judgments": 12
+          },
+          "counterevidence": {
+            "retrieved": 8,
+            "required": 8
+          },
+          "alternative_mechanisms": {
+            "retrieved": 11,
+            "required": 11
+          },
+          "unsupported_causal_claims": 0,
+          "causal_questions": 3,
+          "abstained": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "expected_abstentions": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "latency_ms": {
+            "cold": {
+              "p50": 1.203,
+              "p95": 2.29
+            },
+            "warm": {
+              "p50": 0.853,
+              "p95": 1.886
+            }
+          },
+          "rights_reads": {
+            "p50": 7.0,
+            "max": 10
+          },
+          "context_bytes": {
+            "p50": 134.5,
+            "max": 154
+          }
+        }
+      }
+    },
+    {
+      "sources": 5048,
+      "arms": {
+        "lexical": {
+          "recall_at_5": {
+            "retrieved": 14,
+            "relevant": 31
+          },
+          "citation_accuracy": {
+            "exact": 14,
+            "returned": 14
+          },
+          "citation_support": {
+            "relevant": 14,
+            "returned": 14
+          },
+          "evidence_completeness": {
+            "complete": 1,
+            "nonempty_judgments": 12
+          },
+          "counterevidence": {
+            "retrieved": 2,
+            "required": 8
+          },
+          "alternative_mechanisms": {
+            "retrieved": 0,
+            "required": 11
+          },
+          "unsupported_causal_claims": 0,
+          "causal_questions": 3,
+          "abstained": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "expected_abstentions": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "latency_ms": {
+            "cold": {
+              "p50": 12.601,
+              "p95": 69.139
+            },
+            "warm": {
+              "p50": 0.636,
+              "p95": 1.638
+            }
+          },
+          "rights_reads": {
+            "p50": 5.0,
+            "max": 9
+          },
+          "context_bytes": {
+            "p50": 50.5,
+            "max": 103
+          }
+        },
+        "entity": {
+          "recall_at_5": {
+            "retrieved": 20,
+            "relevant": 31
+          },
+          "citation_accuracy": {
+            "exact": 20,
+            "returned": 20
+          },
+          "citation_support": {
+            "relevant": 20,
+            "returned": 20
+          },
+          "evidence_completeness": {
+            "complete": 1,
+            "nonempty_judgments": 12
+          },
+          "counterevidence": {
+            "retrieved": 8,
+            "required": 8
+          },
+          "alternative_mechanisms": {
+            "retrieved": 0,
+            "required": 11
+          },
+          "unsupported_causal_claims": 0,
+          "causal_questions": 3,
+          "abstained": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "expected_abstentions": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "latency_ms": {
+            "cold": {
+              "p50": 16.364,
+              "p95": 79.097
+            },
+            "warm": {
+              "p50": 0.893,
+              "p95": 2.575
+            }
+          },
+          "rights_reads": {
+            "p50": 6.0,
+            "max": 9
+          },
+          "context_bytes": {
+            "p50": 88.5,
+            "max": 103
+          }
+        },
+        "graph": {
+          "recall_at_5": {
+            "retrieved": 31,
+            "relevant": 31
+          },
+          "citation_accuracy": {
+            "exact": 31,
+            "returned": 31
+          },
+          "citation_support": {
+            "relevant": 31,
+            "returned": 31
+          },
+          "evidence_completeness": {
+            "complete": 12,
+            "nonempty_judgments": 12
+          },
+          "counterevidence": {
+            "retrieved": 8,
+            "required": 8
+          },
+          "alternative_mechanisms": {
+            "retrieved": 11,
+            "required": 11
+          },
+          "unsupported_causal_claims": 0,
+          "causal_questions": 3,
+          "abstained": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "expected_abstentions": [
+            "as-of-release",
+            "incompatible-unit",
+            "causal-identification",
+            "policy",
+            "company"
+          ],
+          "latency_ms": {
+            "cold": {
+              "p50": 16.534,
+              "p95": 92.086
+            },
+            "warm": {
+              "p50": 1.03,
+              "p95": 3.031
+            }
+          },
+          "rights_reads": {
+            "p50": 7.0,
+            "max": 10
+          },
+          "context_bytes": {
+            "p50": 134.5,
+            "max": 154
+          }
+        }
+      }
+    }
+  ]
+}

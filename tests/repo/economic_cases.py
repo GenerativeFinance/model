@@ -69,6 +69,86 @@ class Case:
     question: EconomicQuery
     relevant: frozenset[str]
     abstain: bool = False
+    counterevidence: frozenset[str] = frozenset()
+    alternatives: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class Topic:
+    name: str
+    question: str
+    support: str
+    counterevidence: str
+    alternative: str
+    unit: str
+    mechanism: str
+    requires_causality: bool = False
+
+    @property
+    def series(self) -> EconomicSeries:
+        return EconomicSeries(
+            claim=self.name, geography="XA", series=f"XA.{self.name.upper()}", period="2026-01", unit=self.unit
+        )
+
+
+TOPICS = (
+    Topic(
+        "policy",
+        "Did persistent inflation explain the policy hold?",
+        "The policy hold followed persistent inflation.",
+        "Trimmed-mean readings fell for a third month.",
+        "Committee vacancies may have delayed a vote.",
+        "pct",
+        "prices",
+        requires_causality=True,
+    ),
+    Topic(
+        "rates",
+        "Did duration supply lift long yields?",
+        "Long yields rose during the duration supply auction.",
+        "Swap spreads narrowed even after the auction.",
+        "Pension rebalancing reduced demand for sovereign paper.",
+        "bps",
+        "supply",
+    ),
+    Topic(
+        "credit",
+        "Did defaults widen credit spreads?",
+        "Credit spreads widened alongside defaults.",
+        "The matched cohort recorded fewer missed payments.",
+        "Thin dealer inventories raised transaction costs.",
+        "bps",
+        "default",
+    ),
+    Topic(
+        "valuation",
+        "Did slower growth explain the equity multiple?",
+        "The equity multiple declined with slower growth.",
+        "Consensus earnings estimates were revised up.",
+        "Investor required returns may have increased.",
+        "multiple",
+        "growth",
+    ),
+    Topic(
+        "commodities",
+        "Did oil inventories push crude prices down?",
+        "Crude prices fell amid rising oil inventories.",
+        "Warehouse balances were revised lower.",
+        "Refinery outages reduced demand for feedstock.",
+        "currency_per_barrel",
+        "inventory",
+    ),
+    Topic(
+        "company",
+        "Did weaker sales drive the operating margin change?",
+        "The operating margin fell alongside weaker sales.",
+        "Shipment volumes beat the restated comparator.",
+        "A warranty provision could explain the profit decline.",
+        "pct",
+        "sales",
+        requires_causality=True,
+    ),
+)
 
 
 def cases() -> tuple[Case, ...]:
@@ -80,8 +160,11 @@ def cases() -> tuple[Case, ...]:
                 series=INFLATION,
                 mechanism="demand",
                 event_cutoff=EVENT,
+                entities=("XA.CPI.ALL",),
             ),
             frozenset({"official", "survey", "supply"}),
+            counterevidence=frozenset({"survey"}),
+            alternatives=frozenset({"supply"}),
         ),
         Case(
             "inflation-alias",
@@ -90,8 +173,11 @@ def cases() -> tuple[Case, ...]:
                 mechanism="demand",
                 series=INFLATION.model_copy(update={"series": "índice de precios"}),
                 event_cutoff=EVENT,
+                entities=("XA.CPI.ALL",),
             ),
             frozenset({"official", "survey", "supply"}),
+            counterevidence=frozenset({"survey"}),
+            alternatives=frozenset({"supply"}),
         ),
         Case(
             "as-of-release",
@@ -101,6 +187,7 @@ def cases() -> tuple[Case, ...]:
                 mechanism="demand",
                 event_cutoff=EVENT,
                 release="policy-minutes",
+                entities=("XA.CPI.ALL",),
             ),
             frozenset(),
             True,
@@ -113,6 +200,7 @@ def cases() -> tuple[Case, ...]:
                 mechanism="demand",
                 event_cutoff=EVENT,
                 release="policy-minutes",
+                entities=("XA.CPI.ALL",),
                 retrospective=True,
             ),
             frozenset({"minutes"}),
@@ -130,9 +218,14 @@ def cases() -> tuple[Case, ...]:
         Case(
             "chart-context",
             EconomicQuery(
-                question="Why did the method return less after costs?", series=RETURNS, mechanism="costs", chart=PRODUCT
+                question="Why did the method return less after costs?",
+                series=RETURNS,
+                mechanism="costs",
+                chart=PRODUCT,
+                entities=("GF-M55",),
             ),
             frozenset({"recorded-run", "risk-note"}),
+            alternatives=frozenset({"risk-note"}),
         ),
         Case(
             "causal-identification",
@@ -142,9 +235,11 @@ def cases() -> tuple[Case, ...]:
                 mechanism="costs",
                 chart=PRODUCT,
                 requires_causality=True,
+                entities=("GF-M55",),
             ),
             frozenset({"recorded-run", "risk-note"}),
             True,
+            alternatives=frozenset({"risk-note"}),
         ),
         Case(
             "market-move",
@@ -155,8 +250,27 @@ def cases() -> tuple[Case, ...]:
                 event_cutoff=EVENT,
                 issuer="central-bank",
                 sector="currency",
+                entities=("XA.FX.SPOT",),
             ),
             frozenset({"market-tape", "liquidity-note"}),
+            alternatives=frozenset({"liquidity-note"}),
+        ),
+        *(
+            Case(
+                topic.name,
+                EconomicQuery(
+                    question=topic.question,
+                    series=topic.series,
+                    mechanism=topic.mechanism,
+                    entities=(f"XA.{topic.name}",),
+                    requires_causality=topic.requires_causality,
+                ),
+                frozenset(f"{topic.name}-{role}" for role in ("support", "counter", "alternative")),
+                abstain=topic.requires_causality,
+                counterevidence=frozenset({f"{topic.name}-counter"}),
+                alternatives=frozenset({f"{topic.name}-alternative"}),
+            )
+            for topic in TOPICS
         ),
     )
 
@@ -169,6 +283,7 @@ def world(padding: int = 0) -> tuple[Library, tuple[Passage, ...], Owner]:
             kind="official_observation",
             level="description",
             origin="statistics-office",
+            entities=("XA.CPI.ALL",),
         ),
         source("wire-copy", "Inflation rose to 3.1 percent as demand accelerated.", origin="wire"),
         source(
@@ -177,7 +292,13 @@ def world(padding: int = 0) -> tuple[Library, tuple[Passage, ...], Owner]:
             origin="statistics-office",
             direct=False,
         ),
-        source("survey", "Inflation was 2.8 percent and demand had weakened.", stance="opposes", level="association"),
+        source(
+            "survey",
+            "Inflation was 2.8 percent and demand had weakened.",
+            stance="opposes",
+            level="association",
+            entities=("XA.CPI.ALL",),
+        ),
         source("supply", "Port closures raised freight bills.", mechanism="supply", level="interpretation"),
         source(
             "minutes",
@@ -185,6 +306,7 @@ def world(padding: int = 0) -> tuple[Library, tuple[Passage, ...], Owner]:
             known_at=LATE,
             release="policy-minutes",
             level="association",
+            entities=("XA.CPI.ALL",),
         ),
         source(
             "foreign-country",
@@ -206,6 +328,7 @@ def world(padding: int = 0) -> tuple[Library, tuple[Passage, ...], Owner]:
             chart=PRODUCT,
             kind="model_output",
             mechanism="costs",
+            entities=("GF-M55",),
             level="description",
         ),
         source(
@@ -231,6 +354,7 @@ def world(padding: int = 0) -> tuple[Library, tuple[Passage, ...], Owner]:
             mechanism="rates",
             issuer="central-bank",
             sector="currency",
+            entities=("XA.FX.SPOT",),
         ),
         source(
             "liquidity-note",
@@ -257,6 +381,17 @@ def world(padding: int = 0) -> tuple[Library, tuple[Passage, ...], Owner]:
             sector="credit",
         ),
     ]
+    for topic in TOPICS:
+        key = f"XA.{topic.name}"
+        common: dict[str, Any] = {"series": topic.series, "mechanism": topic.mechanism}
+        rows.extend((
+            source(f"{topic.name}-support", topic.support, **common, entities=(key,), level="association"),
+            source(f"{topic.name}-counter", topic.counterevidence, **common, entities=(key,), stance="opposes"),
+            source(f"{topic.name}-alternative", topic.alternative, series=topic.series, mechanism="other"),
+            source(f"{topic.name}-wire", topic.support, **common, entities=(key,), origin=f"{topic.name}-support"),
+            source(f"{topic.name}-foreign", topic.support, series=topic.series.model_copy(update={"geography": "XB"}),
+                   mechanism=topic.mechanism, entities=(key,)),
+        ))  # fmt: skip
     for n in range(padding):
         series = INFLATION.model_copy(update={"series": f"UNRELATED.{n}"})
         rows.append(source(f"noise-{n}", "Unrelated inflation, prices, demand, returns and costs.", series=series))
@@ -272,6 +407,7 @@ def world(padding: int = 0) -> tuple[Library, tuple[Passage, ...], Owner]:
         Relation("contradicts", "official", "supply"),
         Relation("extends", "recorded-run", "risk-note"),
         Relation("extends", "market-tape", "liquidity-note"),
+        *(Relation("extends", f"{topic.name}-support", f"{topic.name}-alternative") for topic in TOPICS),
     ]
     return Library(revisions, relations, admission=owner), tuple(p for _, p in rows), owner
 

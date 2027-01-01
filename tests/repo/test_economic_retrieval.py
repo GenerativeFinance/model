@@ -6,11 +6,11 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from repo.economic_cases import ALIASES, EVENT, EXPIRY, INFLATION, LATE, NOW, SCOPE, cases, source, world
+from repo.economic_cases import ALIASES, EVENT, EXPIRY, INFLATION, LATE, NOW, SCOPE, Owner, cases, source, world
 
 from gefi_model.retrieval import economic
 from gefi_model.retrieval.economic import EconomicQuery, EconomicReport, EconomicRetriever
-from gefi_model.retrieval.research import Library, ResearchError, Scope, render
+from gefi_model.retrieval.research import Library, Relation, ResearchError, Scope, render
 
 
 def citations(report: EconomicReport) -> list[str]:
@@ -38,7 +38,7 @@ def test_graph_preserves_independent_competing_explanations_before_truncation() 
 def test_vintage_and_exact_series_and_chart() -> None:
     library, passages, _ = world()
     search = EconomicRetriever(library, passages, aliases=ALIASES)
-    _, alias, early, later, wrong_unit, chart, causal, market = cases()
+    _, alias, early, later, wrong_unit, chart, causal, market = cases()[:8]
     answer = search.retrieve(alias.question, SCOPE)
     assert answer.series_id == "XA.CPI.ALL"
     assert set(citations(answer)) == alias.relevant
@@ -205,3 +205,105 @@ def test_replacing_the_library_snapshot_invalidates_scoped_and_lexical_reads() -
     library.revisions = (replace(revision, withdrawn_at=NOW),)
     assert not library.search("inflation demand accelerated", SCOPE)
     assert not search.retrieve(query, SCOPE).evidence
+
+
+def test_entity_finds_paraphrased_counterevidence_and_graph_adds_a_competing_mechanism() -> None:
+    library, metadata, _ = world()
+    search = EconomicRetriever(library, metadata)
+    query = next(case.question for case in cases() if case.name == "credit")
+    lexical = search.retrieve(query, SCOPE, mode="lexical")
+    entity = search.retrieve(query, SCOPE, mode="entity")
+    graph = search.retrieve(query, SCOPE, mode="graph", limit=3)
+    assert citations(lexical) == ["credit-support"]
+    assert citations(entity) == ["credit-support", "credit-counter"]
+    assert {row.found_by for row in entity.evidence} == {"entity"}
+    assert citations(graph) == ["credit-support", "credit-counter", "credit-alternative"]
+    alternate = graph.evidence[-1]
+    assert alternate.relation_source is not None
+    assert alternate.relation_source.source_id == "credit-support"
+    assert alternate.level == "interpretation"
+    assert search.retrieve(query.model_copy(update={"entities": ()}), SCOPE, mode="entity").status == "abstained"
+
+
+def test_discussion_of_associations_and_conflicting_publications_abstains_from_causality() -> None:
+    library, passages, _ = world()
+    query = cases()[0].question.model_copy(update={"requires_causality": True})
+    search = EconomicRetriever(library, passages)
+    found = search.retrieve(query, SCOPE)
+    assert found.status == "abstained"
+    assert "competing_evidence" in found.reasons
+    assert "causal_identification_unverified" in found.reasons
+    assert "association" in {row.level for row in found.evidence}
+    assert "verified_causal" not in {row.level for row in found.evidence}
+
+
+def test_capped_report_identifies_each_missing_kind_of_competing_evidence() -> None:
+    library, metadata, _ = world()
+    report = EconomicRetriever(library, metadata).retrieve(cases()[0].question, SCOPE, limit=2)
+    assert citations(report) == ["official", "survey"]
+    assert "competing_evidence_did_not_fit" in report.reasons
+    assert report.status == "disputed"
+
+
+def test_graph_link_cannot_be_used_before_review_or_rebound_to_a_revised_document() -> None:
+    older, old_meta = source("first", "Inflation rose as demand accelerated.")
+    newer, new_meta = source(
+        "first", "Inflation slowed despite demand.", revision="r2", known_at=LATE, stance="opposes"
+    )
+    other, other_meta = source("alt", "Storms delayed deliveries.", mechanism="shipping")
+    link = economic.EconomicLink(
+        source=economic.SourcePin(source_id=older.source_id, revision=older.revision, sha256=older.sha256),
+        target=economic.SourcePin(source_id=other.source_id, revision=other.revision, sha256=other.sha256),
+        known_at=EVENT,
+    )
+    library = Library((older, newer, other), (Relation("extends", "first", "alt"),))
+    query = EconomicQuery(question="Why did inflation move with demand?", series=INFLATION, mechanism="demand")
+    pinned = (old_meta, new_meta, other_meta)
+    historical = Scope("desk", EVENT, NOW)
+    search = EconomicRetriever(library, pinned, links=(link,))
+    assert citations(EconomicRetriever(library, pinned).retrieve(query, historical)) == ["first"]
+    assert citations(search.retrieve(query, historical)) == ["first", "alt"]
+    revised = search.retrieve(query, SCOPE)
+    assert citations(revised) == ["first"]
+    assert revised.evidence[0].passage.revision == "r2"
+    assert revised.evidence[0].role == "counterevidence"
+    late_link = link.model_copy(update={"known_at": LATE})
+    assert citations(EconomicRetriever(library, pinned, links=(late_link,)).retrieve(query, historical)) == ["first"]
+
+
+def test_graph_replays_every_question_with_exact_scope_and_no_unsupported_causal_verdicts() -> None:
+    library, metadata, _ = world()
+    search = EconomicRetriever(library, metadata, aliases=ALIASES)
+    for case in cases():
+        report = search.retrieve(case.question, SCOPE)
+        assert set(citations(report)) == case.relevant, case.name
+        assert (report.status == "abstained") == case.abstain, case.name
+        assert all(row.level != "verified_causal" for row in report.evidence), case.name
+
+
+def test_withdrawal_of_an_unquoted_graph_seed_invalidates_the_result() -> None:
+    rows = [
+        source("support", "Inflation increased with stronger demand."),
+        source("seed", "Inflation and demand moved together.", stance="context"),
+        source("alternative", "Storms delayed deliveries.", mechanism="shipping"),
+    ]
+    revisions = [revision for revision, _ in rows]
+    owner = Owner(revisions)
+    query = EconomicQuery(question="Why did inflation move with demand?", series=INFLATION, mechanism="demand")
+    library = Library(revisions, (Relation("extends", "seed", "alternative"),), admission=owner)
+    search = EconomicRetriever(library, (passage for _, passage in rows))
+    assert citations(search.retrieve(query, SCOPE, limit=2)) == ["support", "alternative"]
+    seed_reads = 0
+
+    def during(source_id: str, revision: str) -> dict[str, Any]:
+        nonlocal seed_reads
+        if source_id == "seed":
+            seed_reads += 1
+            if seed_reads == 2:
+                owner.terms[source_id, revision]["withdrawn_at"] = NOW
+        return owner(source_id, revision)
+
+    library.admission = during
+    found = search.retrieve(query, SCOPE, limit=2)
+    assert found.evidence == ()
+    assert "source_access_changed" in found.reasons
