@@ -39,6 +39,7 @@ class Site:
                 ("w3", "a", ["execution"], 1),
             )
         }
+        self.workers["w2"]["profiles"] = MODELS[:1]
         self.seq = dict.fromkeys(self.workers, 0)
         self.instance = dict.fromkeys(self.workers, 0)
         self.resident: dict[str, str | None] = dict.fromkeys(self.workers)
@@ -155,9 +156,31 @@ def test_the_work_does_not_grow_with_the_history() -> None:
     assert control["answers_digest"] == many["answers_digest"]
 
 
+def test_mixed_workers_skip_manifests_they_cannot_use() -> None:
+    old = history.measure(200, plain=False, rounds=6, mixed=True, scan_pending=True)
+    new = history.measure(200, plain=False, rounds=6, mixed=True)
+    assert new["answers_digest"] == old["answers_digest"]
+    assert new["claim"]["manifests_decoded"] * 10 < old["claim"]["manifests_decoded"]
+    assert new["outlook"]["manifests_decoded"] == 0
+    assert any("jobs_waiting_profile" in step for step in new["pending_query_plan"])
+
+
+def test_pending_index_is_optional_for_ordered_placement(tmp_path: Path) -> None:
+    site = Site(tmp_path / "queue.db")
+    for i, profile in enumerate((MODELS[1], None, MODELS[0], MODELS[1], None, MODELS[0])):
+        site.queue.submit(manifest(f"j{i}", profile))
+    assert [row["job_id"] for row in site.queue._pending(site.workers["w2"])] == ["j2", "j5"]
+    site.queue.db.execute("DROP INDEX jobs_waiting_profile")
+    assert [row["job_id"] for row in site.queue._pending(site.workers["w2"])] == ["j2", "j5"]
+    site.queue.rebuild()
+    assert [row["job_id"] for row in site.queue._pending(site.workers["w2"])] == ["j2", "j5"]
+    assert site.queue.check() == []
+    site.queue.close()
+
+
 def names(queue: Coordinator) -> set[str]:
-    found = queue.db.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN (?, ?, ?)", (*INDEXES,))
-    return {row[0] for row in found}
+    found = queue.db.execute("SELECT name FROM sqlite_master WHERE type = 'index'")
+    return {row[0] for row in found} & INDEXES.keys()
 
 
 def test_a_file_without_indexes_is_brought_up_to_date_and_back(tmp_path: Path) -> None:
@@ -250,10 +273,12 @@ def test_a_damaged_manifest_is_named(tmp_path: Path) -> None:
 def test_a_rebuild_that_fails_keeps_the_indexes_that_were_there(tmp_path: Path) -> None:
     site = Site(tmp_path / "queue.db")
     site.queue.submit(manifest("j1"))
-    site.queue.db.execute("DROP INDEX jobs_history")  # or the damage below could not be written
+    damaged = {"jobs_history", "jobs_waiting_profile"}
+    for name in damaged:
+        site.queue.db.execute(f"DROP INDEX {name}")
     site.queue.db.execute("UPDATE jobs SET manifest = '{'")
     before = names(site.queue)
-    assert before == set(INDEXES) - {"jobs_history"}
+    assert before == set(INDEXES) - damaged
     with pytest.raises(Refusal, match=r"^queue_manifest_damaged"):
         site.queue.rebuild()
     assert names(site.queue) == before
