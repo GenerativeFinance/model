@@ -35,6 +35,7 @@ HORIZONS: Final = {"early": (1, 21), "late": (3, 16)}
 TRAIN: Final = ECONOMIES[0].name
 ALPHA: Final = 4.0
 LEVEL: Final = 0.8
+MIN_RIDGE_TRAINING: Final = 8
 MIN_CALIBRATION: Final = 8
 Vector = tuple[float | None, ...]
 
@@ -75,7 +76,7 @@ class Ridge:
 
 
 def ridge(rows: list[Vector], labels: list[float]) -> Ridge:
-    if len(rows) < 8 or len(rows) != len(labels):
+    if len(rows) < MIN_RIDGE_TRAINING or len(rows) != len(labels):
         raise EvalError("macro_insufficient_training")
     columns = [[v for v in column if v is not None] for column in zip(*rows, strict=True)]
     means = tuple(mean(col) if col else 0.0 for col in columns)
@@ -118,7 +119,7 @@ class Fit:
     as_at: date
     training: tuple[int, ...]
     bridge_rows: tuple[Release, ...]
-    weights: Ridge
+    weights: Ridge | None
 
 
 def fit(tape: Tape, target: str, horizon: str, as_at: date) -> Fit:
@@ -133,7 +134,8 @@ def fit(tape: Tape, target: str, horizon: str, as_at: date) -> Fit:
             periods.append(q)
     indicator = "activity" if target == "growth" else "prices"
     bridge_inputs = tuple(frozen[key] for key in sorted(frozen) if key[0] in (target, indicator))
-    return Fit(as_at, tuple(periods), bridge_inputs, ridge(rows, labels))
+    weights = ridge(rows, labels) if len(rows) >= MIN_RIDGE_TRAINING else None
+    return Fit(as_at, tuple(periods), bridge_inputs, weights)
 
 
 def _wire(rows: tuple[Release, ...], target: str) -> list[dict[str, object]]:
@@ -172,9 +174,12 @@ def _points(model: Fit, snapshot: Snapshot, q: int, target: str, origin: date) -
     }
     # The ridge can impute missing series; a fold with no current indicator support stays unresolved.
     available = any(_value(snapshot, series, m) is not None for series in INDICATORS for m in range(3 * q, 3 * q + 3))
-    result["ridge_lags"] = (
-        model.weights.predict(features(snapshot, q, target)) if available else "no_current_indicators"
-    )
+    if model.weights is None:
+        result["ridge_lags"] = "insufficient_training"
+    else:
+        result["ridge_lags"] = (
+            model.weights.predict(features(snapshot, q, target)) if available else "no_current_indicators"
+        )
     return result
 
 
@@ -318,11 +323,13 @@ def _turning(cells: list[Cell], previous: float | None, next_cell: Cell | None =
     """Count sign transitions. A delayed alarm is a predicted contraction in the following quarter."""
     result = dict.fromkeys(("known", "unknown", "timely", "late", "missed", "pending_delay", "false_alarms"), 0)
     for i, (pred, actual, _) in enumerate(cells):
+        alarm = pred.point is not None and pred.point < 0
+        if alarm and actual is not None and actual >= 0:
+            result["false_alarms"] += 1
         if previous is None or actual is None:
             result["unknown"] += 1
         else:
             result["known"] += 1
-            alarm = pred.point is not None and pred.point < 0
             if previous >= 0 > actual:
                 following = cells[i + 1] if i + 1 < len(cells) else next_cell
                 if alarm:
@@ -333,8 +340,6 @@ def _turning(cells: list[Cell], previous: float | None, next_cell: Cell | None =
                     result["late"] += 1
                 else:
                     result["missed"] += 1
-            elif alarm and actual >= 0:
-                result["false_alarms"] += 1
         previous = actual
     return result
 
