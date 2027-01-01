@@ -20,6 +20,10 @@ export interface Position {
   readonly mark: string | null;
   /** Digest of a provider page that will be read again before applying an intra-page offset. */
   readonly pageMark?: string | null;
+  /** Page count first declared by a numbered endpoint. */
+  readonly pageCount?: number;
+  /** A bounded tail of previously returned scoped identities, to notice overlap across calls. */
+  readonly recent?: readonly string[];
 }
 export const START: Position = { at: null, skip: 0, seen: [], read: 0, mark: null };
 

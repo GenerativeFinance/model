@@ -118,7 +118,15 @@ export function readRest({ operation, page }: BuildInput, { headers, body }: Rec
     const more = (total !== null && total > list.length) || (typeof pages === "number" && pages > 1);
     return { value, items: list, next: null, total: list.length, revision, gaps: more ? ["later_pages_missing"] : [] };
   }
-  if (mode === "page") return { value, items: list, next: undefined, total, revision, gaps: [] };
+  if (mode === "page") {
+    const ordinal = info["page"];
+    if (typeof ordinal === "number" && Number.isSafeInteger(ordinal) && ordinal !== Number(page.at ?? "1")) {
+      throw new ConnectorError("response_interrupted");
+    }
+    const last = info["total_pages"];
+    const pages = typeof last === "number" && Number.isSafeInteger(last) && last >= 0 ? { pages: last } : {};
+    return { value, items: list, next: undefined, total, revision, gaps: [], ...pages };
+  }
   const cursors = info["cursors"];
   const raw = mode === "token" ? info["next_page_token"] : isRecord(cursors) ? cursors["after"] : info["cursor"];
   if (raw !== undefined && raw !== null && (typeof raw !== "string" || raw.length > MAX_CURSOR)) throw new ConnectorError("provider_schema_changed");

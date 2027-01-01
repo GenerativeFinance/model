@@ -17,7 +17,7 @@ import { ConnectorError, isReason } from "../contracts/v1/errors.ts";
 import type { Reason } from "../contracts/v1/errors.ts";
 import type { Integration } from "../contracts/v1/ports.ts";
 import { REGISTRY_DIGEST } from "../registry/registry.ts";
-import { spent, UNRESOLVED } from "./canary.ts";
+import { refusalFor, UNRESOLVED } from "./canary.ts";
 import type { CanaryKey, CanaryLedger, CanaryRequest, CanaryResult, CanaryUsage } from "./canary.ts";
 import { CanaryConfig } from "./remote.ts";
 
@@ -40,6 +40,16 @@ function intact<T extends object>(stored: Record<string, unknown>): T {
   if (found !== checksum(values)) throw new ConnectorError("dependency_failed");
   return values as T;
 }
+
+type StoredRequest = CanaryRequest & { ref: string; checksum: string };
+const REQUEST_FIELDS = ["at", "bytes", "duration_ms", "operation", "outcome", "rate_remaining",
+  "ref", "reservation", "response_digest", "status"] as const;
+
+/** The original sorted-entry format, with the order fixed for the frequently checked request rows. */
+const requestChecksum = (row: Omit<StoredRequest, "checksum">): string =>
+  hash("sha256", JSON.stringify(REQUEST_FIELDS.map((name) => [name, row[name]])));
+const stopReason = (stopped: string | null): Reason | null =>
+  stopped === null ? null : isReason(stopped) ? stopped : "scope_revoked";
 
 function privateFile(path: string) {
   const held = lstatSync(path, { throwIfNoEntry: false });
@@ -109,7 +119,15 @@ export class SqliteCanaryLedger implements CanaryLedger {
   }
 
   usage(key: CanaryKey): CanaryUsage {
-    return this.#transaction(() => this.#usage(key, this.#row(key)), "BEGIN");
+    return this.#transaction(() => {
+      const row = this.#row(key);
+      const requests = Array.from(this.#history(row), ({ ref: _, checksum: _checksum, ...request }) => request);
+      return { requests, stopped: stopReason(row.stopped) };
+    }, "BEGIN");
+  }
+
+  refusal(key: CanaryKey, limit: number, operation: string): Reason | null {
+    return this.#transaction(() => this.#admission(this.#row(key), limit, operation), "BEGIN");
   }
 
   reserve(key: CanaryKey, limit: number, operation: string, at: string): number {
@@ -123,15 +141,11 @@ export class SqliteCanaryLedger implements CanaryLedger {
         return null;
       }
       if (!(now >= row.starts_ms)) throw new ConnectorError("remote_disabled");
-      const usage = this.#usage(key, row);
-      for (const request of usage.requests) {
-        if (now < Date.parse(request.at) - DRIFT_MS) throw new ConnectorError("dependency_failed");
-      }
-      const reason = spent(usage, Math.min(limit, row.request_limit), operation);
+      const reason = this.#admission(row, limit, operation, now);
       if (reason) throw new ConnectorError(reason);
-      const reservation = usage.requests.length + 1;
+      const reservation = row.used + 1;
       const made = { ref: key.ref, reservation, operation, at, ...UNRESOLVED };
-      this.#db.prepare("INSERT INTO requests (ref, reservation, operation, at, checksum) VALUES (?, ?, ?, ?, ?)").run(key.ref, reservation, operation, at, checksum(made));
+      this.#db.prepare("INSERT INTO requests (ref, reservation, operation, at, checksum) VALUES (?, ?, ?, ?, ?)").run(key.ref, reservation, operation, at, requestChecksum(made));
       this.#update({ ...row, used: reservation });
       return reservation;
     });
@@ -180,16 +194,24 @@ export class SqliteCanaryLedger implements CanaryLedger {
     return row;
   }
 
-  #usage(key: CanaryKey, { stopped, used }: Row): CanaryUsage {
-    const requests = this.#db
-      .prepare("SELECT * FROM requests WHERE ref = ? ORDER BY reservation")
-      .all(key.ref).map((each) => {
-        const { ref: _, ...request } = intact<CanaryRequest & { ref: string }>(each);
-        return request;
-      });
-    // A gap or another number means that the file was changed. The count can then no longer be trusted.
-    if (requests.length !== used || requests.some((each, index) => each.reservation !== index + 1)) throw new ConnectorError("dependency_failed");
-    return { requests, stopped: stopped === null ? null : isReason(stopped) ? stopped : "scope_revoked" };
+  #admission(row: Row, limit: number, operation: string, now?: number): Reason | null {
+    let forbidden = false;
+    for (const request of this.#history(row)) {
+      if (now !== undefined && now < Date.parse(request.at) - DRIFT_MS) throw new ConnectorError("dependency_failed");
+      if (request.operation === operation && request.status === 403) forbidden = true;
+    }
+    return refusalFor(stopReason(row.stopped), Math.min(limit, row.request_limit), row.used, () => forbidden);
+  }
+
+  *#history(row: Row): IterableIterator<StoredRequest> {
+    let count = 0;
+    for (const stored of this.#db.prepare("SELECT * FROM requests WHERE ref = ? ORDER BY reservation").all(row.ref)) {
+      const request = stored as unknown as StoredRequest;
+      if (request.reservation !== ++count || Object.keys(request).length !== REQUEST_FIELDS.length + 1
+        || request.checksum !== requestChecksum(request)) throw new ConnectorError("dependency_failed");
+      yield request;
+    }
+    if (count !== row.used) throw new ConnectorError("dependency_failed");
   }
 
   #transaction<T>(work: () => T, begin: "BEGIN" | "BEGIN IMMEDIATE" = "BEGIN IMMEDIATE"): T {

@@ -334,3 +334,27 @@ test("the last request of a process that was killed counts, and its record reads
   assert.equal(JSON.stringify(replay().remote.evidence), JSON.stringify(replay().remote.evidence));
   assert.ok(!JSON.stringify([c.remote.evidence, c.look()]).includes(ACCOUNT_ID));
 });
+
+test("preflight and reservation after restart agree on a settled refusal and the shared cap", (t) => {
+  const path = file(t);
+  const raw = config(2);
+  const key = keyOf(raw);
+  const first = opened(t, path);
+  const operation = "workers.settings.get";
+  const other = "accounts.tokens.verify";
+  const at = "2026-01-01T00:00:01Z";
+  first.open(raw, "mock", yes);
+  const reservation = first.reserve(key, 2, operation, at);
+  first.settle(key, reservation, {
+    outcome: "answered", status: 403, bytes: 0, duration_ms: 0, response_digest: null, rate_remaining: null,
+  });
+  first.close();
+  const second = opened(t, path);
+  assert.equal(second.refusal(key, 2, operation), "provider_forbidden");
+  assert.throws(() => second.reserve(key, 2, operation, at), { reason: "provider_forbidden" });
+  assert.equal(second.refusal(key, 2, other), null);
+  assert.equal(second.reserve(key, 2, other, at), 2);
+  assert.equal(second.refusal(key, 2, other), "budget_exhausted");
+  assert.throws(() => second.reserve(key, 2, other, at), { reason: "budget_exhausted" });
+  assert.deepEqual(second.usage(key).requests.map(({ reservation, status }) => [reservation, status]), [[1, 403], [2, null]]);
+});

@@ -419,3 +419,100 @@ test("calls that run at the same time do not mix", async () => {
     assert.equal(reason(result), i % 2 ? "ok" : "resource_not_assigned");
   });
 });
+
+test("a declared final page needs no speculative request", async () => {
+  const { run, transport } = setup((_, index) =>
+    index === 0 ? ok([{ uuid: names[0]! }], { page: 1, total_pages: 1 }) : respond(503, ""));
+  const result = await run(databases({ limit: 10 }), manyContext()) as Answer<"cf_list">;
+  assert.deepEqual([result.status, result.coverage.complete, transport.requests.length], ["ok", true, 1]);
+  assert.deepEqual(result.data?.resources.map((item) => item.ref), ["db-x0"]);
+});
+
+test("a page number that disagrees with the request is a retryable incomplete response", async () => {
+  const { run, transport } = setup((_, index) => ok([{ uuid: names[index]! }], { page: 2, total_count: 1 }));
+  assert.equal(reason(await run(databases({ limit: 10 }), manyContext())), "response_interrupted");
+  assert.equal(transport.requests.length, 3);
+});
+
+test("overlap on the continuation boundary is withheld without another fetch of the old page", async () => {
+  const { run, transport } = setup((_, index) =>
+    index === 0 ? ok([{ uuid: names[0]! }], { page: 1, total_pages: 2 }) :
+      ok([{ uuid: names[0]! }, { uuid: names[1]! }], { page: 2, total_pages: 2 }));
+  const context = manyContext();
+  const first = await run(databases({ limit: 1 }), context) as Answer<"cf_list">;
+  assert.deepEqual(first.data?.resources.map((item) => item.ref), ["db-x0"]);
+  const cursor = first.coverage.nextCursor;
+  assert.ok(cursor);
+  const resumed = await run(databases({ limit: 1, cursor }), context) as Answer<"cf_list">;
+  assert.deepEqual([resumed.status, resumed.coverage.gaps, transport.requests.length], ["partial", ["source_changed"], 2]);
+  assert.deepEqual(resumed.data?.resources.map((item) => item.ref), ["db-x1"]);
+  assert.equal(resumed.coverage.nextCursor, null);
+});
+
+test("a response can tighten rates while another request waits for credentials", async () => {
+  let entered!: () => void;
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { entered = resolve; });
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let calls = 0;
+  const { run, transport } = setup(
+    () => respond(200, JSON.stringify({ success: true, result: WORKER_SETTINGS }), { ratelimit: '"default";r=0;t=60' }),
+    { credentials: { headersFor: async () => {
+      if (++calls === 1) {
+        entered();
+        await held;
+      }
+      return {};
+    } } },
+  );
+  const first = run(summary());
+  await waiting;
+  try {
+    assert.equal(reason(await run(summary())), "ok");
+  } finally {
+    release();
+  }
+  assert.equal(reason(await first), "rate_limited");
+  assert.equal(transport.requests.length, 1);
+});
+
+test("a long provider token that cannot fit in a public continuation leaves the result partial", async () => {
+  const item = { name: "bucket-a" };
+  const ctx = demoContext();
+  const { run, transport } = setup(() => ok({ buckets: [item] }, { cursor: "c".repeat(3500) }));
+  const result = await run({ tool: "cf_list", input: { ...common(), kind: "r2_bucket", page: { limit: 1 } } }, ctx) as Answer<"cf_list">;
+  assert.equal(transport.requests.length, 1);
+  assert.equal(result.status, "partial");
+  assert.ok(result.coverage.gaps.includes("later_pages_missing"));
+  assert.equal(result.coverage.nextCursor, null);
+  assert.equal(result.data?.resources.length, 1);
+});
+
+test("inconsistent final totals remain partial without probing past the declared last page", async () => {
+  const { run, transport } = setup(() => ok([{ uuid: names[0]! }], { page: 1, total_pages: 1, total_count: 2 }));
+  const result = await run(databases({ limit: 10 }), manyContext()) as Answer<"cf_list">;
+  assert.deepEqual([result.status, result.coverage.gaps, transport.requests.length], ["partial", ["source_changed"], 1]);
+});
+
+test("a known rate wait beyond the deadline skips the credential port", async () => {
+  let credentials = 0;
+  const { run, transport } = setup(
+    () => respond(200, JSON.stringify({ success: true, result: WORKER_SETTINGS }), { ratelimit: '"default";r=0;t=60' }),
+    { credentials: { headersFor: async () => {
+      credentials += 1;
+      return {};
+    } } },
+  );
+  assert.equal(reason(await run(summary())), "ok");
+  assert.equal(reason(await run(summary({ deadlineMs: 1_000 }))), "rate_limited");
+  assert.equal(credentials, 1);
+  assert.equal(transport.requests.length, 1);
+});
+
+test("a declared page count changing during traversal leaves coverage partial", async () => {
+  const { run, transport } = setup((_, index) =>
+    ok(index < 2 ? [{ uuid: names[index]! }] : [], { page: index + 1, total_pages: index === 0 ? 3 : 2 }));
+  const result = await run(databases({ limit: 10 }), manyContext()) as Answer<"cf_list">;
+  assert.deepEqual([result.status, result.coverage.gaps, transport.requests.length], ["partial", ["source_changed"], 2]);
+  assert.deepEqual(result.data?.resources.map((item) => item.ref), ["db-x0", "db-x1"]);
+});

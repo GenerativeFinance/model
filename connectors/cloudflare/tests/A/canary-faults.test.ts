@@ -234,11 +234,21 @@ test("cancellation before reservation spends nothing; expiry during reservation 
 test("dispatch consumes only the atomic reservation and keeps the preflight read independent", async (t) => {
   const raw = config(1);
   let inspections = 0;
+  let histories = 0;
+  let reservations = 0;
   let sent = 0;
   class MeasuredLedger extends SqliteCanaryLedger {
-    override usage(key: CanaryKey) {
+    override refusal(key: CanaryKey, limit: number, operation: string) {
       inspections += 1;
+      return super.refusal(key, limit, operation);
+    }
+    override usage(key: CanaryKey) {
+      histories += 1;
       return super.usage(key);
+    }
+    override reserve(key: CanaryKey, limit: number, operation: string, at: string) {
+      reservations += 1;
+      return super.reserve(key, limit, operation, at);
     }
   }
   const ledger = new MeasuredLedger(place(t));
@@ -251,8 +261,9 @@ test("dispatch consumes only the atomic reservation and keeps the preflight read
   const answer = await remote.send(request, new AbortController().signal);
   for await (const _ of answer.body) { /* settle */ }
   await assert.rejects(remote.send(request, new AbortController().signal), { reason: "budget_exhausted" });
-  assert.deepEqual([inspections, sent], [1, 1]);
+  assert.deepEqual([inspections, histories, reservations, sent], [1, 0, 2, 1]);
   assert.equal(remote.evidence.requests.length, 1);
+  assert.equal(histories, 1);
 });
 
 test("the checklist for the owner names exactly what the template asks for", () => {
