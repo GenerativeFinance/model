@@ -260,6 +260,8 @@ class Supervisor:
         return record
 
     def _check(self, run: RedeemedRun, manifest: bytes) -> Checked:
+        if (self._source.repo, self._source.base_sha) != (run.grant.repo, run.grant.base_sha):
+            raise Denied("revision_mismatch")
         if sha256_hex(manifest) != run.ticket["test_manifest_digest"]:
             raise Denied("test_manifest_mismatch")
         try:

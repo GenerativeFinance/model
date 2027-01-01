@@ -128,6 +128,19 @@ def test_a_proven_gain_is_proposed_and_the_next_must_beat_it() -> None:
     assert {d.fallback_digest for d in both.domains} == {BASE}
 
 
+def test_trial_scope_requires_material_gain_and_retains_other_domains() -> None:
+    lexical = candidate("lexical_retrieval")
+    outcome = decide_portfolio(BASELINE, (lexical,), LIMITS, decision_id="d1", now=NOW, eligible=("research",))
+    assert {d.domain for d in outcome.domains if d.proposed == "lexical_retrieval"} == {"research"}
+    assert "outside_trial_domain" in reasons(outcome, "lexical_retrieval", "exact_money")
+    assert outcome.effective is False
+
+    lexical.results["research"] = paired(BASE, lexical.manifest_digest, minimum_gain_bps=2000, gain_bps=1500)
+    outcome = decide_portfolio(BASELINE, (lexical,), LIMITS, decision_id="d1", now=NOW, eligible=("research",))
+    assert reasons(outcome, "lexical_retrieval") == ("no_proven_gain",)
+    assert {d.proposed for d in outcome.domains} == {"deterministic_lookup"}
+
+
 def other(**over: Any) -> dict[Domain, PairedResult]:
     """Useful for research. `refusal` gets the given result."""
     name = H("lexical_retrieval")

@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import factories
-import pytest
 from harness import FIXTURE_AUTHOR, MANIFEST, Clock, Harness, diff, make_task
 
 from gefi_model.adapters.github.forge import ForgeGrant, GitHubForge, NamedReviewer
@@ -122,6 +121,8 @@ class Workflow:
 
 
 def refused(code: str, action, *arguments, **named) -> None:  # type: ignore[no-untyped-def]
+    import pytest
+
     with pytest.raises(GefiModelError) as error:
         action(*arguments, **named)
     assert error.value.code == code

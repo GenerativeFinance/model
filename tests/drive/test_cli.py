@@ -5,13 +5,16 @@ from __future__ import annotations
 import io
 import json
 import sqlite3
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
-from knowledge_support import GUARD, right
+from knowledge_support import GUARD, FakeClock, right
 
+from gefi_model.adapters.drive.index import DriveIndex
 from gefi_model.cli import main
+from gefi_model.knowledge.research import ResearchStore
 
 FIXTURE = Path(__file__).parent / "fixture"
 POLICY = {
@@ -51,7 +54,12 @@ def grants(path: Path) -> str:
     return str(path)
 
 
-def test_dry_run_then_rights_then_import(home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_dry_run_then_rights_then_import(
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = FakeClock()
+    monkeypatch.setattr("gefi_model.adapters.drive.cli.ResearchStore", partial(ResearchStore, clock=clock))
+    monkeypatch.setattr("gefi_model.adapters.drive.cli.DriveIndex", partial(DriveIndex, clock=clock))
     code, shown = run(capsys, *SYNC, "--dry-run")
     assert (code, shown["dry_run"], shown["integration"]) == (0, True, "mock")
     assert "fixture-note" not in json.dumps(shown)

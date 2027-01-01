@@ -25,6 +25,21 @@ class TimedBook(ChainStore):
         with self.connect() as conn:
             return self._now(conn)
 
+    def _note_time(self, conn: sqlite3.Connection, now: int) -> None:
+        seq, previous = self.last(conn)
+        self.add(conn, {"contract": TIME, "seq": seq + 1, "previous": previous, "at": stamp(now)})
+
+    def _checked_at(self, conn: sqlite3.Connection, end: str | None) -> int | None:
+        """Check expiry under the write lock and retain any newly observed expiry."""
+        if end is None:
+            return None
+        cutoff = int(parse_timestamp(end).timestamp())
+        newest = self._newest(conn) or 0
+        now = max(newest, int(self.clock()))
+        if newest < cutoff <= now:
+            self._note_time(conn, now)
+        return now if now < cutoff else None
+
     def decided(self, answer: Callable[[int], Any], now: int) -> None:
         """Note the time of an answer, if it is in no entry and time alone changed it.
 
@@ -36,5 +51,4 @@ class TimedBook(ChainStore):
             return
         with self.write() as conn:
             if (self._newest(conn) or 0) < now:
-                seq, previous = self.last(conn)
-                self.add(conn, {"contract": TIME, "seq": seq + 1, "previous": previous, "at": stamp(now)})
+                self._note_time(conn, now)

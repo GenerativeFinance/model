@@ -55,6 +55,32 @@ slice to have sufficient data and stay within bounds. A signed asset, region or 
 that is diluted in the aggregate. Feature buckets and regimes are inputs while the monitor detects changes in their
 distribution. It does not infer a cause or estimate the behavior of an untracked population.
 
+### Enhanced forecast reliability
+
+Set `Cohort.reliability` in a newly signed policy and bind a new grant to its digest to enable these controls.
+Set the expected forecast count and per-half sample floor separately for each tracked cohort. Existing policies
+and receipts without this field retain their original wire representation and digest.
+
+| Additional signal | Denominator or boundary |
+| --- | --- |
+| Forecast arrival shortfall | Forecasts below expected volume, divided by the signed expected count |
+| Label shortfall | Eligible predictions lacking a fresh, available label, divided by eligible predictions |
+| Abstention | Forecasts with fresh feature data and an absent probability, divided by received forecasts |
+| Brier score | Mean squared probability error among scored outcomes, in basis points |
+| Within-window regime transition | Total variation between the first and second halves of the forecast window, each normalized over fresh regime observations |
+
+Enhanced policies score only forecasts with a reported feature bucket, a probability and fresh feature and label
+evidence. The missing-input count tracks absent feature buckets. Explicit abstentions can still receive labels.
+A regime break can breach even when the pooled histogram matches the reference. If either half misses its sample
+floor, the transition is unknown. The half-window comparison measures distribution change and has no inferred
+cause or forecast of future change.
+
+`reliability.status` summarizes predictive quality. It is unknown when evidence is stale, coverage breaches its
+approved limits, or there are too few scored outcomes or negatives. A known operational issue such as a label
+outage or regime break can still produce a degraded overall verdict. A source rights denial withholds the entire
+receipt, including on replay. A late release or admitted correction can change the next receipt for a closed
+window. All earlier receipts retain the scores and timestamps published at their original evidence cutoff.
+
 ## Shadow operator drill
 
 Use a private working directory outside the Git tree. Run these synthetic checks from the model checkout.
@@ -85,10 +111,52 @@ PYTHONPATH=tests uv run python tests/isolation/benchmark_specialist_monitoring.p
 
 This adapter uses the existing operations SQLite durability, event-chain and broker authority primitives.
 Shadow state is kept separately from the standard operations backup set. The caller must retain its independent
-checkpoints and manage the shadow DB's backups. The default worktree remains free of runtime state. Reverting the
-introducing commit removes the adapter without a migration to the existing authority or operations databases.
+checkpoints and manage the shadow DB's backups. The default worktree remains free of runtime state.
 
-## Measured synthetic run
+### Deterioration and rollback drill
+
+```bash
+PYTHONPATH=tests uv run python tests/isolation/benchmark_specialist_deterioration.py --predictions-per-window 10000
+```
+
+The drill exercises six windows and reevaluates the closed window with delayed and revised labels. It checks a
+stable control, a volatility-regime break hidden in pooled statistics, minority-market deterioration, missing and
+revised labels, a forecast outage and recovered metrics. The drill verifies the reviewed fallback proposal, alert
+cooldown and independent reinstatement requirement. It reopens against the independently retained heads and
+requires the same receipt with no second alert. Clock rollback, revoked evidence and a restored older database
+must each withhold a result and leave the monitoring head intact.
+
+For operator rollback, retain the latest verified monitoring and authority heads outside the backup. Keep the
+current state and receipts for review, confirm the compatibility of the artifact that will read them, and
+reapprove the exact fallback evidence against the current rights and grant. A binary predating the enhanced
+fields may refuse enhanced policies or receipts. Reopening historical state still requires the retained
+checkpoints. The drill tests proposal, replay and refusal behavior inside the monitor. Applying a route change
+or reinstating the original route remains a separate human-reviewed operation.
+
+## Measured synthetic runs
+
+The enhanced drill on Linux x86-64 and Python 3.12.14 recorded 114,000 observation revisions across six windows
+and eight decisions. Each full window held 10,000 forecasts. The outage window held 2,000, and one full window
+received 10,000 corrected outcomes.
+
+| Enhanced drill measure | Result |
+| --- | ---: |
+| Decision latency, median / P95 of 8 decisions | 317.69 / 359.27 ms |
+| Detection delay from first affected fixture event, regime break / minority deterioration / outage | 29 / 59 / 59 synthetic seconds |
+| Revised scores visible after admission | Same synthetic second, at the next evaluation |
+| Degraded / healthy decisions | 5 / 3 |
+| Persisted alerts / false alerts | 2 / 0 of 3 healthy fixture decisions |
+| Verified reopen / receipt replay | 1,504.64 / 303.41 ms |
+| Peak process RSS / shadow database | 57.57 / 73.48 MiB |
+
+After label arrival, the Brier score was 100 bps. The corrected label revision raised it to 8,100 bps and raised
+the calibration error to 9,000 bps. The affected minority cohort scored 8,100 bps on Brier and had a 100% false
+positive rate while the pooled error rate stayed at 12% in the focused regression. The outage and delayed-label
+receipts carried unknown forecast reliability. Replayed decisions repeated zero alerts. These results describe
+the deterministic fixtures. Estimating operational false-alert rates and forecasting reliability requires
+representative, independently approved outcomes.
+
+### Original monitor drill
 
 Linux x86-64, Python 3.12.14. Five windows held 50,000 forecasts and 50,000 outcomes in total. The run shared the
 machine with repository checks.

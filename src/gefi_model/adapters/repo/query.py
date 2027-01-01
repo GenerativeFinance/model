@@ -48,6 +48,19 @@ _NO_USE = re.compile(rb"\s*(import\b|from\b|//|\*|#)")
 _SCRIPT = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 
 
+def import_bindings(kind: str, names: str | None, specifier: str | None) -> list[tuple[str, str]]:
+    """Normalize bindings from a resolved import, including Rust syntax omitted by the indexer."""
+    pairs = [(str(original), str(local)) for original, local in json.loads(names or "[]")]
+    if kind != "use":
+        return pairs
+    target = specifier or ""
+    aliases = dict(re.findall(r"(\w+) as (\w+)", target))
+    bindings = [(original, aliases.get(original, local)) for original, local in pairs]
+    if target.endswith("::*"):
+        bindings.append(("*", "*"))
+    return bindings
+
+
 class QueryError(GefiModelError):
     """The question names something the index does not hold."""
 
@@ -229,17 +242,36 @@ class Index:
         found.sort(key=lambda s: (-s.score, s.path, s.start))
         return found[:limit]
 
-    def symbols(self, name: str, limit: int = 50) -> list[Span]:
+    def symbols(self, name: str, limit: int = 50, *, path: str | None = None) -> list[Span]:
         """Definitions with exactly this name, canonical code first."""
+        leaf = name.rsplit(".", 1)[-1].rsplit("::", 1)[-1]
         rows = self.db.execute(
-            'SELECT f.path,f.blob,s.start,s."end",s.qualname,s.kind,f.class,f.test,s.exported,s.name FROM symbols s '
-            "JOIN files f ON f.id=s.file WHERE s.name=? COLLATE NOCASE OR s.qualname=?",
-            (name.rsplit(".", 1)[-1].rsplit("::", 1)[-1], name),
+            'SELECT f.path,f.blob,s.start,s."end",s.qualname,s.kind,f.class,f.test,s.exported,s.name FROM symbols s '  # noqa: S608 - fixed clauses, all inputs bound
+            "JOIN files f ON f.id=s.file WHERE (s.name=? COLLATE NOCASE OR s.qualname=?)"
+            + (" AND f.path=?" if path is not None else ""),
+            (leaf, name) if path is None else (leaf, name, path),
         ).fetchall()
         qualified = "." in name or "::" in name
         rows = [r for r in rows if not qualified or r[4] == name]
-        rows.sort(key=lambda r: (r[9] != name.rsplit(".", 1)[-1], -PRIOR[r[6]], r[7], not r[8], r[0], r[2]))
+        rows.sort(key=lambda r: (r[9] != leaf, -PRIOR[r[6]], r[7], not r[8], r[0], r[2]))
         return [Span(r[0], r[1], r[2], r[3], r[4], r[5], r[6], 1.0, ("symbol",)) for r in rows[:limit]]
+
+    def test_symbol(self, path: str, test_id: str) -> Span | None:
+        """A unique indexed definition for a runner's test identity in this file."""
+        name = test_id.partition("[")[0]
+        if path.endswith(".py"):
+            prefix, sep, rest = name.partition("::")
+            if sep:
+                if prefix not in (path, path.removeprefix("platform/")):
+                    return None
+                name = rest.replace("::", ".")
+            else:
+                module = posixpath.basename(path).removesuffix(".py")
+                name = name.removeprefix(module + ".")
+        found = [s for s in self.symbols(name, path=path) if s.name == name]
+        if not found and "." not in name and "::" not in name:
+            found = [s for s in self.symbols(name, path=path) if s.name.rsplit(".", 1)[-1] == name]
+        return found[0] if len(found) == 1 else None
 
     def enclosing(self, path: str, line: int) -> Span | None:
         """The smallest symbol that contains the line."""
@@ -293,14 +325,14 @@ class Index:
         if self.db.execute("SELECT 1 FROM files WHERE path=?", (path,)).fetchone():
             if not name:
                 return [(path, None, 1)]
-            spans = [s for s in self.symbols(name) if s.path == path]
+            spans = self.symbols(name, path=path)
         else:
             spans = self.symbols(target)
             best_place = max((PRIOR[s.place] for s in spans), default=0)
             spans = [s for s in spans if PRIOR[s.place] == best_place]
-            if len({s.path for s in spans}) > 1:
-                listed = ", ".join(f"{s.path}#{s.name}" for s in spans[:8])
-                raise QueryError("target_ambiguous", listed)
+        if len({(s.path, s.name) for s in spans}) > 1:
+            listed = ", ".join(f"{s.path}#{s.name}" for s in spans[:8])
+            raise QueryError("target_ambiguous", listed)
         if not spans:
             raise QueryError("target_unknown", target)
         return [(spans[0].path, spans[0].name, spans[0].start)]
@@ -342,7 +374,8 @@ class Index:
             ):
                 holder = self.enclosing(path, number)
                 key = holder.name if holder else None
-                if key != skip:
+                same_named_definition = holder and holder.start == number and holder.name.rsplit(".", 1)[-1] == name
+                if key != skip and not (skip is not None and same_named_definition):
                     out.setdefault(key, number)
         return list(out.items())
 
@@ -387,9 +420,7 @@ class Index:
                 if symbol is None or (uid or "").split("#")[-1].rsplit("@", 1)[0] == symbol:
                     out.append((src, caller.split("#", 1)[1].rsplit("@", 1)[0] if caller else None, line, "call", 0))
             elif kind in ("import", "require", "reexport", "use", "mod", "dynamic-import"):
-                pairs = json.loads(names) if names else []
-                if kind == "use" and (given := dict(re.findall(r"(\w+) as (\w+)", target or ""))):
-                    pairs = [[there, given.get(there, here)] for there, here in pairs]
+                pairs = import_bindings(kind, names, target)
                 if symbol is None:
                     out.append((src, None, line, kind, 0 if first or kind == "reexport" else 2))
                     continue

@@ -28,14 +28,14 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
 |---|---|
 | One writer per path | A lease covers the plan's writable paths. Overlap is refused across tasks and processes, ignoring case |
 | No stale writer | Each lease has a new, higher fencing token, checked on every call and again when a result returns |
-| No command runs twice | An operation is committed as started before it runs. After a crash it becomes `interrupted`. A retry is a new, counted attempt |
+| Counted execution | An operation is committed as started before it runs. After a crash it becomes `interrupted`. A retry is a new, counted attempt |
 | Approvals bind exact bytes | Authorization names the plan and test manifest. The decision names the packet, and through it the patch and base |
 | No self-review | Writer, evaluator and operator must have different names |
 | No patch steers its own tests | A protected test, or a file that decides how tests run (`conftest.py`, `package.json`, `vitest.config.ts`), is refused. The authorized plan can name such a file exactly; a folder is not enough. The list has gaps, see [independent tests](#independent-tests) |
 | Tamper evidence | Events form a hash chain, and so do all changes of rows. Documents are stored under their digest |
 | Nothing leaves on unexplained state | Tests, model questions, connector calls and forge calls need one successful check of the whole journal in this process |
 | No GitHub writes by any command | What the commands use can only send GET requests to one host, and accepts no credential |
-| No duplicate effects | A branch, commit, draft or notice has a key made of the task and the packet. It is recorded before it is sent, and the forge is asked before it is sent again |
+| No automatic repeat after possible dispatch | The journal reserves each branch, commit, draft or notice under a stable key. A restart can adopt an exact effect confirmed by the forge. An uncertain effect stays blocked |
 | No merge or approval | `ports.Forge` has no method for it, nor for marking ready, deleting or rewriting history |
 | No infrastructure change | The capability enum has reading and planning only. The connector's own policy decides each call again |
 
@@ -49,6 +49,8 @@ From any active state a task can also end as `cancelled`, `timed_out`, `supersed
   trusts the file in between, which only this user can write.
 - **Exactly-once effects.** A command that was running during a crash may have finished. The controller does not know, so
   it reports the attempt as interrupted and does not count it as a pass.
+- **Remote state.** GitHub and the journal commit independently. A competing remote change can occur after the final
+  read or while a request is in flight. If the forge cannot confirm a possible write, an operator must investigate.
 - **Containment.** The controller trusts the executor's report about isolation and shows it. It does not check it.
 
 ## The journal and its history
@@ -85,8 +87,9 @@ uv run gefi-model task void --operator alice --reason "restored the backup of Mo
 
 This withdraws every permit, removes every lease, makes every authorization too old to count, and moves the fencing tokens
 past any that the lost part gave out. Teams, handoffs and opinions stay, because they limit a task. Each open task gets an
-event that says so. Authorize a plan again to go on. An effect that was `started` or `unknown` stays so and is never sent
-again by itself. Taking over an older journal does the same.
+event that says so. Authorize a plan again to go on. An effect marked `dispatching` or `in_doubt` stays blocked until
+the forge confirms it. Legacy `started` effects follow the same rule because their dispatch status is ambiguous.
+Taking over an older journal also withdraws permissions.
 
 **Time.** The latest time that the journal saw is kept even if the request is refused. So a clock that steps back does not
 revive what expired.
@@ -143,6 +146,10 @@ program that passes a token and the grant. The adapter then sends only what is i
   no such answer and is refused, until an owner decides how an App proves its name.
 - `publish` moves the branch only while the pull request is open, a draft and on the permitted base. The permit is read once
   more right before that. After a lost answer a commit counts as ours only if its files are exactly the reviewed ones.
+- Pass `read_source` to `PublicationDesk.publish` for tasks submitted with a GitHub intake snapshot. The callback must
+  read a fresh snapshot through the intake port. The controller verifies the snapshot, base and expected publication head
+  and checks that the effect reservation and permit still allow the write at each adapter mutation. The resulting commit must contain
+  the reviewed change, and the draft must identify that exact head.
 - The grant's end is checked before every write, also in the middle of a commit. The number of writes counts for one running
   program: a restart counts anew.
 - The repository's number is read again before every write that somebody can see. If the name now leads to another repository, the
@@ -151,7 +158,10 @@ program that passes a token and the grant. The adapter then sends only what is i
 - The grant names each reviewer by login and by the number of the account. A login that somebody else took over does not count.
 - Only a review by a person whom the grant names can ask for a revision or count as an approval. A grant without reviewers is
   valid, and then nobody's review counts.
-- A write is sent once. If the answer is lost, `publish` asks what happened before it sends anything again.
+- An effect that only reached `reserved` can be attempted again after its reservation expires. The controller records
+  `dispatching` before calling the forge. From that point, recovery reads remote state and records a matching result if
+  it can confirm one. If it cannot, `publication_in_doubt` calls for operator review. Preserve the journal and capture the
+  remote branch, commit, draft and notice identities before deciding how to proceed.
 - The branch name comes from the task, and GitHub makes a branch only once. So two controllers cannot open two drafts for one
   task. Leases on paths exist only inside one journal.
 - `attention` lists a branch of the workflow that has no known task, or whose task ended.
@@ -188,11 +198,51 @@ The receipt (`pull-feedback.v2`) names the policy, the commit, and for each requ
 - Of each named person the last opinion about this commit counts, by the number of the account. A comment changes nothing.
   A dismissed review ends an opinion, and an earlier one does not return.
 - The pull request is read again at the end. If it was closed, redirected or got another commit, nothing is kept.
-- One reading of a draft with one workflow and one page of checks takes 14 requests, 9 of them for checks and reviews. Each
-  further workflow adds one, and each further 100 checks or jobs add one.
+- Each additional workflow and page of checks or jobs adds provider reads. The rehearsal below counts all calls for a
+  complete run, including fresh source, commit and check verification.
+
+A published task uses `PublicationDesk.accept(task_id, operator=..., packet_digest=..., head_sha=...,
+feedback_digest=..., reason=..., read_source=...)`. The operator must differ from the patch author and replay reviewer.
+Acceptance requires a currently approved review from a named forge reviewer on the exact head, all required checks
+passed, and a fresh observation matching the displayed feedback. The observation binds the required check run identities
+and the latest named review identities. If the source, commit, review or check identity changes, refresh the evidence
+and review it before deciding. Older feedback documents can still be read. They need a fresh observation before use for
+acceptance. This decision records a local journal event. GitHub keeps its draft and its independently managed review state.
 
 The shapes of the answers were compared once with GitHub's answers about a public commit of this repository, read without the
 adapter. How GitHub lists jobs that a partial repeat left out was not seen. If they are absent, the check is `missing`.
+
+## Supervised repair with publication recovery
+
+```bash
+PYTHONPATH=tests uv run python tests/controller_rehearsal.py --replays 5
+```
+
+After installing the wheel in a separate environment, run the same fixture from a temporary directory with
+`PYTHONPATH=/path/to/checkout/tests /path/to/clean/bin/python /path/to/checkout/tests/controller_rehearsal.py --replays 2`.
+Only the fixture helpers come from the checkout. The controller comes from the installed wheel.
+
+The rehearsal uses mock GitHub APIs and a temporary bare Git repository. It acquires a versioned issue snapshot,
+plans a one-file repair, tests and replays the reviewed patch, starts draft publication, and drops the draft response.
+A new controller instance reconciles the draft, reads the required check and named review on the repaired commit, and
+records a separate operator decision. It verifies the journal at each of the nine lifecycle stages and checks that repeated
+publication and acceptance leave one branch, one repair commit and one draft.
+
+Five synthetic runs in the Linux Cloud container had identical evidence. Median wall time was 1,295 ms (range 1,072–1,653 ms)
+and peak process RSS was 43.1 MiB. Each run recorded 24 task events, 224 mock REST reads and six mock REST writes. Wall time
+includes a lost acknowledgement and repeat calls. The benchmark exercises local Git and SQLite. Live provider quotas,
+network latency and runtime resource use remain unmeasured. The fixture commit is `31f36c7bdba7e440c2dfe8bedf348ef11c196f05`,
+the packet is `325ecb657f265d9b43a20b3def20aec8915facaf58263ac1a37d689e41605707`, and the verified journal head is
+`e14c0c1e4963992c74066314831d02c745349fd1060c7e89b282d5cc09548411`.
+
+Before a real pilot, an owner must approve a dedicated test repository and scoped credentials, name the exact workflows
+and provenance required for CI, and authorize an isolated machine and inference runtime (#10 and #13). An independent
+fixture custodian must freeze the failure and passing tests ahead of the candidate. A reviewer must verify the protected
+runner and exact repair commit (#162), and a named operator must decide from the verified packet. Preserve the journal
+checkpoint externally and rehearse restore, permission withdrawal and ambiguous write reconciliation with the repository
+owner. The rehearsal reports `identity_not_authenticated`, `mock_component`, `no_model`, `isolation_not_enforced` and
+`independence_unknown`. The controller uses the attempt and fence concepts in the pinned GeFi durable job contract.
+[GeFi durable job contract](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/apps/api/src/durable-jobs.ts#L12-L25)
 
 ## Specialists that work together
 
@@ -459,6 +509,54 @@ synthetic repair defect, records a failed check on the first draft commit, check
 before human review. Keep the report with the wheel hash and tested revision. It contains timings, counts, synthetic
 commit identities and readiness reasons. It excludes the authorization token and the answer payload.
 
+#### GF-M38 scorecard replay
+
+The [advanced inference scorecard](https://github.com/GenerativeFinance/model/pull/314) selects the pinned
+deterministic tool for amounts and retrieval as the controlled comparison for explanations. The wheel smoke
+checks the exact six monthly postings and verifies the amount's currency, period and precision, the citation's
+source scope and quote offsets, and the links from calculation and explanation to delivered answer. An answer
+with a one-cent error falls back to the same deterministic receipt with no explanation. Withdrawal of the
+required source stops before calculation or inference. A repeated request returns the public receipt without a
+new attempt. The explained run uses one calculation, one scripted generation and 39 fixture tokens. Actual
+cost and independently accepted tasks remain unknown. The declared cost check counts failed effort, review and
+energy, keeps the denominator undefined at zero acceptances and records unmeasured energy as missing.
+
+To run the scorecard and pinned product checks together, use a locked wheel build and a new environment outside
+the checkout. Set `scorecard` to the archived JSON from PR #314 and `product` to a read-only GeFi clone that
+contains commit `a81d26931d59006789e1157a0260df00c39da205`.
+
+```bash
+checkout="$PWD"
+scratch="$(mktemp -d)"
+uv lock --check
+uv build --wheel --out-dir "$scratch/dist"
+uv export --locked --no-dev --no-emit-project --no-hashes -o "$scratch/requirements.txt"
+uv venv "$scratch/clean"
+uv pip install --python "$scratch/clean/bin/python" -r "$scratch/requirements.txt" "$scratch"/dist/*.whl
+cd "$scratch"
+clean/bin/python -I "$checkout/tests/integration/wheel_rehearsal.py" clean/bin/gefi-model \
+  --scorecard "$scorecard" --product "$product" --wheel dist/*.whl > gf-m38-rehearsal.json
+```
+
+The optional checks verify the installed package against the wheel, bind the original scorecard SHA-256
+`4b8658dfb334377fec202b28fecb5069ea4a64a63a4f10a73e61f4c272c9444c`, and replay the GeFi cash and runway
+source blobs at the exact pin. The fixture closes at USD -2,200.00 on 2026-06-30 and crosses zero on
+2026-05-31 within the modeled projection. The pinned kernel and the installed reference agree on the full
+numeric projection. The two kernel-specific metadata fields are verified separately. The kernel reports
+`not_run` for the experiment and `unsupported_complete_workload` for assurance. Its numerical replay uses the
+same invented inputs as the wheel. [Pinned runway kernel](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/services/quant-engine/gefi_quant/runway.py)
+
+To recreate the scorecard in another environment, use the commands at its producer revision
+`bf7efb2562eeda126b4f546ceb18a0da20b502ca`. Supply the independently recorded digest of the local run via
+`--scorecard-sha256` because timings change the bytes. The smoke records that report as a regeneration.
+[Scorecard reproduction commands](https://github.com/GenerativeFinance/model/blob/bf7efb2562eeda126b4f546ceb18a0da20b502ca/experiments/capacity/advanced-inference.md#reproduce)
+
+The first approved run still needs a reviewed product engine and workload, current rights for the data and model,
+the exact runtime on an approved measured host, and operator authorization. Independent review needs a
+custodian-controlled benchmark with paired tool and retrieval comparisons, frozen acceptance thresholds and a
+reviewed cost per accepted task. That cost requires measured energy and reviewer time and includes failed
+attempts. The wheel replay keeps live selection disabled. [GF-M38 qualification dossier](../eval/GF-M38-DOSSIER.md)
+
 | Owner | Evidence or integration needed |
 | --- | --- |
 | Operator | Name the exact model profile, host, tenant, protocol and code revision in `subject.json`. Approve the measurement and its budget. Connect the real CLI backend and verify each receipt with its producer. |
@@ -682,3 +780,73 @@ For a reproducible timing run from an installed wheel, run `python /path/to/test
 using the wheel environment from outside the repository. It includes canonical reply serialization. Its cold path
 starts with fixture ports already loaded and an empty controller cache. Its replay path rechecks the synthetic
 grant. It reports 1,000 calls per path, p50, p95 and mock port counts.
+
+#### Platform chart envelope v1
+
+Send [`gefi.model.chart-explain-request.v1`](../schemas/chart-explain-request.v1.schema.json) to
+`ChartWorkflow.run_platform(actor, request)` when the platform needs drill-through links. The caller supplies the
+actor from its authenticated session. Keep the requested model version, origin and view digest pinned through
+selection, evidence lookup, scoring and presentation. Read-only calls to `run` and `explain-chart` without
+`--platform` still return `gefi.model.chart-explain-reply.v1`.
+
+The [`gefi.model.chart-platform-reply.v1`](../schemas/chart-platform-reply.v1.schema.json) envelope embeds that reply
+under `reply`. Each `locations` entry matches one `reply.evidence` item by both `ref` and `evidence_id`, in the same
+order. The relative `locator` comes from the independently pinned evidence record. Resolve it only inside that
+citation's `source` digest. Private providers must issue relative, approved locators with no credentials, data
+values or private storage paths. A `missing` highlight has no locator. Refusals and clarifications carry an empty
+`locations` array. The envelope grants no new access or capability.
+
+[Synthetic request](../pilots/families/chart-platform/chart-platform-request.v1.json) ·
+[Answered envelope](../pilots/families/chart-platform/chart-platform-reply.v1.json) ·
+[Denied envelope](../pilots/families/chart-platform/chart-platform-denied.v1.json)
+
+The chart conformance harness runs the repository index over a disposable Git catalogue of invented data. It sends
+those exact cells through `inference chart-route` and `eval chart`, then passes the bound verdict and claims through
+the controller. It works through published commands and the `ChartPorts` protocol. Regression tests also attach the
+signed study authority from the isolation test fixture to the exact indexed dataset generation. They revoke it after
+verification and after a cached answer. Both cases withhold all data and locations. Clean-wheel replay uses a test
+host and synthetic grants. It also checks that the actual capability command keeps every row disabled.
+
+| Recording | Covered operation | Boundary |
+| --- | --- | --- |
+| GF-M04 | Six-month versus 18-month yield difference in basis points | Maturity is the ordering dimension |
+| GF-M38 | Dated cash difference in exact USD minor units | Missing March cash remains null |
+| GF-M53 | Quote a recorded observation in an invented false-breakout window | Unresolved pattern questions receive clarification |
+| GF-M55 | Compare two method readings on a categorical axis | The difference supplies no causal or forecast claim |
+| GF-M89 | Quote an implied volatility with explicit synthetic strike and maturity coordinates | Price direction and unqualified forecasts stay disabled |
+
+From the model checkout, run the wheel demonstration using only the two replay scripts in a fresh directory.
+
+```bash
+scratch="$(mktemp -d)"
+uv lock --check
+uv build --wheel --out-dir "$scratch/dist"
+uv export --locked --no-dev --no-emit-project --no-hashes -o "$scratch/requirements.txt"
+uv venv "$scratch/clean"
+uv pip install --python "$scratch/clean/bin/python" -r "$scratch/requirements.txt" "$scratch"/dist/*.whl
+mkdir -p "$scratch/replay/integration"
+cp tests/integration/chart_platform_*.py "$scratch/replay/integration/"
+cd "$scratch/replay"
+env -u PYTHONPATH ../clean/bin/python -m integration.chart_platform_replay --require-wheel --repetitions 20
+```
+
+Add `--examples /absolute/path` to write the sample envelopes. Add `--product /absolute/path/to/gefi` for a separate
+read-only audit of `e62af91fd9ab877c823b44fadaacdde7d2f4d2b1`. That audit checks an exact cell and source in each of
+the five public recordings and reports the catalogue coverage. They are version-unattested recordings. No model
+version or live authority is inferred from the presence of exact cells. The optional audit does not change the product
+pin used elsewhere. The installed conformance report records cold and replay latency, stage counts, peak RSS and zero
+model tokens. Real cost and qualification remain unavailable. [GeFi chart index at the audited revision](https://github.com/GenerativeFinance/gefi/blob/e62af91fd9ab877c823b44fadaacdde7d2f4d2b1/platform/apps/web/src/lib/site/model-charts/index.ts#L169-L183)
+
+Production still needs a version-attested chart resolver with complete selected-cell lineage from #261, a signed-in
+product actor with current #262 rights bound to that exact source and dataset, and reviewed #259 and #260 host
+adapters. The #260 adapter must map each supported intent and operation to an independently bound plan, preserve the
+verifier's evidence and uncertainty, and issue receipts for the exact published claims. The offline mapping covers only
+an observation and a two-cell difference. Additional pattern conclusions need #264 and independent labels. A
+volatility surface needs approved coordinates and units. Review and capability decisions stay separate under #276.
+
+## Commercial platform read envelopes
+
+The versioned read boundary reuses the chart workflow and current scientific status. It projects cited
+research, capability states and scoped evaluation evidence through host-owned authority and read adapters.
+See the [integration handoff](../pilots/families/platform-read/README.md) for wire examples, exact product
+bindings, display rules and the installed-wheel rehearsal.

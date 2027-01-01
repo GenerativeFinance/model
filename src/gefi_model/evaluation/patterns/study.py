@@ -83,16 +83,10 @@ def _features(plan: Plan, tape: Tape, bars: dict[int, Bar]) -> dict[int, Feature
     for bar in tape.bars:
         votes = []
         for detector in detectors:
-            emitted = detector.push(bar)
-            votes.append(
-                _sign(
-                    sum(
-                        (1 if event.direction == "up" else -1 if event.direction == "down" else 0)
-                        for event in emitted
-                        if event.kind == plan.family
-                    )
-                )
-            )
+            directions = tuple(event.direction for event in detector.push(bar) if event.kind == plan.family)
+            vote = _sign(directions.count("up") - directions.count("down"))
+            # A neutral event (for example volatility clustering) carries information distinct from absence.
+            votes.append(vote or (2 if directions else 0))
         if bar.slot % plan.stride or bar.slot >= plan.stop_test:
             continue
         past = [bars.get(index) for index in range(bar.slot - lag, bar.slot)]
@@ -230,6 +224,9 @@ class Arm:
     squared_error: int = 0
     calibration: list[int] = field(default_factory=lambda: [0] * 10)
     gross: int = 0
+    costed: int = 0
+    executed_gross: int = 0
+    borrow_refusals: int = 0
     net: int = 0
     turnover: int = 0
     equity: int = PPM
@@ -245,6 +242,7 @@ class Arm:
         outcome: Outcome,
         *,
         pnl: int | None,
+        executed: int,
         brier: int,
         baseline: tuple[int | None, int],
         slot: int,
@@ -258,20 +256,24 @@ class Arm:
         self.paired_brier.append((slot // stride, baseline[1] - brier))
         if pnl is None:
             return
+        self.costed += 1
+        self.executed_gross += executed * outcome.gross
+        self.borrow_refusals += call.stance < 0 and not executed
         self.net += pnl
         if baseline[0] is not None:
             self.paired_net.append((slot // stride, pnl - baseline[0]))
         if not self.exhausted:
-            self.turnover += 2 * abs(call.stance)
+            self.turnover += 2 * abs(executed)
             self.equity = max(0, round(Fraction(self.equity * (PPM + pnl), PPM)))
             self.exhausted = not self.equity
             self.peak = max(self.peak, self.equity)
             self.drawdown = max(self.drawdown, _ratio(self.peak - self.equity, self.peak))
 
-    def report(self, plan: Plan, *, priced: bool, candidate: bool, complete: bool) -> Json:
+    def report(self, plan: Plan, *, market: Member, candidate: bool, complete: bool, looks: int | None) -> Json:
         n = self.samples
-        net_interval = interval(self.paired_net, plan) if priced and candidate else None
-        brier_interval = interval(self.paired_brier, plan) if candidate else None
+        priced = market.costs is not None
+        net_interval = interval(self.paired_net, plan, looks=looks) if priced and candidate else None
+        brier_interval = interval(self.paired_brier, plan, looks=looks) if candidate else None
         band = net_interval["interval_ppm"] if net_interval is not None else None
         if not priced:
             economics = "costs_unavailable"
@@ -279,27 +281,36 @@ class Arm:
             economics = "incomplete_folds"
         elif not n:
             economics = "insufficient_evidence"
+        elif not self.costed:
+            economics = "insufficient_executable_fills"
         elif self.net <= 0:
             economics = "no_positive_net_observed"
         elif band is None:
             economics = "insufficient_paired_evidence" if candidate else "unassessed_baseline"
         else:
             economics = "positive_fixture_interval" if Fraction(band[0]) > 0 else "no_demonstrated_edge"
-        return {
+        result = {
             "scored": n,
             "accuracy": frac(Fraction(self.correct, n)) if n else None,
             "brier_ppm": frac(Fraction(self.squared_error, n)) if n else None,
             "calibration_ppm": frac(Fraction(sum(map(abs, self.calibration)), n)) if n else None,
             "gross_ppm": frac(Fraction(self.gross, n)) if n else None,
-            "net_ppm": frac(Fraction(self.net, n)) if priced and n else None,
-            "turnover_sides": self.turnover if priced and n else None,
-            "capital_index_ppm": self.equity if priced and n else None,
-            "drawdown_ppm": self.drawdown if priced and n else None,
-            "capital_exhausted": self.exhausted if priced and n else None,
+            "net_ppm": frac(Fraction(self.net, self.costed)) if self.costed else None,
+            "turnover_sides": self.turnover if self.costed else None,
+            "capital_index_ppm": self.equity if self.costed else None,
+            "drawdown_ppm": self.drawdown if self.costed else None,
+            "capital_exhausted": self.exhausted if self.costed else None,
             "economic_status": economics,
             "paired_net": net_interval,
             "paired_brier_gain": brier_interval,
         }
+        if market.execution is not None:
+            result.update(
+                costed=self.costed,
+                executable_gross_ppm=frac(Fraction(self.executed_gross, self.costed)) if self.costed else None,
+                borrow_refusals=self.borrow_refusals if priced else None,
+            )
+        return result
 
 
 @dataclass(frozen=True)
@@ -319,9 +330,23 @@ def _folds(plan: Plan) -> Iterator[Fold]:
 
 
 class Evaluator:
-    def __init__(self, plan: Plan, tapes: Sequence[Tape]) -> None:
+    def __init__(
+        self,
+        plan: Plan,
+        tapes: Sequence[Tape],
+        *,
+        confirmatory_looks: int | None = None,
+        sealed_markets: frozenset[str] | None = None,
+    ) -> None:
         self.plan = plan
         self.series = {name: _cases(plan, tape) for name, tape in _sealed_tapes(plan, tapes).items()}
+        self.confirmatory_looks = confirmatory_looks
+        self.sealed_markets = sealed_markets if sealed_markets is not None else frozenset((plan.sealed_market,))
+        self.unfillable = {
+            member.market.id: frozenset(member.execution.unfillable_slots)
+            for member in plan.universe
+            if member.execution is not None
+        }
         self.names = (*BASELINES, *(v.id for v in plan.variants))
         self.primary = self.names.index(plan.primary_baseline)
         self.arms: dict[tuple[str, str, int, str], Arm] = defaultdict(Arm)
@@ -334,7 +359,7 @@ class Evaluator:
         picked = []
         purged = 0
         for member in plan.universe:
-            if member.market.id == plan.sealed_market:
+            if member.market.id in self.sealed_markets:
                 continue
             cut = member.market.close_time(fold.train_before - 1)
             for cell in self.series[member.market.id][horizon][first:end]:
@@ -352,6 +377,9 @@ class Evaluator:
     ) -> Json:
         name = market.market.id
         excluded: Counter[str] = Counter()
+        unfillable = self.unfillable.get(name, frozenset())
+        shortable = market.execution is None or market.execution.shortable
+        missing_fills = 0
         calls_log = []
         scored = 0
         for cell in cells:
@@ -366,11 +394,15 @@ class Evaluator:
                 excluded[cell.reason or "missing_outcome"] += 1
                 continue
             scored += 1
-            gross = tuple(call.stance * o.gross for call in calls)
+            fill_missing = f.slot + self.plan.entry_lag in unfillable or o.exit_slot in unfillable
+            missing_fills += fill_missing
+            executed = tuple(p.stance if shortable else max(0, p.stance) for p in calls)
             costs = market.costs
             pnl = tuple(
-                _net(g, p.stance, costs, horizon * market.market.step_seconds) if costs is not None else None
-                for p, g in zip(calls, gross, strict=True)
+                _net(side * o.gross, side, costs, horizon * market.market.step_seconds)
+                if costs is not None and not fill_missing
+                else None
+                for side in executed
             )
             losses = tuple(round(Fraction((p.up - (PPM if o.direction > 0 else 0)) ** 2, PPM)) for p in calls)
             base = pnl[self.primary], losses[self.primary]
@@ -379,6 +411,7 @@ class Evaluator:
                     calls[i],
                     o,
                     pnl=pnl[i],
+                    executed=executed[i],
                     brier=losses[i],
                     baseline=base,
                     slot=cell.slot,
@@ -386,13 +419,16 @@ class Evaluator:
                 )
         if not scored:
             self.failures["empty_market_fold"] += 1
-        return {
+        report = {
             "market": name,
             "scheduled": len(cells),
             "scored": scored,
             "exclusions": dict(sorted(excluded.items())),
             "predictions_sha256": keyed_hash(calls_log),
         }
+        if market.execution is not None:
+            report["unavailable_execution_fills"] = missing_fills
+        return report
 
     def run(self) -> Json:
         plan = self.plan
@@ -408,7 +444,7 @@ class Evaluator:
                 cohort = [
                     self._score(member, self.series[member.market.id][horizon][start:end], horizon, trained, partition)
                     for member in plan.universe
-                    if fold.sealed or member.market.id != plan.sealed_market
+                    if fold.sealed or member.market.id not in self.sealed_markets
                 ]
                 reports.append(
                     {
@@ -432,15 +468,21 @@ class Evaluator:
                 "horizon": horizon,
                 "method": method,
                 **self.arms[partition, member.market.id, horizon, method].report(
-                    plan, priced=member.costs is not None, candidate=method not in BASELINES, complete=not self.failures
+                    plan,
+                    market=member,
+                    candidate=method not in BASELINES,
+                    complete=not self.failures,
+                    looks=self.confirmatory_looks
+                    if partition == "holdout" and member.market.id in self.sealed_markets
+                    else None,
                 ),
             }
             for member in plan.universe
-            for partition in (("holdout",) if member.market.id == plan.sealed_market else ("development", "holdout"))
+            for partition in (("holdout",) if member.market.id in self.sealed_markets else ("development", "holdout"))
             for horizon in plan.horizons
             for method in self.names
         ]
-        return {
+        result = {
             "format": "gefi.model.market-pattern-study-result.v1",
             "integration": "mock",
             "qualifies": "nothing",
@@ -454,6 +496,9 @@ class Evaluator:
             "folds": reports,
             "results": by_market,
         }
+        if len(self.sealed_markets) > 1:
+            result["sealed_markets"] = sorted(self.sealed_markets)
+        return result
 
 
 def evaluate(plan: Plan, tapes: Sequence[Tape]) -> Json:

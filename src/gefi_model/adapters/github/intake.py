@@ -92,6 +92,8 @@ def snapshot_issue(reader: GitHubReader, repo: str, number: int, branch: str = "
         issue = reader.get(repo, f"issues/{number}")
         if "pull_request" in issue:
             raise GefiModelError("not_an_issue", "that number is a pull request")
+        if issue["number"] != number:
+            raise GefiModelError("identity_mismatch", "GitHub returned another issue")
         comments = reader.pages(repo, f"issues/{number}/comments")
         linked = set()
         for event in reader.pages(repo, f"issues/{number}/timeline"):
@@ -100,6 +102,10 @@ def snapshot_issue(reader: GitHubReader, repo: str, number: int, branch: str = "
             if event.get("event") == "cross-referenced" and "pull_request" in source and same_repo:
                 linked.add(int(source["number"]))
         pulls = tuple(_pull(reader.get(repo, f"pulls/{n}")) for n in sorted(linked))
+        current = reader.get(repo, f"issues/{number}")
+        source_fields = ("number", "state", "title", "body", "updated_at", "comments")
+        if any(issue.get(key) != current.get(key) for key in source_fields):
+            raise GefiModelError("source_changed", "the issue changed while its context was read")
         if reader.get(repo, f"git/ref/heads/{branch}")["object"]["sha"] != base:
             raise GefiModelError("base_changed", "the base branch moved while the issue was read")
         body = _clean(issue.get("body") or "")

@@ -52,6 +52,7 @@ class Fit(Model):
     fold: Identifier
     fitted_at: Timestamp
     training_rows: frozenset[Identifier]
+    uses_targets: bool = False
 
 
 class Feature(Model):
@@ -158,7 +159,10 @@ class FinanceDataset(Model):
             wire["features"][key]["inputs"] = sorted(feature.inputs)
             wire["features"][key]["parents"] = sorted(feature.parents)
             if feature.fit:
-                wire["features"][key]["fit"]["training_rows"] = sorted(feature.fit.training_rows)
+                fit = wire["features"][key]["fit"]
+                fit["training_rows"] = sorted(feature.fit.training_rows)
+                if not feature.fit.uses_targets:
+                    fit.pop("uses_targets")
         return wire
 
 
@@ -169,6 +173,7 @@ class Audit(Model):
     rights_digests: tuple[Digest, ...]
     reasons: tuple[Identifier, ...]
     integration: Integration
+    authority_snapshot: Digest | None = None
 
     @property
     def allowed(self) -> bool:
@@ -187,12 +192,14 @@ def _dag(parent: Mapping[str, frozenset[str]]) -> bool:
 
 def _sources(
     dataset: FinanceDataset, access: Access, now: Timestamp, read: ReadInput
-) -> tuple[set[str], bool, Timestamp, set[Digest]]:
+) -> tuple[set[str], bool, Timestamp, set[Digest], Digest]:
     reasons: set[str] = set()
     live = True
     valid_until = dataset.valid_until
     rights_digests: set[Digest] = set()
-    uses: tuple[DataUse, ...] = ("training", "export") if dataset.export_requested else ("training",)
+    authority: set[Digest] = set()
+    primary: DataUse = "training" if dataset.task == "numeric_prediction" else "retrieval"
+    uses: tuple[DataUse, ...] = (primary, "export") if dataset.export_requested else (primary,)
     for source in dataset.inputs.values():
         valid_until = min(valid_until, source.expires_at)
         if not source.available_at <= dataset.registered_at <= now < source.expires_at:
@@ -202,6 +209,8 @@ def _sources(
             if origin is None or origin.available_at > source.available_at:
                 reasons.add("input_parent_unavailable")
         for use in uses:
+            denial = {"training": "training_rights_denied", "retrieval": "retrieval_rights_denied",
+                      "export": "redistribution_rights_denied"}[use]  # fmt: skip
             subject = source.export_subject if use == "export" and source.export_subject else source.subject
             try:
                 revision, state = read(access, subject, use, dataset.purpose)
@@ -222,13 +231,17 @@ def _sources(
                 or not now <= state.evaluated_at < min(source.expires_at, dataset.valid_until)
                 or not set(state.needed_clearances) <= access.clearances
             ):
-                reasons.add("training_rights_denied" if use == "training" else "redistribution_rights_denied")
+                reasons.add(denial)
             if same_scope:
                 rights_digests.add(state.digest())
+                # The check timestamp changes on each read. Scope, ledger heads and expiry identify the grant.
+                current = state.to_wire()
+                current.pop("evaluated_at")
+                authority.add(digest([revision, current]))
             live &= state.integration is Integration.INTEGRATED
             if state.next_change is not None:
                 valid_until = min(valid_until, state.next_change)
-    return reasons, live, valid_until, rights_digests
+    return reasons, live, valid_until, rights_digests, digest(sorted(authority))
 
 
 def _features(dataset: FinanceDataset) -> set[str]:
@@ -244,7 +257,11 @@ def _features(dataset: FinanceDataset) -> set[str]:
         if value is not None:
             pending.update(value.parents - origins)
             origins.update(value.parents)
-    if any(row.target.input in origins for row in dataset.rows.values()):
+    origin_snapshots = {dataset.inputs[name].snapshot for name in origins if name in dataset.inputs}
+    target_inputs = {row.target.input for row in dataset.rows.values()}
+    if target_inputs & origins or any(
+        dataset.inputs[name].snapshot in origin_snapshots for name in target_inputs if name in dataset.inputs
+    ):
         reasons.add("target_in_feature_lineage")
     for feature in dataset.features.values():
         fit = feature.fit
@@ -260,6 +277,7 @@ def _features(dataset: FinanceDataset) -> set[str]:
                 or row.fold != fit.fold
                 or row.partition != "train"
                 or row.decision_at >= fit.fitted_at
+                or (fit.uses_targets and row.target.available_at > fit.fitted_at)
                 for name in fit.training_rows
             )
         ):
@@ -342,6 +360,7 @@ def inspect_dataset(
     reasons: set[str] = set()
     live = False
     rights_digests: set[Digest] = set()
+    authority_snapshot = None
     valid_until = dataset.valid_until
     if access.tenant != dataset.tenant or dataset.purpose not in access.purposes:
         reasons.add("dataset_scope_denied")
@@ -360,7 +379,7 @@ def inspect_dataset(
             reasons.add("instrument_alias_invalid")
         if not _dag({name: pin.parents for name, pin in dataset.inputs.items()}):
             reasons.add("input_lineage_invalid")
-        sources, live, valid_until, rights_digests = _sources(dataset, access, now, read)
+        sources, live, valid_until, rights_digests, authority_snapshot = _sources(dataset, access, now, read)
         reasons.update(sources | _features(dataset) | _rows(dataset, guard))
     integration = Integration.INTEGRATED if live and dataset.integration is Integration.INTEGRATED else Integration.MOCK
     return Audit(
@@ -370,4 +389,5 @@ def inspect_dataset(
         reasons=tuple(sorted(reasons)),
         rights_digests=tuple(sorted(rights_digests)),
         integration=integration,
+        authority_snapshot=authority_snapshot,
     )

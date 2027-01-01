@@ -178,6 +178,7 @@ class ShadowMonitor:
 
     def _scan(self, conn: sqlite3.Connection, start: int, end: int, now: int) -> _Snapshot:
         metrics = tuple(Metrics(c) for c in self._policy.cohorts)
+        midpoint = start + (end - start + 1) // 2
         observed = hashlib.sha256()
         sources: set[Source] = set()
         for number, (p_id, forecast, o_id, label) in enumerate(self._store.window(conn, start, end, now), 1):
@@ -204,10 +205,14 @@ class ShadowMonitor:
                         feature_stale=feature_stale,
                         label_stale=label_stale,
                         classifier_cutoff=self._policy.classifier_cutoff_bps,
+                        latter_half=forecast.predicted_at >= midpoint,
                     )
         reports = tuple(metric.report() for metric in metrics)
         states = {finding.status for report in reports for finding in report.findings}
-        verdict: Verdict = "degraded" if "breach" in states else "unknown" if "unknown" in states else "healthy"
+        unknown = "unknown" in states or any(
+            report.reliability is not None and report.reliability.status == "unknown" for report in reports
+        )
+        verdict: Verdict = "degraded" if "breach" in states else "unknown" if unknown else "healthy"
         return _Snapshot(observed.hexdigest(), reports, frozenset(sources), verdict)
 
     def _record(

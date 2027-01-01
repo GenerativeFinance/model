@@ -243,6 +243,9 @@ class Feedback(Contract):
     approved_by: Annotated[tuple[ShortText, ...], Field(max_length=100)]
     integration: Integration
     read_at: Timestamp
+    observation_digest: Digest | None = Field(
+        default=None, description="Exact observed check and review identities for the current packet."
+    )
 
 
 class Knowledge(Model):

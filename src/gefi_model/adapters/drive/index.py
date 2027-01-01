@@ -30,6 +30,7 @@ from gefi_model.adapters.drive.source import (
     XLSX,
     DriveGone,
     DriveReader,
+    DriveUnavailable,
     FileMeta,
 )
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex
@@ -276,7 +277,7 @@ class DriveIndex(Store):
         if dry_run:
             for item in items:
                 if item.reason is None:
-                    item.reason = self._rights_problem(item.meta) or "dry_run"
+                    item.reason = self._rights_problem(item.meta, checking=True) or "dry_run"
             return self._manifest(scope, items, started, "private")
         require(self._generation(scope.alias) == started, "concurrent_import")
         self._stop(items + self._missing(scope.alias, items))
@@ -356,7 +357,7 @@ class DriveIndex(Store):
         with self._research.transaction():
             for item in items:
                 if item.reason and not item.reason.startswith("right_"):
-                    self._research.mark_unavailable(item.meta.file_id, actor=self._actor)
+                    self._research.mark_unavailable(item.meta.file_id, actor=self._actor, system="drive")
 
     def _generation(self, alias: str) -> int:
         row = self.row("SELECT generation FROM imports WHERE alias = ?", alias)
@@ -381,7 +382,9 @@ class DriveIndex(Store):
                     )
                 continue  # Its files are missing from this import, so they are withdrawn.
             for meta in map(_safe, children):
-                if meta.file_id in found:
+                if prior := found.get(meta.file_id):
+                    if prior.meta != meta:
+                        raise DriveUnavailable("the listing contains conflicting file revisions")
                     continue
                 reason = self._scope_problem(meta, scope, folder)
                 found[meta.file_id] = _Item(meta, reason, folder=folder)
@@ -423,10 +426,10 @@ class DriveIndex(Store):
             return "download_not_permitted"
         return "source_too_large" if (meta.size or 0) > MAX_BYTES else None
 
-    def _rights_problem(self, meta: FileMeta) -> str | None:
+    def _rights_problem(self, meta: FileMeta, *, checking: bool = False) -> str | None:
         """Storage and indexing must be granted for this revision before any bytes are read."""
-        problems = self._research.source_problems(meta.file_id, meta.revision, "index")
-        return problems[0] if problems else None
+        problems = self._research.source_problems(meta.file_id, meta.revision, "index", system="drive")
+        return next((code for code in problems if not (checking and code == "source_stale")), None)
 
     def _register(self, scope: DriveScope, meta: FileMeta, content_sha256: str | None) -> None:
         now = self.now
@@ -443,14 +446,14 @@ class DriveIndex(Store):
                 registered_by=self._actor,
             ),
             ordered_revision=meta.media_type in (DOCUMENT, SHEET),
+            pending_confirmation=True,
         )
-        self._research.confirm_fresh(meta.file_id, meta.revision, actor=self._actor, fresh_until=until)
 
     def _admit(self, scope: DriveScope, item: _Item) -> None:
         """Make the revision known and ask for its rights, before any bytes are read."""
         try:
             self._register(scope, item.meta, None)
-            item.reason = self._rights_problem(item.meta)
+            item.reason = self._rights_problem(item.meta, checking=True)
         except GefiModelError as error:
             item.reason = error.code
 
@@ -486,6 +489,7 @@ class DriveIndex(Store):
                 return
             item.reason = self._metadata_problem(reader, item, parents, confirmed)
             if item.reason:
+                self._invalidate(item)
                 return
             raw = reader.content(meta)
             require(len(raw) <= MAX_BYTES, "source_too_large")
@@ -505,6 +509,7 @@ class DriveIndex(Store):
                 raise
             item.reason = error.code
         if item.reason:
+            self._invalidate(item)
             return
         self._sized(item, chunks)
         with self.transaction():
@@ -608,6 +613,31 @@ class DriveIndex(Store):
         for item in items:
             if item.reason is None:
                 item.reason = self._metadata_problem(reader, item, parents, confirmed)
+                if item.reason:
+                    self._invalidate(item)
+
+    def _invalidate(self, item: _Item) -> None:
+        """Keep a definite file refusal even when the next provider request aborts the import."""
+        self._research.mark_unavailable(
+            item.meta.file_id, actor=self._actor, system="drive", revision=item.meta.revision
+        )
+
+    def _confirmed_head(self, scope: DriveScope, items: list[_Item]) -> str:
+        """Renew only checked bytes after final scope checks and the index write. Capture the matching audit head."""
+        until = format_timestamp(parse_timestamp(self.now) + timedelta(hours=scope.fresh_hours))
+        with self._research.transaction():
+            for item in items:
+                if item.reason is None:
+                    require(not self._rights_problem(item.meta, checking=True), "rights_changed_during_import")
+                    require(item.content_sha256 is not None, "content_missing")
+                    self._research.confirm_fresh(
+                        item.meta.file_id,
+                        item.meta.revision,
+                        actor=self._actor,
+                        fresh_until=until,
+                        content_sha256=item.content_sha256,
+                    )
+            return self._research.audit_head()
 
     def _publish(self, reader: DriveReader, scope: DriveScope, items: list[_Item], started: int) -> ImportManifest:
         alias = scope.alias
@@ -615,7 +645,7 @@ class DriveIndex(Store):
             require(self._generation(alias) == started and self.scope_is_accepted(scope), "concurrent_import")
             for item in items:
                 if item.reason is None:
-                    item.reason = self._rights_problem(item.meta)
+                    item.reason = self._rights_problem(item.meta, checking=True)
                 if item.reason is None:
                     # Another import or a purge may have taken the text away without publishing a generation.
                     table = "documents" if item.kept else "staged"
@@ -630,7 +660,7 @@ class DriveIndex(Store):
             items += self._missing(alias, items)
             self._stop(items)
             manifest = self._manifest(scope, items, started + 1, "private")
-            authority, head = self._authority(), self._research.audit_head()
+            authority = self._authority()
             previous = self.row("SELECT * FROM imports WHERE alias = ?", alias)
             if previous and (digest(json.loads(previous["scope"] or "null")), previous["authority"]) == (
                 scope.digest(),
@@ -640,7 +670,8 @@ class DriveIndex(Store):
                 if all(item.kept or item.reason for item in items) and self._outcome(old) == self._outcome(manifest):
                     self.db.execute("DELETE FROM staged WHERE alias = ?", (alias,))
                     self.db.execute(
-                        "UPDATE imports SET checked_at = ?, research_head = ? WHERE alias = ?", (self.now, head, alias)
+                        "UPDATE imports SET checked_at = ?, research_head = ? WHERE alias = ?",
+                        (self.now, self._confirmed_head(scope, items), alias),
                     )
                     return old
             identity = digest(
@@ -668,7 +699,7 @@ class DriveIndex(Store):
                     canonical_bytes(scope.normal()).decode(),
                     authority,
                     identity,
-                    head,
+                    "",
                 ),
             )
             for item in items:
@@ -677,6 +708,9 @@ class DriveIndex(Store):
             self.db.execute("DELETE FROM accepted_scopes WHERE alias = ?", (alias,))
             detail = {"generation": manifest.generation, "manifest": manifest.digest(), "identity": identity}
             self._audit(self._actor, "import_published", alias, detail)
+            self.db.execute(
+                "UPDATE imports SET research_head = ? WHERE alias = ?", (self._confirmed_head(scope, items), alias)
+            )
         return manifest
 
     @staticmethod
