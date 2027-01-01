@@ -144,12 +144,17 @@ export type ChangeAction = "update" | "replace" | "delete";
 /** - `removed`: goes away with the subject. `broken`: a required target disappears. `rebind`: must point at the new one. `review`: behaviour may change. */
 export type Effect = "removed" | "broken" | "rebind" | "review";
 
-export function affectedBy(graph: ResourceGraph, change: { readonly ref: Ref; readonly action: ChangeAction }): Answer {
+export function affectedBy(graph: ResourceGraph, change: { readonly ref: Ref; readonly action: ChangeAction }, visible?: (node: ResourceNode) => boolean): Answer {
   const subject = required(graph, change.ref);
+  if (visible?.(subject) === false) throw new InventoryError("denied", "resource is not available");
   const items = new Map<Ref, Finding>();
   const roots = new Map<Ref, readonly EdgeKind[]>([[subject.ref, []]]);
+  const visibility = visible === undefined ? {} : { visible };
+  let withheld = false;
   if (change.action !== "update") {
-    for (const visit of graph.traverse(subject.ref, { direction: "out", follow: ownedPart }).visits) {
+    const owned = graph.traverse(subject.ref, { direction: "out", follow: ownedPart, ...visibility });
+    withheld = owned.withheld;
+    for (const visit of owned.visits) {
       const path = visit.path.map((edge) => edge.kind);
       items.set(visit.node.ref, { resource: card(visit.node), rule: "contained_in_subject", path, effect: "removed" });
       roots.set(visit.node.ref, path);
@@ -157,7 +162,9 @@ export function affectedBy(graph: ResourceGraph, change: { readonly ref: Ref; re
   }
   const direct: Effect = change.action === "delete" ? "broken" : change.action === "replace" ? "rebind" : "review";
   // One walk from all parts at once. A walk per part would visit a densely connected account again for every Worker.
-  for (const visit of graph.dependents([...roots.keys()]).visits) {
+  const dependents = graph.dependents([...roots.keys()], visibility);
+  withheld ||= dependents.withheld;
+  for (const visit of dependents.visits) {
     const { path, depth } = visit;
     const first = path[0] as ResourceEdge;
     items.set(visit.node.ref, {
@@ -171,7 +178,14 @@ export function affectedBy(graph: ResourceGraph, change: { readonly ref: Ref; re
   const reached = [...items.keys()].map((ref) => ({ node: graph.node(ref) as ResourceNode }));
   // Parts that nobody has seen would go away as well.
   const contained = change.action === "update" ? [] : missingReads(graph, containedShortfalls(graph.snapshot, subject));
-  return answer(graph, "Which resources are affected by this change?", [...items.values()], [...contained, ...evidence(graph, subject, reached)]);
+  const missing = [...contained, ...evidence(graph, subject, reached)].filter((item) => {
+    const source = item.subject === null ? undefined : graph.node(item.subject);
+    if (source === undefined || visible?.(source) !== false) return true;
+    withheld = true;
+    return false;
+  });
+  if (withheld) missing.push({ kind: subject.kind, account: subject.account, zone: subject.zone, reason: "target_hidden", operation: null, subject: subject.ref });
+  return answer(graph, "Which resources are affected by this change?", [...items.values()], missing);
 }
 
 /** Everything the snapshot knows it does not know, for one resource or for all. */

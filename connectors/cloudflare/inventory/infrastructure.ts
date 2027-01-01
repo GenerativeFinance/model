@@ -10,7 +10,7 @@ import { shortfalls } from "./coverage.ts";
 import { isDependency, type ResourceGraph } from "./graph.ts";
 import { affectedBy, type ChangeAction, type Effect } from "./impact.ts";
 import type { IntentComparison, IntentRow } from "./intent/compare.ts";
-import { servingOf, type Serving } from "./serving.ts";
+import { observeServing, type Serving } from "./serving.ts";
 import type { EdgeKind, Ref, ResourceKind, ResourceNode, UnresolvedReference } from "./types.ts";
 
 export interface Entrance {
@@ -92,7 +92,10 @@ export function pictureOf(graph: ResourceGraph, node: ResourceNode, options: Pic
   }
 
   const needs = needsOf(graph, node, visible);
-  if (node.kind === "worker") doubt("needs", ...unread(["binding"], node.ref));
+  if (node.kind === "worker") {
+    doubt("needs", ...unread(["binding"], node.ref));
+    if (graph.neighbours(node.ref, "out", "has_binding").some((binding) => !visible(binding))) doubt("needs", "withheld");
+  }
   doubt("needs", ...needs.filter((item) => !["resolved", "value"].includes(item.state)).map((item) => `target ${item.state}`));
 
   const walk = graph.dependencies(node.ref, { visible });
@@ -108,22 +111,18 @@ export function pictureOf(graph: ResourceGraph, node: ResourceNode, options: Pic
   if (called.length > 0) doubt("monitoring", ...NEVER_READ.map((name) => `${name}: no read exists`));
   if (monitoring.some((item) => item.logs === null)) doubt("monitoring", "log settings: not read");
 
-  const serving = runs(node) ? servingOf(graph, node.ref) : null;
-  const hiddenVersion = serving !== null && [...serving.active.map((item) => item.ref), ...(serving.newest === null ? [] : [serving.newest])].some((ref) => !visible(graph.node(ref) as ResourceNode));
-  if (serving !== null) doubt("serving", ...(hiddenVersion ? ["withheld"] : serving.doubts));
+  const serving = runs(node) ? observeServing(graph, node.ref, visible).serving : null;
+  if (runs(node)) doubt("serving", ...(serving === null ? ["withheld"] : serving.doubts));
 
-  const change = affectedBy(graph, { ref: node.ref, action });
-  const affected = change.items.filter((item) => visible(graph.node(item.resource.ref) as ResourceNode));
-  // How much is withheld is not told, only that something is.
-  if (affected.length < change.items.length) doubt("impact", "withheld");
-  doubt("impact", ...change.missingEvidence.map((item) => `${item.kind}: ${item.reason}`));
+  const change = affectedBy(graph, { ref: node.ref, action }, visible);
+  doubt("impact", ...change.missingEvidence.map((item) => item.reason === "target_hidden" ? "withheld" : `${item.kind}: ${item.reason}`));
 
   const row = intent?.rows.find((item) => item.observed === node.ref) ?? null;
   if (intent === undefined) doubt("intent", "not compared");
   else if (row === null) doubt("intent", "no file declares it");
   return {
-    resource: card(node), entrances, exposure, serving: hiddenVersion ? null : serving, needs, data, monitoring,
-    impact: { action, affected: affected.map(({ resource, effect, rule }) => ({ resource, effect: effect ?? null, rule })) }, intent: row,
+    resource: card(node), entrances, exposure, serving, needs, data, monitoring,
+    impact: { action, affected: change.items.map(({ resource, effect, rule }) => ({ resource, effect: effect ?? null, rule })) }, intent: row,
     open: Object.fromEntries([...open].map(([part, reasons]) => [part, [...reasons].sort(compareText)])),
   };
 }
@@ -137,12 +136,12 @@ function exposureOf(node: ResourceNode): Picture["exposure"] {
 }
 
 function needsOf(graph: ResourceGraph, node: ResourceNode, visible: (node: ResourceNode) => boolean): readonly Need[] {
-  return graph.neighbours(node.ref, "out", "has_binding").map((binding): Need => {
+  return graph.neighbours(node.ref, "out", "has_binding").filter(visible).map((binding): Need => {
     const type = typeof binding.attrs["type"] === "string" ? binding.attrs["type"] : null;
     const [target] = graph.neighbours(binding.ref, "out", "targets");
     const common = { binding: binding.label, type };
     if (target !== undefined) return visible(target) ? { ...common, target: card(target), state: "resolved" } : { ...common, target: null, state: "withheld" };
-    const missing = graph.snapshot.unresolved.find((item) => item.from === binding.ref);
+    const [missing] = graph.unresolvedFrom(binding.ref);
     return { ...common, target: null, state: missing?.status ?? (VALUES.has(type) ? "value" : "unknown") };
   }).sort((a, b) => compareText(a.binding, b.binding));
 }
@@ -164,9 +163,9 @@ export function imbalances(graph: ResourceGraph, visible: (node: ResourceNode) =
     if (!called && callers.every((kind) => shortfalls(snapshot, kind, node.account).length === 0)) report("no_entrance");
     if (node.attrs["observability"] === false && node.attrs["logpush"] !== true) report("no_logs");
     if (needsOf(graph, node, visible).some((item) => item.state === "missing")) report("needs_missing_target");
-    const { active, doubts } = servingOf(graph, node.ref);
-    if (active.length === 0) report("serving_unknown");
-    else if (doubts.includes("active_version_not_newest")) report("newest_not_serving");
+    const serving = observeServing(graph, node.ref, visible).serving;
+    if (serving === null || serving.active.length === 0) report("serving_unknown");
+    else if (serving.doubts.includes("active_version_not_newest")) report("newest_not_serving");
   }
   return found.sort((a, b) => compareText(a.problem, b.problem) || compareText(a.resource.label, b.resource.label) || compareText(a.resource.ref, b.resource.ref));
 }

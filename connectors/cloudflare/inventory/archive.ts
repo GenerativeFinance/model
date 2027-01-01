@@ -124,6 +124,7 @@ function readView(history: History, usable: () => void): HistoryView {
     stateAt: (...args) => { usable(); return history.stateAt(...args); },
     dependenciesAt: (...args) => { usable(); return history.dependenciesAt(...args); },
     servingAt: (...args) => { usable(); return history.servingAt(...args); },
+    servingEvidenceAt: (...args) => { usable(); return history.servingEvidenceAt(...args); },
     servingChanges: (...args) => { usable(); return history.servingChanges(...args); },
     pictureAt: (...args) => { usable(); return history.pictureAt(...args); },
     coveredBy: (...args) => { usable(); return history.coveredBy(...args); },
