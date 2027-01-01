@@ -84,8 +84,13 @@ def test_a_lost_answer_is_looked_up_before_anything_is_sent_again(flow: Workflow
     flow.forge.fault = fault
     refused("forge_error", flow.desk.publish, permit)
     assert [a.kind for a in attention(flow.h.controller)] == ["waits_for_person", "effect_in_doubt"]
-    flow.desk.publish(permit)
-    assert sorted(flow.forge.calls) == ["commit", "create_branch", "open_draft"]
+    if moment == "after":
+        flow.desk.publish(permit)
+        assert sorted(flow.forge.calls) == ["commit", "create_branch", "open_draft"]
+    else:
+        before = tuple(flow.forge.calls)
+        refused("effect_in_doubt", flow.desk.publish, permit)
+        assert tuple(flow.forge.calls) == before
 
 
 def test_feedback_leads_to_a_revision_of_the_same_pull_request(flow: Workflow) -> None:
@@ -196,7 +201,7 @@ def test_a_closed_pull_request_is_not_opened_again(flow: Workflow) -> None:
     done = flow.desk.publish(permit)
     flow.forge.simulate_close(done.number)
     refused("pull_closed", flow.desk.intake, "task-1")
-    flow.desk.publish(permit)
+    refused("publication_changed", flow.desk.publish, permit)
     assert flow.forge.pulls(flow.task.repo) == ()
 
 

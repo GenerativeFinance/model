@@ -9,12 +9,21 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from http.client import IncompleteRead
 from typing import Any
 
 import pytest
 
 from gefi_model.adapters.drive import source as drive
-from gefi_model.adapters.drive.source import DOCUMENT, MARKDOWN, SHEET, DriveGone, DriveUnavailable, GoogleDrive
+from gefi_model.adapters.drive.source import (
+    DOCUMENT,
+    MARKDOWN,
+    SHEET,
+    DriveGone,
+    DriveUnavailable,
+    FileMeta,
+    GoogleDrive,
+)
 from gefi_model.contracts.common import Integration
 from gefi_model.errors import GefiModelError
 
@@ -222,6 +231,7 @@ def test_a_refused_download_that_is_about_one_file_says_so(reason: str, code: st
         ("somethingNew",),
         (),
         ("exportSizeLimitExceeded", "rateLimitExceeded"),
+        ("insufficientFilePermissions", "rateLimitExceeded"),
     ],
     ids=lambda reasons: "+".join(reasons) or "none",
 )
@@ -236,3 +246,30 @@ def test_a_download_reason_on_a_metadata_request_is_not_understood(reason: str) 
     reader, _ = client(forbidden(reason))
     with pytest.raises(DriveUnavailable):
         reader.metadata("file-00001")
+
+
+@pytest.mark.parametrize(
+    ("status", "headers"),
+    [
+        (200, {"Content-Length": "20"}),
+        (206, {"Content-Length": "7"}),
+        (200, {"Content-Range": "bytes 0-6/20"}),
+        (200, {"Content-Length": "invalid"}),
+    ],
+)
+def test_an_export_with_a_truncation_signal_is_unavailable(status: int, headers: dict[str, str]) -> None:
+    class Response(io.BytesIO):
+        status: int
+        headers: dict[str, str]
+
+    response = Response(b"partial")
+    response.status, response.headers = status, headers
+    reader = GoogleDrive(lambda: TOKEN, fetch=lambda request: response)
+    with pytest.raises(DriveUnavailable):
+        reader.content(FileMeta("file-00001", "synthetic", DOCUMENT, "v7"))
+
+
+def test_an_interrupted_http_body_is_unavailable() -> None:
+    reader, _ = client(IncompleteRead(b"partial", 8))
+    with pytest.raises(DriveUnavailable, match="IncompleteRead"):
+        reader.content(FileMeta("file-00001", "synthetic", DOCUMENT, "v7"))

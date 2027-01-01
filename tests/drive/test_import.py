@@ -627,3 +627,93 @@ def test_a_quota_or_unknown_refusal_still_stops_the_import(
     assert world.index.manifest("research").generation >= before
     assert world.index.find("parsed index")
     assert world.index.find("queue depth") == []
+
+
+def test_an_interrupted_download_cannot_renew_older_claims(world: World) -> None:
+    world.approve(NOTE)
+    world.sync()
+    admit(world.research, claim("c1", NOTE, "rev-1"))
+    other = world.add("file-zeta", "Later", b"Another source.")
+    world.approve(other)
+    published = world.index.manifest("research").generation
+    world.clock.now = "2026-01-10T12:00:00Z"
+    world.fail_after_content = 0
+
+    with pytest.raises(DriveUnavailable):
+        world.sync()
+
+    assert world.index.manifest("research").generation == published
+    assert world.research.problems("c1") == []
+    assert "source_stale" in world.research.source_problems(other, "rev-1", "rag")
+    world.clock.now = "2026-01-11T00:00:00Z"
+    assert "source_stale" in world.research.problems("c1")
+    world.fail_after_content = None
+    world.sync()
+    assert world.research.problems("c1") == []
+    assert world.index.find("another source")
+
+
+def test_a_definite_content_refusal_survives_a_later_provider_outage(world: World) -> None:
+    world.approve(NOTE)
+    world.sync()
+    admit(world.research, claim("c1", NOTE, "rev-1"))
+    other = world.add("file-zeta", "Later", b"An interrupted download.")
+    world.approve(other)
+    published = world.index.manifest("research").generation
+    world.drive.files[NOTE] = dataclasses.replace(world.drive.files[NOTE], sha256=body(b"conflicting bytes"))
+    world.fail_after_content = 0
+
+    with pytest.raises(DriveUnavailable):
+        world.sync()
+
+    assert world.index.manifest("research").generation == published
+    assert "source_stale" in world.research.problems("c1")
+    assert world.index.find("parsed index") == []
+
+
+def test_conflicting_listing_records_block_publication(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    world.approve(NOTE)
+    before = world.sync()
+    children = world.drive.children
+
+    def listed(folder: str) -> list[FileMeta]:
+        original = children(folder)
+        if folder == FOLDER_ID:
+            return [*original, dataclasses.replace(world.drive.files[NOTE], revision="rev-impossible")]
+        return original
+
+    monkeypatch.setattr(world.drive, "children", listed)
+    world.drive.calls.clear()
+    with pytest.raises(DriveUnavailable, match="conflicting file revisions"):
+        world.sync()
+    assert world.index.manifest("research").digest() == before.digest()
+    assert world.read_bytes() == []
+
+
+def test_a_drive_identity_cannot_borrow_rights_from_another_source_system(world: World) -> None:
+    other = source(NOTE, "rev-1", system="git")
+    world.research.register_source(other)
+    for kind in READ:
+        world.research.decide_right(right(kind, NOTE, "rev-1"))
+    admit(world.research, claim("c1", NOTE, "rev-1"))
+    assert reasons(world.index.sync(world.drive, world.scope, dry_run=True))["Caching note"] == (
+        "source_identity_conflict"
+    )
+    assert reasons(world.sync())["Caching note"] == "source_identity_conflict"
+    assert world.research.problems("c1") == []
+    assert world.read_bytes() == []
+
+
+def test_cached_bytes_cannot_extend_a_different_research_digest(world: World) -> None:
+    world.approve(NOTE)
+    initial = world.sync()
+    world.clock.now = "2026-01-10T12:00:00Z"
+    world.research.db.execute(
+        "UPDATE revisions SET content_sha256 = ? WHERE source_id = ? AND revision = 'rev-1'",
+        ("f" * 64, NOTE),
+    )
+    refuses("revision_content_conflict", world.sync)
+    assert world.index._generation(world.scope.alias) == initial.generation
+    assert world.research.row("SELECT fresh_until FROM revisions WHERE source_id = ?", NOTE)[0] == (
+        "2026-01-11T00:00:00Z"
+    )

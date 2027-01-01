@@ -544,6 +544,9 @@ def test_withdrawn_evidence_never_returns() -> None:
 
 def test_the_command_is_a_dry_run_unless_told(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
     monkeypatch.setenv("GEFI_MODEL_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(
+        "gefi_model.adaptation.cli.DecisionLedger", lambda path: DecisionLedger(path, clock=lambda: NOW)
+    )
     files = {
         "old": OLD,
         "new": NEW,

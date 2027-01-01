@@ -1,0 +1,143 @@
+{
+  "contract": "gefi.model.chart-platform-reply.v1",
+  "locations": [
+    {
+      "evidence_id": "record",
+      "locator": "/points/1/value",
+      "ref": "aa92b1af093806dac6dbb7dc762ceee9baaa9de2046a70642203dae21ef84f05"
+    },
+    {
+      "evidence_id": "record",
+      "locator": "/points/0/value",
+      "ref": "3b2c0ba5bcbf33c1bb00ffe16fbacde7fd5c17778b82da7967e9144de90f5f70"
+    }
+  ],
+  "reply": {
+    "alternatives": [],
+    "axis": {
+      "kind": "date"
+    },
+    "claims": [
+      {
+        "engine_digest": "f97b4dde67bbf30e99e8774f239624cc62f4e135eb56b6d8eb313e4bbaa6900f",
+        "id": "exact",
+        "kind": "calculated",
+        "limitations": [
+          "Only the selected synthetic recording is covered."
+        ],
+        "operation": "difference",
+        "quantity": {
+          "unit": {
+            "code": "currency",
+            "currency": "USD",
+            "minor_digits": 2
+          },
+          "value": "-120000"
+        },
+        "receipt_digest": "b32632a9e20f1ba3b6d609913235c58908994c6b0cd09d965054fdf44fb50044",
+        "support": [
+          {
+            "cell": {
+              "row": 1,
+              "series": "cash"
+            },
+            "evidence_id": "record"
+          },
+          {
+            "cell": {
+              "row": 0,
+              "series": "cash"
+            },
+            "evidence_id": "record"
+          }
+        ]
+      }
+    ],
+    "contract": "gefi.model.chart-explain-reply.v1",
+    "evidence": [
+      {
+        "axis_label": "2026-02-01",
+        "cell": {
+          "row": 1,
+          "series": "cash"
+        },
+        "evidence_id": "record",
+        "known_at": "2026-12-24T12:00:00Z",
+        "quantity": {
+          "unit": {
+            "code": "currency",
+            "currency": "USD",
+            "minor_digits": 2
+          },
+          "value": "380000"
+        },
+        "ref": "aa92b1af093806dac6dbb7dc762ceee9baaa9de2046a70642203dae21ef84f05",
+        "source": {
+          "digest": "eb1dbe886337cb7a1fbd2b7e022f8d6c65ae89dbd4547cdefe2ab67bd4f54ea8",
+          "id": "data"
+        }
+      },
+      {
+        "axis_label": "2026-01-01",
+        "cell": {
+          "row": 0,
+          "series": "cash"
+        },
+        "evidence_id": "record",
+        "known_at": "2026-12-24T12:00:00Z",
+        "quantity": {
+          "unit": {
+            "code": "currency",
+            "currency": "USD",
+            "minor_digits": 2
+          },
+          "value": "500000"
+        },
+        "ref": "3b2c0ba5bcbf33c1bb00ffe16fbacde7fd5c17778b82da7967e9144de90f5f70",
+        "source": {
+          "digest": "eb1dbe886337cb7a1fbd2b7e022f8d6c65ae89dbd4547cdefe2ab67bd4f54ea8",
+          "id": "data"
+        }
+      }
+    ],
+    "evidence_digest": "26999f50dce1924013d4398ea8daaf741d6630d4d64d1e7e04cb1576c71ab049",
+    "follow_ups": [
+      "Which recorded series or rows would you like to compare next?"
+    ],
+    "integration": "mock",
+    "limitations": [
+      "Only the selected synthetic recording is covered.",
+      "The selection contains missing chart values.",
+      "This rehearsal uses synthetic data."
+    ],
+    "missing": [
+      {
+        "axis_label": "2026-03-01",
+        "cell": {
+          "row": 2,
+          "series": "cash"
+        },
+        "ref": "4162e20b6faaa1f18bcccbd7bc49c703af7b85ed15205be15d7fd60f19ea5b8e"
+      }
+    ],
+    "model_id": "GF-M38",
+    "model_version": "synthetic-1",
+    "product_sha": "cef0f88ac5cd8095d2a9972c45be387ed415379c",
+    "proposal_digest": "59b4123852ecbcba4a1153083fc166509863180a30a9a6ea89e02c67ccad7305",
+    "qualifies": "nothing",
+    "question_digest": "bb148b78de48a29dccb97a659c91a109ca10649d60c1428fc9cffe4d74c080eb",
+    "reason": null,
+    "request_id": "GF-M38",
+    "source": {
+      "digest": "8e4bc76a6b76479301e94d92e40fdec921964e9bce64e16d9d2c48eae942bf93",
+      "id": "recording",
+      "kind": "recorded_view"
+    },
+    "status": "answered",
+    "summary": "The verified difference is -120000 USD minor units.",
+    "view": {
+      "digest": "cfc81ffd9c8445ea0cbbfca36798993ebb5f799c6f1a73cb77a4f349c115ca65",
+      "id": "recording"
+    }
+  }
+}

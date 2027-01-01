@@ -16,6 +16,7 @@ from gefi_model.evaluation.patterns.study_spec import YEAR, Costs, Plan, Tape
 
 def test_manifest_reproduction_complete_universe_and_sealed_partition() -> None:
     plan, tapes = study(280)
+    assert all("execution" not in row for row in plan.to_wire()["universe"])
     first = evaluate(plan, tapes)
     restored = Plan.model_validate_json(plan.model_dump_json())
     assert evaluate(restored, tuple(reversed(tapes))) == first
