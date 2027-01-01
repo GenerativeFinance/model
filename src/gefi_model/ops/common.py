@@ -118,8 +118,8 @@ class ChainStore:
                 raise Refused("state_schema_changed", file=path.name)
 
     @contextmanager
-    def connect(self) -> Iterator[sqlite3.Connection]:
-        conn = private.connect(self.path)
+    def connect(self, *, timeout: float = 10) -> Iterator[sqlite3.Connection]:
+        conn = private.connect(self.path, timeout=timeout)
         try:
             conn.execute("PRAGMA foreign_keys=ON")
             conn.execute("PRAGMA synchronous=FULL")
@@ -133,7 +133,12 @@ class ChainStore:
     @contextmanager
     def write(self) -> Iterator[sqlite3.Connection]:
         """One transaction: all of it, or nothing."""
-        with self.connect() as conn:
+        with self._write(timeout=10) as conn:
+            yield conn
+
+    @contextmanager
+    def _write(self, *, timeout: float) -> Iterator[sqlite3.Connection]:
+        with self.connect(timeout=timeout) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 yield conn
