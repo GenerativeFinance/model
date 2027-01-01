@@ -103,6 +103,26 @@ def test_read_only_probe_does_not_create_wal_sidecars(home: Path) -> None:
     assert picture(home) == before
 
 
+def test_disk_full_preserves_the_original_error_and_rolls_back(home: Path) -> None:
+    db = RepositoryStore(home / "limited.db")
+    db.db.execute("CREATE TABLE payload (body BLOB)")
+    pages = db.db.execute("PRAGMA page_count").fetchone()[0]
+    db.db.execute(f"PRAGMA max_page_count = {pages}")
+
+    def write() -> None:
+        with db.transaction():
+            db.db.execute("INSERT INTO payload VALUES (zeroblob(16))")
+            db.db.execute("INSERT INTO payload VALUES (zeroblob(100000))")
+
+    with pytest.raises(sqlite3.OperationalError) as caught:
+        write()
+    assert caught.value.sqlite_errorcode == sqlite3.SQLITE_FULL
+    assert db.db.execute("SELECT COUNT(*) FROM payload").fetchone()[0] == 0
+    with db.transaction():
+        db.db.execute("INSERT INTO payload VALUES (zeroblob(16))")
+    db.close()
+
+
 def test_missing_directories_are_made_private(home: Path) -> None:
     RepositoryStore(home / "a" / "b" / "s.db").close()
     assert (mode(home / "a"), mode(home / "a" / "b"), mode(home / "a" / "b" / "s.db")) == (0o700, 0o700, 0o600)

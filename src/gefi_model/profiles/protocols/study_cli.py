@@ -45,6 +45,8 @@ def _load[T: Contract](kind: type[T], path: Path) -> T:
 
 def run(args: argparse.Namespace, _: Settings) -> int:
     """Exit code 1 means that nothing is supported, or that the evidence claims more than is."""
+    if args.book_head is not None and args.book is None:
+        raise StudyRefused("study_document_invalid")
     authority, evidence = _load(StudyAuthority, args.authority), _load(StudyEvidence, args.evidence)
     key = args.key_file.read_bytes()
     try:
@@ -94,6 +96,8 @@ def _with_terms(
             if book is not None and error.code == "decision_expired" and (end := decision.valid_until) is not None:
                 book.decided(lambda at: at >= int(parse_timestamp(end).timestamp()), now)
             raise
+        if book is not None and history is not None:
+            book.require_current(decision, checked_head=history.head)
     elif book is None:
         decision = assess(authority, evidence, terms, record, exchange, key=key, now=now)
     else:

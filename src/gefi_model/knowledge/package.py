@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from typing import Annotated, Any, ClassVar, Literal, Self, get_args
 
@@ -288,7 +288,7 @@ class Compiler:
                     related.append((name, read(model_id, routed.version, assembly.integration)))
         return _Snapshot(
             self.heads(),
-            self.data.research.revision(),
+            self.data.research.authority_revision(),
             library,
             tuple(sorted(grants, key=lambda grant: grant.digest())),
             roots,
@@ -621,12 +621,19 @@ class Held:
         self._vintage = vintage
         self._ended: str | None = None
         self._asked: _Snapshot | None = None
+        self._watched: frozenset[str] = frozenset()
         self._seen = (package.research_head, package.data_head)
         self._last = package.compiled_at
         self._expires_at = package.expires_at
 
     def problems(self, permission: Permission) -> list[str]:
         """Why the package may not serve this now. It says no more than the package itself did."""
+        if ended := self.objection():
+            return [ended]
+        return next(list(p.blocked) for p in self.package.permissions if p.permission == permission)
+
+    def objection(self) -> str | None:
+        """Whether the held evidence is still current, separately from its original permission findings."""
         if self._ended is None:
             try:
                 self._ended = self._check()
@@ -634,9 +641,7 @@ class Held:
                 self._ended = str(problem.code)
             except (sqlite3.Error, OSError):
                 self._ended = "package_evidence_unavailable"
-        if self._ended:
-            return [self._ended]
-        return next(list(p.blocked) for p in self.package.permissions if p.permission == permission)
+        return self._ended
 
     def _check(self) -> str | None:
         package, data = self.package, self._compiler.data
@@ -660,14 +665,29 @@ class Held:
             self._assembly, self._wanted, self._access, package.purpose, package.dependencies
         )
         if asked != self._asked:
-            current = self._compiler.package(
-                self._assembly, self._wanted, self._access, package.purpose, package.dependencies, vintage=self._vintage
-            )
-            if current.substance() != package.substance():
-                return "package_changed"
-            self._seen, self._asked = (current.research_head, current.data_head), asked
-            if current.expires_at is not None and (self._expires_at is None or current.expires_at < self._expires_at):
-                self._expires_at = current.expires_at
+            if self._only_unrelated_sources(asked):
+                self._seen, self._asked = asked.heads, asked
+            else:
+                current = self._compiler.package(
+                    self._assembly,
+                    self._wanted,
+                    self._access,
+                    package.purpose,
+                    package.dependencies,
+                    vintage=self._vintage,
+                )
+                if current.substance() != package.substance():
+                    return "package_changed"
+                self._seen, self._asked = (current.research_head, current.data_head), asked
+                if current.expires_at is not None and (
+                    self._expires_at is None or current.expires_at < self._expires_at
+                ):
+                    self._expires_at = current.expires_at
+                if current.complete and self._vintage is None:
+                    sources = data.research.ancestor_sources(f"model:{self._assembly.digest()}")
+                    self._watched = (
+                        sources if not any(data.source_delivery(source) for source in sources) else frozenset()
+                    )
         later = data.now
         if later < now:
             return "clock_went_back"
@@ -675,6 +695,17 @@ class Held:
         if self._expires_at is not None and later >= self._expires_at:
             return "package_expired"
         return None
+
+    def _only_unrelated_sources(self, asked: _Snapshot) -> bool:
+        previous = self._asked
+        return (
+            previous is not None
+            and bool(self._watched)
+            and previous.heads[1] == asked.heads[1]
+            and replace(previous, heads=asked.heads) == asked
+            and self._compiler.data.research.only_unrelated_sources(previous.heads[0], asked.heads[0], self._watched)
+            and self._compiler.heads() == asked.heads
+        )
 
 
 def public(package: KnowledgePackage) -> dict[str, Any]:
@@ -709,7 +740,57 @@ def binding(package: KnowledgePackage, template: Mapping[str, Any], *, name: str
     }
 
 
-def coverage(library: Library, wanted: Iterable[SlotList], packages: Iterable[KnowledgePackage]) -> dict[str, Any]:
+def _matches(card: SpecialistCard, engine: EngineCard, listed: SlotList, package: KnowledgePackage) -> bool:
+    return (
+        package.product_commit == card.commit
+        and package.definition == card.version
+        and package.engine_sha256 == engine.digest()
+        and package.basis_sha256 == engine.basis()
+        and package.slots_sha256 == listed.digest()
+    )
+
+
+def _family_version(
+    card: SpecialistCard,
+    version: str,
+    listed: SlotList | None,
+    package: KnowledgePackage | None,
+    standing: str | None,
+) -> dict[str, Any]:
+    engine = card.engine(version)
+    blockers: list[str] = list(engine.problems) if engine else ["engine_not_unique_or_unknown"]
+    problems = []
+    if listed is None:
+        problems.append("slots_not_listed")
+    if package is None:
+        problems.append("no_package")
+    elif engine is None or listed is None or not _matches(card, engine, listed, package):
+        problems.append("package_revision_mismatch")
+    elif standing is not None:
+        problems.append(standing)
+
+    # A previous package is never used for concept coverage when another read has invalidated it.
+    current = package if not problems else None
+    by_slot = {slot.slot: slot for slot in current.slots} if current else {}
+    concepts: dict[str, list[str]] = {}
+    for slot in listed.slots if listed else ():
+        state = by_slot.get(slot.name)
+        concepts[slot.name] = list(state.blocked) if state else problems or ["concept_not_attested"]
+    unresolved = blockers + problems
+    if current:
+        unresolved.extend(current.problems)
+        unresolved.extend(next(p.blocked for p in current.permissions if p.permission == "retrieval"))
+    return {
+        "concepts": dict(sorted(concepts.items())),
+        "missing_concepts": sorted(name for name, why in concepts.items() if why),
+        "unresolved_evidence": sorted(set(unresolved)),
+        "ready_for_review": not unresolved and all(not why for why in concepts.values()),
+    }
+
+
+def coverage(
+    library: Library, wanted: Iterable[SlotList], packages: Iterable[KnowledgePackage], *, live: Iterable[Held] = ()
+) -> dict[str, Any]:
     """For every definition, why no package can be reviewed yet. It makes no card and suggests no specialist."""
     slots: dict[str, dict[str, SlotList]] = {}
     for wanted_slot in wanted:
@@ -719,13 +800,17 @@ def coverage(library: Library, wanted: Iterable[SlotList], packages: Iterable[Kn
         versions = slots.setdefault(model_id, {})
         require(wanted_slot.engine_version not in versions, "slots_repeated")
         versions[wanted_slot.engine_version] = wanted_slot
+    held = tuple(live)
+    require(len({(item.package.tenant, item.package.purpose) for item in held}) <= 1, "coverage_scope_mixed")
     made: dict[tuple[str, str], KnowledgePackage] = {}
-    for package in packages:
+    for package in (*packages, *(item.package for item in held)):
         key = (package.model_id, package.engine_version)
         require(key not in made, "package_repeated")
         require(package.model_id in library.cards, "package_of_unknown_model")
         made[key] = package
+    checked = {(item.package.model_id, item.package.engine_version): item.objection() for item in held}
     rows = {}
+    families: dict[str, dict[str, Any]] = {}
     for model_id, card in sorted(library.cards.items()):
         reasons = [] if card.engines else ["no_engine_declared"]
         reasons += ["engine_has_problems"] if any(e.problems for e in card.engines) else []
@@ -744,19 +829,30 @@ def coverage(library: Library, wanted: Iterable[SlotList], packages: Iterable[Kn
                     gaps.append(("slot_engine_unknown",))
                 elif package_at is None:
                     gaps.append(("no_package",))
-                elif (
-                    package_at.product_commit != card.commit
-                    or package_at.definition != card.version
-                    or package_at.engine_sha256 != engine.digest()
-                    or package_at.basis_sha256 != engine.basis()
-                    or package_at.slots_sha256 != listed.digest()
-                ):
+                elif not _matches(card, engine, listed, package_at):
                     gaps.append(("package_revision_mismatch",))
+                elif ended := checked.get((model_id, version)):
+                    gaps.append((ended,))
                 else:
                     gaps.append(package_at.problems)
             if all(gaps):
                 reasons += [reason for gap in gaps for reason in gap]
         rows[model_id] = sorted(set(reasons))
+        listed_versions = slots.get(model_id, {})
+        engine_versions = {engine.version for engine in card.engines} | listed_versions.keys()
+        families.setdefault(card.family, {})[model_id] = {
+            "definition_gaps": rows[model_id],
+            "versions": {
+                version: _family_version(
+                    card,
+                    version,
+                    listed_versions.get(version),
+                    made.get((model_id, version)),
+                    checked.get((model_id, version), "package_not_revalidated"),
+                )
+                for version in sorted(engine_versions)
+            },
+        }
     return {
         "report": "gefi.model.knowledge-coverage.v1",
         "product": dict(library.source),
@@ -770,4 +866,5 @@ def coverage(library: Library, wanted: Iterable[SlotList], packages: Iterable[Kn
         "qualified": 0,
         "reasons": dict(sorted(Counter(r for reasons in rows.values() for r in reasons).items())),
         "rows": rows,
+        "families": dict(sorted(families.items())),
     }

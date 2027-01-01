@@ -13,6 +13,7 @@ from pydantic import Field, model_validator
 
 from gefi_model.canonical import digest, sha256_hex
 from gefi_model.contracts.chart import (
+    CellLocator,
     ChartAxis,
     ChartCell,
     ChartOrigin,
@@ -140,6 +141,28 @@ class ChartReply(Contract):
         return self
 
 
+class ChartLocation(Model):
+    ref: Digest
+    evidence_id: Identifier
+    locator: CellLocator
+
+
+class PlatformChartReply(Contract):
+    """A chart reply with exact locations for an authenticated platform consumer."""
+
+    CONTRACT: ClassVar[str] = "gefi.model.chart-platform-reply.v1"
+    contract: Literal["gefi.model.chart-platform-reply.v1"] = "gefi.model.chart-platform-reply.v1"
+    reply: ChartReply
+    locations: tuple[ChartLocation, ...] = ()
+
+    @model_validator(mode="after")
+    def _locations_bound(self) -> Self:
+        keys = tuple((item.ref, item.evidence_id) for item in self.locations)
+        if keys != tuple((item.ref, item.evidence_id) for item in self.reply.evidence) or len(keys) != len(set(keys)):
+            raise inconsistent("platform locations must match each authorized citation in order")
+        return self
+
+
 _MESSAGES = {
     "scope_denied": "Chart access could not be verified.",
     "no_chart": "This model has no chart for this reference.",
@@ -166,7 +189,7 @@ def refusal(request: ChartRequest, reason: str) -> ChartReply:
 class _Cached:
     signature: str
     grant: ChartGrant
-    reply: ChartReply
+    reply: PlatformChartReply
 
 
 class ChartWorkflow:
@@ -181,6 +204,9 @@ class ChartWorkflow:
         self._recent: OrderedDict[tuple[ChartActor, str], _Cached] = OrderedDict()
 
     def run(self, actor: ChartActor, request: ChartRequest) -> ChartReply:
+        return self.run_platform(actor, request).reply
+
+    def run_platform(self, actor: ChartActor, request: ChartRequest) -> PlatformChartReply:
         key = (actor, request.request_id)
         signature = request.digest()
         deadline = self._timer() + request.budget_ms / 1_000
@@ -188,11 +214,13 @@ class ChartWorkflow:
             active = self._active.get(key)
             cached = self._recent.get(key)
             if active is not None:
-                return refusal(request, "in_progress" if active == signature else "request_conflict")
+                return PlatformChartReply(
+                    reply=refusal(request, "in_progress" if active == signature else "request_conflict")
+                )
             if cached is not None and cached.signature != signature:
-                return refusal(request, "request_conflict")
+                return PlatformChartReply(reply=refusal(request, "request_conflict"))
             if len(self._active) >= 64:
-                return refusal(request, "busy")
+                return PlatformChartReply(reply=refusal(request, "busy"))
             self._active[key] = signature
         try:
             self._check_budget(deadline)
@@ -201,14 +229,15 @@ class ChartWorkflow:
                 with self._lock:
                     self._recent.pop(key, None)
                 if isinstance(grant, NoChart):
-                    return refusal(request, "no_chart").model_copy(
+                    empty_reply = refusal(request, "no_chart").model_copy(
                         update={
                             "model_id": grant.scope.model.id,
                             "model_version": grant.scope.model.version,
                             "integration": grant.scope.integration,
                         }
                     )
-                return refusal(request, "scope_denied")
+                    return PlatformChartReply(reply=empty_reply)
+                return PlatformChartReply(reply=refusal(request, "scope_denied"))
             if cached is not None and cached.grant == grant:
                 return cached.reply
 
@@ -217,7 +246,7 @@ class ChartWorkflow:
             if not isinstance(current, ChartGrant) or current != grant:
                 with self._lock:
                     self._recent.pop(key, None)
-                return refusal(request, "scope_denied")
+                return PlatformChartReply(reply=refusal(request, "scope_denied"))
             with self._lock:
                 self._recent[key] = _Cached(signature, grant, reply)
                 self._recent.move_to_end(key)
@@ -225,9 +254,9 @@ class ChartWorkflow:
                     self._recent.popitem(last=False)
             return reply
         except TimeoutError:
-            return refusal(request, "deadline_exceeded")
+            return PlatformChartReply(reply=refusal(request, "deadline_exceeded"))
         except ContractError:
-            return refusal(request, "unverified_data")
+            return PlatformChartReply(reply=refusal(request, "unverified_data"))
         finally:
             with self._lock:
                 del self._active[key]
@@ -254,7 +283,9 @@ class ChartWorkflow:
         if self._timer() >= deadline:
             raise TimeoutError
 
-    def _explain(self, actor: ChartActor, request: ChartRequest, grant: ChartGrant, deadline: float) -> ChartReply:
+    def _explain(
+        self, actor: ChartActor, request: ChartRequest, grant: ChartGrant, deadline: float
+    ) -> PlatformChartReply:
         source = self._ports.read(grant, deadline=deadline)
         self._check_budget(deadline)
         view, evidence = source.view, source.evidence
@@ -282,27 +313,27 @@ class ChartWorkflow:
         verify_chart(question, view, evidence, baseline, verified=verified, now=self._now())
         series = {s.id: s for s in view.series if s.visible}
         if not request.series or any(key not in series for key in request.series):
-            return _clarify(request, "ambiguous_series")
+            return PlatformChartReply(reply=_clarify(request, "ambiguous_series"))
         if not view.row_range.start <= request.rows.start < request.rows.stop <= view.row_range.stop:
-            return _clarify(request, "ambiguous_range")
+            return PlatformChartReply(reply=_clarify(request, "ambiguous_range"))
         if any(series[key].unit is None for key in request.series):
-            return _clarify(request, "missing_units")
+            return PlatformChartReply(reply=_clarify(request, "missing_units"))
         route = self._ports.route(question, source, deadline=deadline)
         self._check_budget(deadline)
         if isinstance(route, Refusal):
-            return refusal(request, route.reason)
+            return PlatformChartReply(reply=refusal(request, route.reason))
         if isinstance(route, Clarification):
-            return _clarify(request, route.reason)
+            return PlatformChartReply(reply=_clarify(request, route.reason))
         if route.question_digest != question.digest() or not 1 <= len(route.proposal) <= 65_536:
             raise ContractError("chart_route_mismatch", "route does not bind this question or exceeds its bound")
         if route.intent == "forecast":
-            return refusal(request, "unreviewed_forecast")
+            return PlatformChartReply(reply=refusal(request, "unreviewed_forecast"))
         if route.intent == "other":
-            return refusal(request, "unsupported_task")
+            return PlatformChartReply(reply=refusal(request, "unsupported_task"))
         question = question.model_copy(update={"intent": route.intent})
 
         if self._authorize(actor, request, deadline) != grant:
-            return refusal(request, "scope_denied")
+            return PlatformChartReply(reply=refusal(request, "scope_denied"))
         self._check_budget(deadline)
         proof = self._ports.verify(question, source, route, deadline=deadline)
         self._check_budget(deadline)
@@ -310,10 +341,22 @@ class ChartWorkflow:
         verify_chart(question, view, evidence, proof.explanation, verified=verified, now=self._now())
         outcome = proof.explanation.outcome
         if isinstance(outcome, Refusal):
-            return refusal(request, outcome.reason)
+            return PlatformChartReply(reply=refusal(request, outcome.reason))
         if isinstance(outcome, Clarification):
-            return _clarify(request, outcome.reason)
-        return _reply(request, question, source, outcome, sha256_hex(route.proposal))
+            return PlatformChartReply(reply=_clarify(request, outcome.reason))
+        reply = _reply(request, question, source, outcome, sha256_hex(route.proposal))
+        locators = {(record.id, cell.key()): cell.locator for record in evidence.records for cell in record.cells}
+        return PlatformChartReply(
+            reply=reply,
+            locations=tuple(
+                ChartLocation(
+                    ref=citation.ref,
+                    evidence_id=citation.evidence_id,
+                    locator=locators[(citation.evidence_id, citation.cell.key())],
+                )
+                for citation in reply.evidence
+            ),
+        )
 
 
 def _clarify(request: ChartRequest, reason: str) -> ChartReply:

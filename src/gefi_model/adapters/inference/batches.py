@@ -38,8 +38,11 @@ class Plan(NamedTuple):
 
 
 def plan(task: str, texts: Sequence[str], context_tokens: int, query: str | None = None) -> Plan:
-    """A token covers at least one byte, so bytes bound tokens without asking the runtime. The query of a reranking is
-    read again with every document, and so it counts for every one."""
+    """Reserve UTF-8 bytes and framing overhead for each input. A reranking query is counted with each document.
+
+    The estimate assumes a byte-bounded tokenizer and at most SPARE_TOKENS framing tokens per input. A runtime profile
+    still needs to verify these assumptions with its own tokenizer and template.
+    """
     if task not in BATCH_ITEMS or (task == "reranking") != (query is not None):
         raise Refusal("batch_malformed")
     if not isinstance(texts, list | tuple) or not texts:
@@ -60,7 +63,7 @@ def plan(task: str, texts: Sequence[str], context_tokens: int, query: str | None
 
     for at, text in enumerate(snapshot):
         size = _size(text)
-        if asked + size > context_tokens:
+        if asked + size + SPARE_TOKENS > context_tokens:
             raise Refusal("context_exceeded")
         if asked + size > BATCH_BYTES or total + asked + size > MAX_BYTES:
             raise Refusal("batch_too_large")

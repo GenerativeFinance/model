@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from gefi_model.ops.common import CHAIN, stamp
+import sqlite3
+
+from gefi_model.ops.common import CHAIN, Refused, stamp
 from gefi_model.profiles.protocols.book import TimedBook
 from gefi_model.profiles.protocols.eligibility import StudyRefused, evaluate
 from gefi_model.profiles.protocols.study import StudyAuthority, StudyDecision, StudyEvidence
@@ -33,9 +35,8 @@ class RoundBook(TimedBook):
         used = self.used(noted_head)
         now = self.now()
         decision = evaluate(authority, evidence, key=key, now=now, used=used)
-        fits = decision.strongest_claim is not None
-        if fits and (decision.study_id, decision.round_id) not in used:
-            self._enter(decision)
+        if decision.strongest_claim is not None:
+            self._enter(decision, previously_committed=(decision.study_id, decision.round_id) in used)
 
         def answer(at: int) -> object:
             then = evaluate(authority, evidence, key=key, now=at, used=used)
@@ -44,26 +45,37 @@ class RoundBook(TimedBook):
         self.decided(answer, now)
         return decision
 
-    def _enter(self, decision: StudyDecision) -> None:
-        name = (decision.study_id, decision.round_id)
+    def _enter(self, decision: StudyDecision, *, previously_committed: bool) -> None:
         with self.write() as conn:
-            row = conn.execute("SELECT evidence FROM used WHERE study_id = ? AND round_id = ?", name).fetchone()
-            if row is not None:
-                if row[0] != decision.evidence_commitment:  # Another process was faster.
-                    raise StudyRefused("decision_superseded")
-                return
-            seq, previous = self.last(conn)
-            conn.execute("INSERT INTO used VALUES (?, ?, ?)", (*name, decision.evidence_commitment))
-            self.add(
-                conn,
-                {
-                    "contract": ENTRY,
-                    "seq": seq + 1,
-                    "previous": previous,
-                    "at": stamp(self._now(conn)),
-                    "study_id": decision.study_id,
-                    "round_id": decision.round_id,
-                    "evidence": decision.evidence_commitment,
-                    "decision": decision.digest(),
-                },
-            )
+            at = self._checked_at(conn, decision.valid_until)
+            if at is not None:
+                self._enter_current(conn, decision, at, previously_committed=previously_committed)
+        if at is None:
+            raise StudyRefused("decision_expired")
+
+    def _enter_current(
+        self, conn: sqlite3.Connection, decision: StudyDecision, at: int, *, previously_committed: bool
+    ) -> None:
+        name = (decision.study_id, decision.round_id)
+        row = conn.execute("SELECT evidence FROM used WHERE study_id = ? AND round_id = ?", name).fetchone()
+        if row is not None:
+            if row[0] != decision.evidence_commitment:  # Another process was faster.
+                raise StudyRefused("decision_superseded")
+            return
+        if previously_committed:
+            raise Refused("chain_broken", file=self.path.name)
+        seq, previous = self.last(conn)
+        conn.execute("INSERT INTO used VALUES (?, ?, ?)", (*name, decision.evidence_commitment))
+        self.add(
+            conn,
+            {
+                "contract": ENTRY,
+                "seq": seq + 1,
+                "previous": previous,
+                "at": stamp(at),
+                "study_id": decision.study_id,
+                "round_id": decision.round_id,
+                "evidence": decision.evidence_commitment,
+                "decision": decision.digest(),
+            },
+        )
