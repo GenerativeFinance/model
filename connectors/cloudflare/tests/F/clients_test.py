@@ -163,6 +163,22 @@ class ClientsTest(unittest.TestCase):
             self.assertEqual((status, len(api.refusals)), (400, 1))
             self.assertIn("does not support oneOf", why)
 
+    def test_the_scripted_client_waits_once_for_its_mcp_server(self) -> None:
+        delayed = {"tools": [{"name": "WaitForMcpServers"}], "messages": []}
+        with ScriptedApi([("mcp__demo__read", {})], wait_for="demo") as api:
+            self.assertEqual(
+                api.next(delayed),
+                (200, {"id": "toolu_mcp_ready", "name": "WaitForMcpServers", "input": {"servers": ["demo"]}}),
+            )
+            ready = {"type": "tool_result", "tool_use_id": "toolu_mcp_ready", "content": "ready"}
+            announced = {"tools": [{"name": "mcp__demo__read", "input_schema": {"type": "object"}}]}
+            self.assertEqual(
+                api.next(announced | {"messages": [{"content": [ready]}]}),
+                (200, {"id": "toolu_0", "name": "mcp__demo__read", "input": {}}),
+            )
+            self.assertEqual(api.results, [])
+            self.assertEqual(api.next(delayed), (400, "MCP tools unavailable after readiness wait"))
+
     def test_budgets(self) -> None:
         bridge = self.bridge("cf_list")
         small = request()
@@ -310,6 +326,20 @@ class ClientsTest(unittest.TestCase):
                 ):
                     core.call("cf_list", {})
                 self.assertEqual(caught.exception.code, "envelope_malformed")
+
+    def test_a_failure_never_carries_an_artifact(self) -> None:
+        envelope = {
+            "contract": REFERENCE_RESULT_CONTRACT,
+            "tool": "cf_list",
+            "status": "error",
+            "error": {"code": "denied", "message": "The request was refused.", "retryable": False},
+            "artifact": "opaque-handle",
+        }
+        with mock.patch.object(self.client, "request", return_value={"structuredContent": envelope}):
+            result = self.bridge("cf_list").run(request())
+        self.assertEqual(
+            (result["status"], result["failure"]["code"], result["output"]), ("refused", "envelope_malformed", {})
+        )
 
     def test_model_tools_hide_host_fields(self) -> None:
         for tool in model_tools(self.client.tools()):

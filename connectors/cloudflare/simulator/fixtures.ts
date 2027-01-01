@@ -67,6 +67,7 @@ export function coverageToken(provider: SimulatedProvider): string {
 export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   healthy: { name: 'healthy', seed: 1 },
   ...Object.fromEntries(FAULT_KINDS.map((kind) => [kind, { name: kind, seed: 1, faults: [{ kind, operation: '*' }] }])),
+  interrupted_worker_listing: { name: 'interrupted_worker_listing', seed: 1, faults: [{ kind: 'body_interrupted', operation: 'worker.get.scripts', times: 16 }] },
   throttling_storm: { name: 'throttling_storm', seed: 1, faults: [{ kind: 'rate_limited', operation: '*', times: 1000 }] },
   low_quota: { name: 'low_quota', seed: 1, requestsPerFiveMinutes: 3 },
   stale_replica: { name: 'stale_replica', seed: 1, replicaLagMs: 10_000 },

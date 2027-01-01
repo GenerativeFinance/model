@@ -15,6 +15,8 @@ from typing import Any
 
 Json = dict[str, Any]
 REFUSED = ("oneOf", "allOf", "anyOf")
+WAIT_TOOL = "WaitForMcpServers"
+WAIT_ID = "toolu_mcp_ready"
 
 
 def refused(tools: list[Json]) -> str | None:
@@ -45,11 +47,13 @@ def events(block: Json | None) -> Iterator[Json]:
 class ScriptedApi:
     """`calls` are (tool name, arguments). `results` holds what the client sent back for each, in order."""
 
-    def __init__(self, calls: list[tuple[str, Json]]) -> None:
+    def __init__(self, calls: list[tuple[str, Json]], *, wait_for: str | None = None) -> None:
         self.calls = calls
         self.tools: list[Json] = []
         self.results: list[Json] = []
         self.refusals: list[str] = []
+        self.wait_for = wait_for
+        self.waited = False
         api = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -87,14 +91,25 @@ class ScriptedApi:
     def next(self, sent: Json) -> tuple[int, Any]:
         with self._lock:
             mine = [tool for tool in sent.get("tools", []) if tool["name"].startswith("mcp__")]
-            if not mine:  # A request of the client for itself, such as one for a title.
+            if not mine:
+                # Claude may start local MCP servers asynchronously. Wait once for the configured fixture only.
+                if self.wait_for is not None and any(tool["name"] == WAIT_TOOL for tool in sent.get("tools", [])):
+                    if self.waited:
+                        missing = "MCP tools unavailable after readiness wait"
+                        self.refusals.append(missing)
+                        return 400, missing
+                    self.waited = True
+                    return 200, {"id": WAIT_ID, "name": WAIT_TOOL, "input": {"servers": [self.wait_for]}}
+                # A request of the client for itself, such as one for a title.
                 return 200, None
             self.tools = mine
             if (why := refused(sent["tools"])) is not None:
                 self.refusals.append(why)
                 return 400, why
             parts = [p for m in sent["messages"] if isinstance(m["content"], list) for p in m["content"]]
-            self.results = [part for part in parts if part.get("type") == "tool_result"]
+            self.results = [
+                part for part in parts if part.get("type") == "tool_result" and part.get("tool_use_id") != WAIT_ID
+            ]
             at = len(self.results)
             if at >= len(self.calls):
                 return 200, None

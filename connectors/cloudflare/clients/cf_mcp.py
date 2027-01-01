@@ -20,7 +20,7 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, NoReturn
+from typing import Any, NoReturn, Self
 
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18")
 PROTOCOL_VERSION = PROTOCOL_VERSIONS[0]
@@ -119,7 +119,7 @@ class McpClient:
             self.close()
             raise
 
-    def __enter__(self) -> McpClient:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -337,7 +337,7 @@ class McpClient:
         if status == "error":
             error = envelope.get("error")
             if (
-                "data" in envelope
+                {"data", "artifact"} & envelope.keys()
                 or not isinstance(error, dict)
                 or not isinstance(error.get("code"), str)
                 or not isinstance(error.get("message"), str)

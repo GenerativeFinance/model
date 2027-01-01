@@ -90,17 +90,19 @@ To undo the CI step, remove the two steps called "What the tests showed". The te
 ```bash
 gh api repos/GenerativeFinance/model/actions/runs/RUN > run.json
 gh api repos/GenerativeFinance/model/actions/runs/RUN/attempts/ATTEMPT/jobs > jobs.json
+gh api repos/GenerativeFinance/model/git/commits/FULL_COMMIT > commit.json
 ```
 
 ```bash
-python3 evaluation/evidence.py hosted --run run.json --jobs jobs.json --sha FULL_COMMIT
+python3 evaluation/evidence.py hosted --run run.json --jobs jobs.json --commit commit.json \
+  --sha FULL_COMMIT --tree "$(git rev-parse 'FULL_COMMIT^{tree}')"
 ```
 
 Use the run's `run_attempt` for `ATTEMPT`. The report requires a successful push to `main` in GenerativeFinance/model
 using `.github/workflows/ci.yml`. Both required jobs must match the commit and attempt and finish within 15 minutes.
-Candidate runs, incomplete job lists, duplicate job names and jobs with missing timing fail this check. The input
-files are an operator's copy of the Actions API responses. The report checks their consistency and does not
-authenticate the files or grant release approval. Record each new head separately.
+The Git commit API response must bind the same commit to the expected local tree. Candidate runs, missing or different
+trees, incomplete job lists, duplicate job names and jobs with missing timing fail this check. The report cross-checks
+operator-supplied API files and the expected identity. Release approval still requires its own evidence and review.
 
 ## For the operator: protect both jobs
 

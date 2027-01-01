@@ -68,15 +68,25 @@ def rehearse(stage: Path, revision: str) -> dict[str, object]:
     installed.parent.mkdir(exist_ok=True)
     (extracted / "package").rename(installed)
     # A host loads the public SDK and schema exports from the consumer directory.
-    sdk = command(
-        node,
-        "--input-type=module",
-        "-e",
-        f"import {{ TOOLS, CONTRACT }} from '{PACKAGE}'; "
-        f"import schema from '{PACKAGE}/schemas/cf_list.input.json' with {{ type: 'json' }}; "
-        "if (!TOOLS.cf_list || typeof schema !== 'object') process.exit(1); console.log(CONTRACT);",
-        cwd=consumer,
+    sdk = json.loads(
+        command(
+            node,
+            "--input-type=module",
+            "-e",
+            f"import {{ TOOLS, CONTRACT }} from '{PACKAGE}'; "
+            "import { plainInput } from "
+            f"{json.dumps((installed / 'dist' / 'mcp' / 'plain.js').as_uri())}; "
+            "import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); "
+            "const schema = name => { "
+            f"const {{ $schema, ...body }} = load('{PACKAGE}/schemas/' + name); return body; }}; "
+            "const tools = Object.fromEntries(Object.keys(TOOLS).map(name => [name, { "
+            "inputSchema: plainInput({ type: 'object', ...schema(name + '.input.json') }).schema, "
+            "outputSchema: { type: 'object', oneOf: [schema(name + '.result.json'), schema('failure.json')] }, "
+            "}])); console.log(JSON.stringify({ contract: CONTRACT, tools }));",
+            cwd=consumer,
+        )
     )
+    (consumer / "sdk-schemas.json").write_text(json.dumps(sdk["tools"]))
 
     wheel_folder = stage / "wheels"
     command(uv, "build", "--offline", "--wheel", "--out-dir", str(wheel_folder), cwd=source)
@@ -111,7 +121,16 @@ def rehearse(stage: Path, revision: str) -> dict[str, object]:
         )
     expected, actual = results
     for before, after in zip(expected["sessions"], actual["sessions"], strict=True):
-        for key in ("protocol", "discovery", "tool_count", "transcript", "controller", "recovery"):
+        for key in (
+            "protocol",
+            "discovery",
+            "tool_names",
+            "transcript",
+            "invalid_input_variant",
+            "controller",
+            "interruption",
+            "recovery",
+        ):
             if before[key] != after[key]:
                 raise RuntimeError(f"installed connector differs from source in {key}")
     return {
@@ -122,7 +141,8 @@ def rehearse(stage: Path, revision: str) -> dict[str, object]:
         "artifacts": {"connector_sha256": sha(artifact), "wheel_sha256": sha(wheel)},
         "node": command(node, "--version", cwd=consumer),
         "python": command(str(interpreter), "--version", cwd=consumer),
-        "sdk_contract": sdk,
+        "sdk_contract": sdk["contract"],
+        "sdk_tool_schema_pairs": len(sdk["tools"]),
         "setup_ms": setup_ms,
         "source": expected,
         "installed": actual,

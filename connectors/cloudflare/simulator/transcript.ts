@@ -3,7 +3,7 @@
 import { sha256 } from './world.ts';
 import type { ProviderRequest, ProviderResponse, SimulatedProvider } from './provider.ts';
 
-export interface Entry { readonly method: string; readonly path: string; readonly request: string; readonly status: number | null; readonly response: string }
+export interface Entry { readonly method: string; readonly path: string; readonly request: string; readonly status: number | null; readonly response: string; readonly delivery?: ProviderResponse['delivery'] }
 export interface Transcript { readonly schema: 'cf.simulator.transcript.v1'; readonly scenario: string; readonly seed: number; readonly entries: readonly Entry[]; readonly digest: string }
 
 const bytes = (body: string | Uint8Array | undefined): string | Uint8Array => body ?? '';
@@ -14,7 +14,7 @@ async function step(provider: SimulatedProvider, request: ProviderRequest): Prom
   const head = { method: request.method, path: url.pathname, request: sha256(`${url.search}\n${sha256(bytes(request.body))}`) };
   try {
     const response = await provider.send(request);
-    return { entry: { ...head, status: response.status, response: sha256(response.body) }, response };
+    return { entry: { ...head, status: response.status, response: sha256(response.body), ...(response.delivery ? { delivery: response.delivery } : {}) }, response };
   } catch (error) {
     const code = error instanceof Error && 'code' in error ? String(error.code) : 'error';
     return { entry: { ...head, status: null, response: sha256(code) }, response: null, error };

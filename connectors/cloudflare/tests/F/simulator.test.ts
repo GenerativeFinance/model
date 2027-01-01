@@ -6,6 +6,7 @@ import { blockNetwork, credentialNames } from '../../simulator/offline.ts';
 import { isWrite, OPERATIONS } from '../../simulator/operations.ts';
 import { NoResponse, SimulatedProvider, UnregisteredOperation, type ProviderResponse, type Scenario } from '../../simulator/provider.ts';
 import { Recorder, replay } from '../../simulator/transcript.ts';
+import { SimulatedTransport } from '../../simulator/transport.ts';
 import { ACCOUNT, CANARY, EPOCH, fakeId, fakeUuid, ZONE } from '../../simulator/world.ts';
 
 const make = (name: string): { provider: SimulatedProvider; token: string } => {
@@ -65,6 +66,34 @@ test('one provider can give usable, refused and corrupted replies in the same ru
   assert.throws(() => parse(garbled), SyntaxError);
   assert.deepEqual(provider.calls.map((call) => call.unusable), [false, false, true]);
   assert.equal(coverage([provider]).complete, 1);
+});
+
+test('a response stream can reset or stall after headers and a prefix', async () => {
+  const row = operation('worker.get.scripts');
+  for (const kind of ['body_interrupted', 'body_stalled'] as const) {
+    const { provider, token } = make(kind);
+    const controller = new AbortController();
+    const transport = new SimulatedTransport(provider);
+    const response = await transport.send({ ...requestFor(row, token), operationId: row.id, audience: 'rest', body: null,
+      headers: { authorization: `Bearer ${token}` } }, controller.signal);
+    assert.equal(response.status, 200);
+    const stream = response.body[Symbol.asyncIterator]();
+    const prefix = await stream.next();
+    assert.ok(!prefix.done && prefix.value.length > 0);
+    const rest = stream.next();
+    if (kind === 'body_stalled') controller.abort(new Error('probe stopped'));
+    await assert.rejects(rest, kind === 'body_stalled' ? /probe stopped/ : /response body interrupted/);
+    assert.equal(provider.calls[0]?.unusable, true);
+    assert.equal(provider.effects.length, 0);
+
+    const first = make(kind), replayed = make(kind);
+    const recorder = new Recorder(first.provider);
+    await recorder.send(requestFor(row, first.token));
+    const transcript = recorder.transcript();
+    assert.equal(await replay(transcript, replayed.provider, [requestFor(row, replayed.token)]), null);
+    const other = make(kind === 'body_stalled' ? 'body_interrupted' : 'body_stalled');
+    assert.equal(await replay(transcript, other.provider, [requestFor(row, other.token)]), 'entry_0');
+  }
 });
 test('an unconfirmed permission is not granted by any ordinary role', async () => {
   const provider = new SimulatedProvider(SCENARIOS['healthy']!);

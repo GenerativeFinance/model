@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 from cf_mcp import CF_RESULT_CONTRACT, REFERENCE_RESULT_CONTRACT, Binding, McpClient
-from scripted_api import ScriptedApi, text
+from scripted_api import WAIT_TOOL, ScriptedApi, text
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = "--core" in sys.argv[1:]
@@ -88,7 +89,7 @@ def claude_code(binary: str, server: list[str]) -> Json:
         # The program calls tools only when a model asks. Here a fixed list on this machine asks, and there is no model.
         prefix = "mcp__cloudflare-sim__"
         steps = [(prefix + s["tool"], s["arguments"] | HOST) for s in TRANSCRIPT["steps"]]
-        with ScriptedApi(steps) as api:
+        with ScriptedApi(steps, wait_for="cloudflare-sim") as api:
             env |= {
                 "ANTHROPIC_BASE_URL": api.url,
                 "ANTHROPIC_API_KEY": "scripted-no-account",
@@ -96,13 +97,14 @@ def claude_code(binary: str, server: list[str]) -> Json:
                 "DISABLE_AUTOUPDATER": "1",
                 "ENABLE_TOOL_SEARCH": "false",
             }
-            asked = run("-p", "Run the transcript.", "--allowedTools", *sorted({name for name, _ in steps}))
+            asked = run("-p", "Run the transcript.", "--allowedTools", WAIT_TOOL, *sorted({name for name, _ in steps}))
         results = [outcome(json.loads(text(result))) for result in api.results]
     return {
         "kind": "real_client",
         "version": version,
         "connect": "passed" if added.returncode == 0 and "Connected" in shown else "failed",
         "tools": len(api.tools),
+        "waited_for_discovery": api.waited,
         "transcript": judged(results) if asked.returncode == 0 and not api.refusals else "failed",
         "results": results,
         "note": "A fixed list on this machine stood in for the model API. No model chose these calls.",
@@ -262,9 +264,23 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--node", required=True)
     parser.add_argument("--core", action="store_true")
+    parser.add_argument("--revision", help="full commit SHA of a clean connector checkout")
     for name in ("claude", "codex", "sdk", "out"):
         parser.add_argument(f"--{name}")
     options = parser.parse_args()
+    source = None
+    if options.revision:
+
+        def git(*args: str) -> str:
+            return subprocess.check_output(["git", *args], cwd=ROOT, text=True, timeout=10).strip()
+
+        if (
+            not re.fullmatch(r"[0-9a-f]{40}", options.revision)
+            or options.revision != git("rev-parse", "HEAD")
+            or git("status", "--porcelain")
+        ):
+            parser.error("--revision must match the clean checkout")
+        source = {"revision": options.revision, "tree": git("rev-parse", "HEAD^{tree}")}
     server = ["env", "-i", "PATH=/usr/bin:/bin", str(Path(options.node).resolve()), "--no-warnings", str(ROOT / SERVER)]
     absent = {"kind": "real_client", "transcript": "not_run", "reason": "The program was not given."}
     clients: Json = {
@@ -288,6 +304,7 @@ def main() -> int:
     report = {
         "contract": "cf.client.compatibility.v1",
         "integration": "mock",
+        "source": source,
         "server": f"{SERVER} (simulated provider)",
         "platform": f"{platform.system()} {platform.machine()}",
         "compared_clients": compared,
