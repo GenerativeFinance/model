@@ -17,7 +17,8 @@ import subprocess
 import sys
 import zipfile
 from collections.abc import Iterator
-from dataclasses import asdict, dataclass
+from copy import deepcopy
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
@@ -33,6 +34,7 @@ MEMORY = 1024 * 1024 * 1024
 WALL_SECONDS = 40
 _DENIED = ("socket.", "subprocess.", "os.", "shutil.", "ctypes.", "pty.")
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 _S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 _TRUE = ("1", "true")
@@ -52,6 +54,7 @@ class Block:
     text: str
     heading: str = ""
     flags: tuple[str, ...] = ()
+    source_text: str | None = None  # Additional text for the holdout check, never indexed.
 
 
 def slug(title: str, seen: dict[str, int]) -> str:
@@ -165,33 +168,131 @@ def _xml(archive: zipfile.ZipFile, name: str) -> Any:
         raise error if isinstance(error, ParseError) else ParseError("malformed_document") from None
 
 
+def _word_parts(node: ElementTree.Element) -> Iterator[tuple[str, bool]]:
+    if node.tag in (f"{_W}del", f"{_W}moveFrom", f"{_W}p", f"{_W}pPr", f"{_W}rPr"):
+        return
+    if node.tag == f"{_M}oMath":
+        # Preserve Office Math properties and omit deleted text, as for prose.
+        equation = deepcopy(node)
+        for parent in equation.iter():
+            for child in list(parent):
+                if child.tag in (f"{_W}del", f"{_W}moveFrom"):
+                    parent.remove(child)
+        yield ElementTree.tostring(equation, encoding="unicode"), True
+    elif node.tag == f"{_W}t":
+        yield node.text or "", False
+    elif node.tag in (f"{_W}tab", f"{_W}br"):
+        yield "\t" if node.tag == f"{_W}tab" else "\n", False
+    else:
+        for child in node:
+            yield from _word_parts(child)
+
+
+def _word_paragraph(paragraph: ElementTree.Element, number: int) -> Block:
+    parts = [part for child in paragraph for part in _word_parts(child)]
+    text = "".join(text for text, _ in parts).strip()
+    math = any(equation for _, equation in parts)
+    changed = any(paragraph.find(f".//{_W}{name}") is not None for name in ("ins", "del", "moveFrom", "moveTo"))
+    hidden = paragraph.find(f".//{_W}rPr/{_W}vanish") is not None
+    flags = ("hidden_text",) * hidden + ("tracked_change",) * changed + ("office_math",) * math
+    # Keep equation tokens available to the guard without the XML markup inserted between them.
+    raw = " ".join(node.text or "" for node in paragraph.iter() if node.tag in (f"{_W}t", f"{_M}t")) if math else None
+    return Block("paragraph", str(number), text, flags=flags, source_text=raw)
+
+
+def _word_rows(table: ElementTree.Element) -> list[list[list[ElementTree.Element]]]:
+    """Return a rectangular table when Word gives an unambiguous mapping from cells to columns."""
+    if any(
+        table.find(f".//{_W}{name}") is not None
+        for name in (
+            "tbl",
+            "gridSpan",
+            "gridBefore",
+            "gridAfter",
+            "hMerge",
+            "vMerge",
+            "sdt",
+            "ins",
+            "del",
+            "moveFrom",
+            "moveTo",
+        )
+    ):
+        return []
+    rows = [[cell.findall(f"{_W}p") for cell in row.findall(f"{_W}tc")] for row in table.findall(f"{_W}tr")]
+    if not rows or not rows[0] or any(len(row) != len(rows[0]) or not all(row) for row in rows):
+        return []
+    grid = table.findall(f"{_W}tblGrid/{_W}gridCol")
+    if grid and len(grid) != len(rows[0]):
+        return []
+    if sum(len(cell) for row in rows for cell in row) != sum(1 for _ in table.iter(f"{_W}p")):
+        return []
+    return rows
+
+
+def _word_table(
+    table: ElementTree.Element, number: int, paragraphs: dict[ElementTree.Element, int], heading: str
+) -> Iterator[Block]:
+    rows = _word_rows(table)
+    if not rows:
+        for node in table.iter(f"{_W}p"):
+            if node in paragraphs:
+                block = _word_paragraph(node, paragraphs[node])
+                if block.text:
+                    yield replace(block, heading=heading, flags=(*block.flags, "table_layout_unresolved"))
+        return
+    header_rows = [
+        i
+        for i, row in enumerate(table.findall(f"{_W}tr"))
+        if (marker := row.find(f"{_W}trPr/{_W}tblHeader")) is not None
+        and marker.get(f"{_W}val", "true") not in ("0", "false", "off")
+    ]
+    headers: list[str] = []
+    for row_number, row in enumerate(rows, 1):
+        cells = [[_word_paragraph(node, paragraphs[node]) for node in cell] for cell in row]
+        texts = ["\n".join(block.text for block in cell if block.text) for cell in cells]
+        if not any(texts):
+            continue
+        flags = tuple(dict.fromkeys(flag for cell in cells for block in cell for flag in block.flags))
+        if row_number == 1 and header_rows == [0] and not flags:
+            headers = [text if "\n" not in text and len(text) <= 120 else "" for text in texts]
+        display = []
+        for col, text in enumerate(texts):
+            label = f" ({headers[col]})" if row_number > 1 and headers and headers[col] else ""
+            indented = "\n  ".join(text.split("\n"))
+            display.append(f"Column {_column(col)}{label}:\n  {indented}")
+        raw = "\n".join(block.source_text or block.text for cell in cells for block in cell)
+        value = f"T{number}!A{row_number}:{_column(len(cells) - 1)}{row_number}"
+        yield Block("range", value, "\n".join(display), heading, (*flags, "word_table_row"), raw)
+
+
 def docx(raw: bytes) -> Iterator[Block]:
     root = _xml(_archive(raw), "word/document.xml")
     # A fallback repeats the text of the drawing beside it.
     for parent in list(root.iter()):
         for child in [c for c in parent if c.tag == _FALLBACK]:
             parent.remove(child)
+    deleted = {child for node in root.iter() if node.tag in (f"{_W}del", f"{_W}moveFrom") for child in node.iter()}
+    # Count omitted paragraphs as well, so prose locators still point to the original document positions.
+    paragraphs = {p: number for number, p in enumerate(root.iter(f"{_W}p"), 1) if p not in deleted}
     seen: dict[str, int] = {}
-    heading = ""
-    for number, paragraph in enumerate(root.iter(f"{_W}p"), 1):
-        # Tracked changes are read as if accepted: inserted text is kept, deleted and moved-away text is not.
-        moved = {run for item in paragraph.iter(f"{_W}moveFrom") for run in item.iter(f"{_W}r")}
-        changed = moved or any(paragraph.find(f".//{_W}{name}") is not None for name in ("ins", "del", "moveTo"))
-        runs = [run for run in paragraph.iter(f"{_W}r") if run not in moved]
-        text = "".join(
-            node.text or "" if node.tag == f"{_W}t" else "\t" if node.tag == f"{_W}tab" else "\n"
-            for run in runs
-            for node in run
-            if node.tag in (f"{_W}t", f"{_W}tab", f"{_W}br")
-        ).strip()
-        if not text:
+    heading, number = "", 0
+    consumed: set[ElementTree.Element] = set()
+    for node in root.iter():
+        if node in consumed or node in deleted:
             continue
-        hidden = any(run.find(f"{_W}rPr/{_W}vanish") is not None for run in runs)
-        style = paragraph.find(f"{_W}pPr/{_W}pStyle")
-        if style is not None and re.match(r"(heading|title)", style.get(f"{_W}val", ""), re.IGNORECASE):
-            heading = slug("" if hidden else text, seen)
-        flags = ("hidden_text",) * hidden + ("tracked_change",) * bool(changed)
-        yield Block("paragraph", str(number), text, heading, flags)
+        if node.tag == f"{_W}tbl":
+            number += 1
+            consumed.update(node.iter())
+            yield from _word_table(node, number, paragraphs, heading)
+        elif node in paragraphs:
+            block = _word_paragraph(node, paragraphs[node])
+            if not block.text:
+                continue
+            style = node.find(f"{_W}pPr/{_W}pStyle")
+            if style is not None and re.match(r"(heading|title)", style.get(f"{_W}val", ""), re.IGNORECASE):
+                heading = slug("" if "hidden_text" in block.flags else block.text, seen)
+            yield replace(block, heading=heading)
 
 
 def _cell(cell: Any, shared: list[str]) -> str:
@@ -295,7 +396,7 @@ def parse(raw: bytes, media_type: str) -> list[Block]:
     blocks: list[Block] = []
     size = 0
     for block in PARSERS[media_type](raw):
-        size += len(block.text) + len(block.heading) + len(block.value)
+        size += len(block.text) + len(block.heading) + len(block.value) + len(block.source_text or "")
         if len(blocks) >= MAX_BLOCKS or size > MAX_TEXT:
             raise ParseError("document_too_large")
         blocks.append(block)

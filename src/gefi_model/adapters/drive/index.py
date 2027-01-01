@@ -21,6 +21,7 @@ from gefi_model.adapters.drive.chunks import CHUNKER, Chunk, chunk
 from gefi_model.adapters.drive.parsers import Block, ParseError, parse_isolated
 from gefi_model.adapters.drive.source import (
     DOCUMENT,
+    DOCX,
     FOLDER,
     MAX_BYTES,
     MAX_FILES,
@@ -44,7 +45,14 @@ from gefi_model.contracts.common import (
 )
 from gefi_model.contracts.evidence import DriveLocator
 from gefi_model.errors import GefiModelError
-from gefi_model.knowledge.contracts import ImportManifest, ManifestConflict, ManifestItem, SourceRevision
+from gefi_model.knowledge.contracts import (
+    ClaimEvidence,
+    ImportManifest,
+    ManifestConflict,
+    ManifestItem,
+    SourceLocator,
+    SourceRevision,
+)
 from gefi_model.knowledge.holdout import HoldoutGuard, check
 from gefi_model.knowledge.policy import Refused, identifier, require
 from gefi_model.knowledge.research import ResearchStore
@@ -119,6 +127,7 @@ FIRST_PAGE, LAST_PAGE = 200, 4_000
 """Matches fetched at once. Pages grow, because every page ranks all matches again."""
 MAX_PLACES = 100
 MAX_DEPTH = 16
+WORD_EXTRACTION = f"{CHUNKER}-docx-2"
 
 
 @dataclass(frozen=True)
@@ -401,8 +410,7 @@ class DriveIndex(Store):
 
     @staticmethod
     def _extraction_version(meta: FileMeta) -> str:
-        # Spreadsheet validation changed. Keep existing chunk IDs and other formats' caches.
-        return f"{CHUNKER}-xlsx-2" if READ_AS.get(meta.media_type) == XLSX else CHUNKER
+        return {DOCX: WORD_EXTRACTION, XLSX: f"{CHUNKER}-xlsx-2"}.get(READ_AS.get(meta.media_type, ""), CHUNKER)
 
     @staticmethod
     def _scope_problem(meta: FileMeta, scope: DriveScope, folder: str) -> str | None:
@@ -499,6 +507,8 @@ class DriveIndex(Store):
             require(meta.sha256 in (None, content), "content_mismatch")
             blocks = self._parser(raw, READ_AS[meta.media_type])
             check(self._guard, meta.name, "\n".join(block.text for block in blocks))
+            if any(block.source_text is not None for block in blocks):
+                check(self._guard, "\n".join(block.source_text or block.text for block in blocks))
             item.content_sha256, item.retrieved_at = content, self.now
             chunks = chunk(meta.file_id, meta.revision, blocks)
             self._register(scope, meta, content)
@@ -545,19 +555,24 @@ class DriveIndex(Store):
         meta = item.meta
         key = (alias, meta.file_id, meta.revision, self._extraction_version(meta))
         row = self.row("SELECT * FROM documents WHERE alias = ? AND file_id = ? AND revision = ? AND chunker = ?", *key)
-        if row:
-            item.kept, item.total = True, row["total"]
-        else:
+        kept = row is not None
+        if not kept:
             row = self.row(
                 "SELECT * FROM staged WHERE alias = ? AND file_id = ? AND revision = ? AND chunker = ?"
                 " AND integration = ?",
                 *key,
                 reader.integration.value,
             )
-            if row is None:
-                return False
-            self._sized(item, _staged_chunks(row["chunks"]))
+        if row is None:
+            return False
         require(meta.sha256 in (None, row["content_sha256"]), "content_mismatch")
+        if row["chunker"] == WORD_EXTRACTION and row["guard"] != self._guard_digest:
+            # Cached excerpts omit the extra source text used to check normalized Word content.
+            return False
+        if kept:
+            item.kept, item.total = True, row["total"]
+        else:
+            self._sized(item, _staged_chunks(row["chunks"]))
         # A new name comes without a new revision.
         check(self._guard, meta.name)
         if row["guard"] != self._guard_digest:
@@ -1003,9 +1018,42 @@ class DriveIndex(Store):
                 return hit
         raise Refused("rights_changed_during_search")
 
+    def claim_evidence(
+        self, chunk_id: str, *, stance: Literal["supports", "refutes"], integration: Integration
+    ) -> ClaimEvidence:
+        """Prepare private evidence for a claim candidate from one currently usable, whole chunk."""
+        hit = self.trace(chunk_id)
+        reference = hit.source.reference
+        expected = DataClass.SYNTHETIC if integration == Integration.MOCK else DataClass.INTERNAL
+        require(reference.data_class == expected, "drive_citation_integration_mismatch")
+        locator = reference.locator
+        if not isinstance(locator, DriveLocator):
+            raise Refused("drive_citation_invalid")
+        structured = {"word_table_row", "office_math"}.intersection(hit.flags)
+        require(
+            "table_layout_unresolved" not in hit.flags and not (structured and "@" in (locator.section or "")),
+            "drive_citation_structure_incomplete",
+        )
+        quote = sha256_hex(hit.source.content)
+        require(quote == reference.content_sha256, "drive_citation_digest_mismatch")
+        return ClaimEvidence(
+            source_id=locator.file_id,
+            revision=locator.revision,
+            locator=SourceLocator(kind="record", value=chunk_id),
+            quote_sha256=quote,
+            stance=stance,
+        )
+
+    def confirm_claim_evidence(self, evidence: ClaimEvidence, *, integration: Integration) -> None:
+        """Re-read a candidate's chunk and check its exact identity before independent review."""
+        require(evidence.locator.kind == "record", "drive_citation_invalid")
+        current = self.claim_evidence(evidence.locator.value, stance=evidence.stance, integration=integration)
+        require(current == evidence, "drive_citation_mismatch")
+
     def _document(self, alias: str, file_id: str) -> Any:
         return self.row(
-            "SELECT d.file_id, d.revision, i.checked_at, i.max_age, i.research_head FROM documents d"
+            "SELECT d.file_id, d.revision, d.chunker, d.guard, i.checked_at, i.max_age, i.research_head"
+            " FROM documents d"
             " JOIN imports i USING (alias) WHERE d.alias = ? AND d.file_id = ?",
             alias,
             file_id,
@@ -1013,7 +1061,8 @@ class DriveIndex(Store):
 
     def _chunk(self, alias: str, chunk_id: str) -> Any:
         return self.row(
-            "SELECT c.*, d.revision, d.title, d.url, d.retrieved_at, i.generation, i.checked_at, i.max_age,"
+            "SELECT c.*, d.revision, d.title, d.url, d.retrieved_at, d.chunker, d.guard,"
+            " i.generation, i.checked_at, i.max_age,"
             " i.integration, i.research_head FROM chunks c JOIN documents d USING (alias, file_id)"
             " JOIN imports i USING (alias) WHERE c.alias = ? AND c.chunk_id = ?",
             alias,
@@ -1023,6 +1072,8 @@ class DriveIndex(Store):
     def _chunk_problems(self, data: Any) -> list[str]:
         oldest = format_timestamp(parse_timestamp(self.now) - timedelta(hours=data["max_age"]))
         stale = ["import_stale"] if data["checked_at"] <= oldest else []
+        if data["chunker"] == WORD_EXTRACTION and data["guard"] != self._guard_digest:
+            stale.append("drive_guard_recheck_required")
         # A copy of the research store from before this import may have forgotten a withdrawal.
         if data["research_head"] and not self._research.has_event(data["research_head"]):
             stale.append("research_store_older_than_import")

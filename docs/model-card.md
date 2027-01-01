@@ -181,3 +181,18 @@ retired all 92 packages in both runs. These are elapsed times on a shared host r
 To undo the package changes, revert the implementation. Packages remain process-local and require no storage migration.
 
 When a model is chosen, this card must also state its intended use, languages, known failures, licence and data sources.
+
+### Drive citation handoff for the runway pilot
+
+The runway-definition slot can cite `DriveIndex.claim_evidence` on an exact current chunk from a privately imported
+source. The local reviewer can recheck it with `DriveIndex.confirm_claim_evidence` before admission or later reuse.
+This check binds bytes and provenance. Independent review still decides whether the excerpt supports the financial
+claim. Existing project grants and source rights separately control package retrieval, redistribution and training.
+Product and market-data revisions remain explicit inputs to the existing compiler.
+
+`tests/knowledge/test_drive_package.py` exercises a fictional runway definition through Drive import, independent
+fixture admission, package assembly and withdrawal. The replay fills the `runway_definition` slot, keeps display and
+training blocked with retrieval-only rights, and retires a held package when the source is removed. The public summary
+exposes neither the exact quote digest nor the source identifier or excerpt. The test uses an invented product and
+Drive and qualifies no specialist. GF-M38, GF-M31 and GF-M32 still need the authorized collection, revision-specific
+rights and independent review for a live package.
