@@ -298,7 +298,7 @@ def _review_problems(
     return [code for code, bad in checks.items() if bad]
 
 
-def _authority_revision(authority: CapabilityAuthority | None) -> Digest | None:
+def authority_revision(authority: CapabilityAuthority | None) -> Digest | None:
     try:
         revision = authority.revision() if authority is not None else None
         return REVISION.validate_python(revision) if revision is not None else None
@@ -367,7 +367,7 @@ def capability_matrix(
     blocked: tuple[Code, ...] = (),
 ) -> CapabilityMatrix:
     """Re-evaluate every target against current evidence. No qualification is copied between scopes."""
-    revision = _authority_revision(authority)
+    revision = authority_revision(authority)
     records: dict[str, dict[str, Assessment]] = {}
     for assessment in request.assessments:
         records.setdefault(assessment.scope.identity, {})[assessment.identity] = assessment
@@ -379,7 +379,7 @@ def capability_matrix(
         for capability, group in targets.items()
         for target in group or [None]
     )
-    if revision is not None and revision != _authority_revision(authority):
+    if revision is not None and revision != authority_revision(authority):
         revision = None
         rows = tuple(
             row.model_copy(

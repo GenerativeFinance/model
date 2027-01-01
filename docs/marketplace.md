@@ -173,3 +173,80 @@ The pinned product register has 92 model rows, with 90 owners recorded as `unass
 - Before any live use, bind the execution broker to the separately approved operation and verify that the matrix itself grants no permission.
 
 For rollback, stop serving new matrices, keep published evidence and run history, and point clients to the previous read-only status interface. Preserve the current rights and review state when doing so.
+
+## Specialist availability catalogue
+
+`specialist-catalogue` projects the capability matrix into a versioned, read-only product view. It reports all eight
+capabilities for each exact model version, including separate rows for structured chart reading, visual interpretation,
+deterministic calculation, economic reasoning, market pattern recognition, regime classification, forecasting and
+scenario analysis. A capability with several evaluated market, horizon or question scopes has a row for each.
+
+| Contract | Use |
+| --- | --- |
+| [specialist-availability-request.v1](../schemas/specialist-availability-request.v1.schema.json) | Trusted inventory for one tenant, project and purpose, with current capability requests |
+| [specialist-availability-catalogue.v1](../schemas/specialist-availability-catalogue.v1.schema.json) | Status, blockers and exact publication references for the requested versions |
+
+```bash
+gefi-model specialist-catalogue pilots/families/specialist-availability-request.mock.json
+```
+
+The example shows the seven existing chart specialists with fixture evidence and every row disabled. The offline CLI
+has no trusted authority. It is suitable for schema integration and interface rehearsals.
+
+### Product integration
+
+Use the authenticated organisation, project and purpose to form the inventory server-side. The client never supplies
+the authority, evidence, inventory or request time. Return opaque 404 for a project outside the caller's grants. Keep the
+response private and uncached. The existing GeFi registry's project route already uses these controls and resolves
+activation separately for that project. Its dataset admission returns the current snapshot and rights decision digests.
+[Registry at `a81d26931d59006789e1157a0260df00c39da205`](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/apps/api/src/project-model-routes.ts#L24-L49) · [Dataset admission](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/packages/schemas/src/domain/datasets.ts#L93-L107)
+
+The host implements [PortfolioAuthority](../src/gefi_model/marketplace/portfolio.py). It first verifies the exact
+scientific assessment through the existing capability port, which requires current rights and independent human review.
+It then reads the current permitted knowledge package, approved marketplace listing, model configuration and active
+release pointer for the scope. A version-wide marketplace receipt and a scientific receipt cover different subjects.
+The port attests their association to this publication and returns both digests. The portfolio verifies the owner,
+configuration, scientific receipt, capability scope and product revision through the full specialist binding.
+
+Use `knowledge_features(feature_revision, package_digest)` when freezing a new scope for evaluation and recording the
+current publication. Existing capability matrix documents remain valid. A scope without the package-bound feature
+identity must be evaluated for the exact package before this catalogue can offer supervised review.
+
+The authority revision must change when grants, rights, the admitted package, independent review, listing or active
+release changes. The port verifies that the package is current and permitted for the exact use at the supplied time. The
+catalogue checks the authority revision across the full read and rechecks access before returning. A changed revision
+disables its rows. Withdrawal and expiry take effect on the next read. An older release can reappear only if it is active
+again and its own scientific evidence, marketplace approval and permissions still hold.
+
+- `disabled` shows reason codes, including missing scopes, unavailable evidence and stale publication. Evidence digests,
+  measurements and limitations are withheld for such rows.
+- `request_supervised_review` identifies one exact scope at the time of the read. Its deadline is the earliest of
+  scientific evidence, source rights, release, licence and marketplace evaluation expiry. Show safe coverage, numeric
+  and semantic errors, cost and uncertainty only when supplied in that row. A null metric is unavailable.
+- The response always sets `authorizes: false`. Use existing supervised admission and revalidate the exact scope,
+  publication, rights and current release at the time of that request. This interface performs no execution, release
+  changes or financial operations.
+
+The repository does not configure a live authority adapter or a GeFi route. Independent release review, approved
+thresholds and benchmark custody, active registry and licence decisions, and rights validation for real data remain
+required for commercial availability.
+
+### Rehearsal and rollback
+
+```bash
+stage=$(mktemp -d)
+checkout=$(pwd)
+uv build --offline --wheel --out-dir "$stage/dist"
+uv venv --offline "$stage/clean"
+uv export --offline --locked --no-dev --no-emit-project --output-file "$stage/requirements.txt"
+uv pip sync --offline --python "$stage/clean/bin/python" "$stage/requirements.txt"
+uv pip install --offline --no-deps --python "$stage/clean/bin/python" "$stage"/dist/*.whl
+(cd "$stage" && clean/bin/python -I "$checkout/tests/integration/specialist_catalogue_wheel.py" \
+  "$stage/clean/bin/gefi-model" "$checkout/pilots/families/specialist-availability-request.mock.json")
+```
+
+Use a second clean environment with `--reverse` to verify the same normalized catalogue digest. The benchmark measures
+offline projection and JSON serialization for 1, 100 and 400 versions. It excludes external verification and model
+execution. The integration tests exercise selective qualification, scope substitution, expiry, withdrawal, concurrent
+change, independent review and rollback with synthetic authorities. For interface rollback, withdraw this reader and
+continue with existing listing contracts. Preserve current release and rights state, historical evidence and receipts.
