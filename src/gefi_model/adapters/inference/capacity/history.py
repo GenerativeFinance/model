@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from gefi_model.adapters.inference.capacity.coordinator import (
+    _QUEUE_PROFILE,
     INDEXES,
     JOB_SCHEMA,
     KINDS,
@@ -265,8 +266,8 @@ def measure(
             (
                 sql
                 for sql in statements
-                if sql.startswith(("SELECT jobs.* FROM json_each", "SELECT * FROM jobs WHERE state = 'queued'"))
-                and sql.endswith(("ORDER BY jobs.position", "ORDER BY position"))
+                if sql == "SELECT * FROM jobs WHERE state = 'queued' ORDER BY position"
+                or (f"{_QUEUE_PROFILE} = " in sql and sql.endswith(("ORDER BY jobs.position", "ORDER BY position")))
             ),
             None,
         )
