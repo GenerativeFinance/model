@@ -21,7 +21,8 @@ compatibility and evaluation reports record `integration: mock` and confer no ap
   Malformed and repeated startup options fail before discovery. The default package does not offer a deployment,
   rollback, apply or incident-publishing path. [Generated API reference](../../docs/reference/tools.md)
 - The Claude Code, Codex CLI, Python and official TypeScript MCP SDK paths use the same local transcript. Claude Code
-  uses a scripted local model API and Codex calls the tools through its app server. The packaged Python adapter also runs
+  uses a scripted local model API and can wait once for the named offline MCP server when discovery is deferred.
+  Codex calls the tools through its app server. The packaged Python adapter also runs
   a typed `ToolRequest` from the installed wheel and rejects an unsupported connector contract. An error envelope that
   includes an artifact is rejected before the controller receives any content.
 

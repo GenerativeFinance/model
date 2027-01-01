@@ -25,7 +25,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 from cf_mcp import CF_RESULT_CONTRACT, REFERENCE_RESULT_CONTRACT, Binding, McpClient
-from scripted_api import ScriptedApi, text
+from scripted_api import WAIT_TOOL, ScriptedApi, text
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = "--core" in sys.argv[1:]
@@ -89,7 +89,7 @@ def claude_code(binary: str, server: list[str]) -> Json:
         # The program calls tools only when a model asks. Here a fixed list on this machine asks, and there is no model.
         prefix = "mcp__cloudflare-sim__"
         steps = [(prefix + s["tool"], s["arguments"] | HOST) for s in TRANSCRIPT["steps"]]
-        with ScriptedApi(steps) as api:
+        with ScriptedApi(steps, wait_for="cloudflare-sim") as api:
             env |= {
                 "ANTHROPIC_BASE_URL": api.url,
                 "ANTHROPIC_API_KEY": "scripted-no-account",
@@ -97,13 +97,14 @@ def claude_code(binary: str, server: list[str]) -> Json:
                 "DISABLE_AUTOUPDATER": "1",
                 "ENABLE_TOOL_SEARCH": "false",
             }
-            asked = run("-p", "Run the transcript.", "--allowedTools", *sorted({name for name, _ in steps}))
+            asked = run("-p", "Run the transcript.", "--allowedTools", WAIT_TOOL, *sorted({name for name, _ in steps}))
         results = [outcome(json.loads(text(result))) for result in api.results]
     return {
         "kind": "real_client",
         "version": version,
         "connect": "passed" if added.returncode == 0 and "Connected" in shown else "failed",
         "tools": len(api.tools),
+        "waited_for_discovery": api.waited,
         "transcript": judged(results) if asked.returncode == 0 and not api.refusals else "failed",
         "results": results,
         "note": "A fixed list on this machine stood in for the model API. No model chose these calls.",
