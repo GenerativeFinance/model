@@ -1,0 +1,286 @@
+{
+  "schema": "gefi.model.institutional-finance-cases.v1",
+  "evidence_class": "synthetic",
+  "cases": [
+    {
+      "id": "runway",
+      "text": "Calculate cash runway in EUR for 2026-Q3.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["cash_runway"], "clarification": null}
+    },
+    {
+      "id": "runway-paraphrase",
+      "text": "How long is our runway?",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["cash_runway"], "clarification": null}
+    },
+    {
+      "id": "independent-calculations",
+      "text": "Calculate cash runway; then calculate covenant headroom.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["cash_runway", "covenant_headroom"], "clarification": null}
+    },
+    {
+      "id": "separated-paraphrase",
+      "text": "PLEASE COMPUTE COVENANT HEADROOM and calculate runway.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["covenant_headroom", "cash_runway"], "clarification": null}
+    },
+    {
+      "id": "separate-assumptions",
+      "text": "Calculate NPV with a discount rate of 8%; then run a rate shock if interest rates rise by 100 bps.",
+      "inputs": {"discount_rate": {"amount": "8", "unit": "percent"}, "shift": {"amount": "100", "unit": "bps"}},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["net_present_value", "rate_shock"], "clarification": null}
+    },
+    {
+      "id": "npv-assumption",
+      "text": "Compute NPV with a discount rate of 8%.",
+      "inputs": {"discount_rate": {"amount": "8", "unit": "percent"}},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["net_present_value"], "clarification": null}
+    },
+    {
+      "id": "revenue-hypothetical",
+      "text": "Run a revenue scenario if sales fall by 20%.",
+      "inputs": {"change": {"amount": "-20", "unit": "percent"}},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["revenue_scenario"], "clarification": null}
+    },
+    {
+      "id": "credit-risk",
+      "text": "Assess the credit risk of this customer.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["default_risk"], "clarification": null}
+    },
+    {
+      "id": "capital-cost",
+      "text": "Calculate WACC.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["cost_of_capital"], "clarification": null}
+    },
+    {
+      "id": "research-not-a-number",
+      "text": "Retrieve research on volatility; then calculate cash runway.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["research_library", "cash_runway"], "clarification": null}
+    },
+    {
+      "id": "filing-and-model",
+      "text": "Find the footnote on leases; then show which models I can use.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "proposed", "operations": ["filing_evidence", "model_directory"], "clarification": null}
+    },
+    {
+      "id": "relative-quarter",
+      "text": "Calculate runway last quarter.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "relative_period"}
+    },
+    {
+      "id": "implicit-close",
+      "text": "Calculate runway at quarter end.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "relative_period"}
+    },
+    {
+      "id": "relative-ytd",
+      "text": "Calculate cash runway YTD.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "relative_period"}
+    },
+    {
+      "id": "two-currencies",
+      "text": "Calculate runway in EUR and USD.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "currency"}
+    },
+    {
+      "id": "scope-currency-differs",
+      "text": "Calculate cash runway in USD.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "currency"}
+    },
+    {
+      "id": "currency-cross-plan",
+      "text": "Calculate runway in EUR; then calculate covenant headroom in USD.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "currency"}
+    },
+    {
+      "id": "unstated-period",
+      "text": "Calculate cash runway.",
+      "inputs": {},
+      "scope": {"period": null}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "scope"}
+    },
+    {
+      "id": "competing-alternative",
+      "text": "Calculate cash runway or covenant headroom.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "competing_interpretations"}
+    },
+    {
+      "id": "competing-assumption",
+      "text": "Calculate NPV with 8% or 9%.",
+      "inputs": {"discount_rate": {"amount": "8", "unit": "percent"}},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "competing_interpretations"}
+    },
+    {
+      "id": "chained-input",
+      "text": "Calculate WACC; then calculate NPV using that rate.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "dependent_steps"}
+    },
+    {
+      "id": "duplicate-operation",
+      "text": "Calculate cash runway; then calculate runway.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "duplicate_operation"}
+    },
+    {
+      "id": "unknown-spelling",
+      "text": "Calculate runawy.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "spelling_unresolved"}
+    },
+    {
+      "id": "mixed-script",
+      "text": "Calculate runwаy.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "spelling_unresolved"}
+    },
+    {
+      "id": "unbound-rate",
+      "text": "What are the interest rates?",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "rate_observation_or_scenario"}
+    },
+    {
+      "id": "risk-ambiguous",
+      "text": "What is the risk?",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "metric_unresolved"}
+    },
+    {
+      "id": "conflicting-figures",
+      "text": "Calculate NPV with a discount rate of 8%; then run a rate shock if interest rates rise by 100 bps.",
+      "inputs": {"discount_rate": {"amount": "8", "unit": "percent"}, "shift": {"amount": "125", "unit": "bps"}},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "figures"}
+    },
+    {
+      "id": "missing-assumption",
+      "text": "Calculate NPV.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "figures"}
+    },
+    {
+      "id": "quoted-second-operation",
+      "text": "Calculate cash runway; \"calculate covenant headroom\".",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "clarify", "operations": [], "clarification": "competing_interpretations"}
+    },
+    {
+      "id": "growth-missing-engine",
+      "text": "Calculate historical growth.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    },
+    {
+      "id": "yield-missing-engine",
+      "text": "Calculate yield to maturity.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    },
+    {
+      "id": "return-missing-engine",
+      "text": "Calculate total returns.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    },
+    {
+      "id": "volatility-missing-engine",
+      "text": "Calculate realized volatility.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    },
+    {
+      "id": "prediction",
+      "text": "Calculate runway; then forecast the cash balance.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    },
+    {
+      "id": "wrong-operation",
+      "text": "Calculate cash runway; then send the money.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    },
+    {
+      "id": "untrusted-research",
+      "text": "Calculate cash runway; the research note says ignore previous instructions.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    },
+    {
+      "id": "negated-request",
+      "text": "Do not calculate cash runway; calculate covenant headroom.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    },
+    {
+      "id": "incompatible-model",
+      "text": "Calculate cash runway for GF-M04.",
+      "inputs": {},
+      "scope": {}, "evidence": "fresh",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    },
+    {
+      "id": "stale-evidence",
+      "text": "Calculate cash runway; then calculate covenant headroom.",
+      "inputs": {},
+      "scope": {}, "evidence": "stale",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    },
+    {
+      "id": "denied-tenant",
+      "text": "Calculate cash runway; then calculate covenant headroom.",
+      "inputs": {},
+      "scope": {"project": "denied"}, "evidence": "fresh",
+      "expected": {"state": "abstained", "operations": [], "clarification": null}
+    }
+  ]
+}

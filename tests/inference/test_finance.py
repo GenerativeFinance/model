@@ -15,7 +15,7 @@ import pytest
 from inference import support as s
 
 from gefi_model.adapters.inference.profiling.canon import Record, Refusal, check_seal, strict_loads
-from gefi_model.routing import finance, finance_eval
+from gefi_model.routing import finance, finance_eval, institutional
 from gefi_model.routing.finance_routers import (
     CascadeRouter,
     HashedNgrams,
@@ -425,6 +425,17 @@ def test_the_supervising_side_accepts_what_we_propose_and_refuses_changes() -> N
         ["cash_runway", changed],
         ["research_library", runway],
     ]
+    compound = institutional.plan(
+        [ask("Calculate cash runway; then retrieve research on volatility.")],
+        catalogue=CATALOGUE,
+        grants=Grants(),
+        vintages=FRESH,
+        now=NOW,
+        expires_at=UNTIL,
+        proposed_by="session-inference",
+        budget={"calls": 2, "milliseconds": 10000, "microusd": 0},
+    )
+    proposals += [[part["operation"], part["proposal"]] for part in compound["parts"]]
     given = {"proposals": proposals, "catalogue": specialists, "query": query("x"), "now": 1_798_286_400_000}
     done = subprocess.run(
         ["node", "--input-type=module", "-e", CHECK % json.dumps(module.as_uri()), json.dumps(given)],
@@ -435,7 +446,7 @@ def test_the_supervising_side_accepts_what_we_propose_and_refuses_changes() -> N
     )
     assert done.returncode == 0, done.stderr
     ready = "ready_for_supervisor"
-    assert json.loads(done.stdout) == [ready, ready, ["limits_exceeded"], ["intent_mismatch"]]
+    assert json.loads(done.stdout) == [ready, ready, ["limits_exceeded"], ["intent_mismatch"], ready, ready]
 
 
 # The comparison
