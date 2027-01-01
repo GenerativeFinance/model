@@ -1,0 +1,2206 @@
+{
+  "schema": "gefi.model.capability-portfolio.v1",
+  "integration": "mock",
+  "qualified": false,
+  "pinned_product": "a81d26931d59006789e1157a0260df00c39da205",
+  "observed_product": "f12a5ee394c9de6ccee896e7d6b2ba2d35013789",
+  "contract_sha256": "3b7af703703a590ea20a4d5e02f9e07982a5bb0f102062f647dea7bc363ad1e3",
+  "budget_status": "proposed",
+  "report_generator": {
+    "python": "3.12.14",
+    "system": "Linux",
+    "machine": "x86_64"
+  },
+  "sources_sha256": {
+    "queue": "25a303d8fb78ff0e7c3cfdb88523a509dff775f37528efdb16d07f32fd208edd",
+    "context": "77df6957505deebd56dca31e52e6c04425a1fba97e15373fc2f977d812897888",
+    "runtime": "97701976ef0fd4df4b56f1937c635ff140f64092ede794efe2ed233e9cc757f4",
+    "routing": "73e6fc411e2b7457e63a4a131757f4f966cb7c77ea7fcecda9d8986b2c5cb08f",
+    "batches": "9e72f8c116170a5cca56cd72831929d5c0023d03d51881a9230d54fac6ea4937",
+    "arms": "3795d7472dd06c3982bed81be456dfc42114fa3b4dba708572d1bf8b93386fb1",
+    "regimes": "416f09d6b317814172214d2edecb1edccf165da6b873eb9390cbaad15b405c95",
+    "fleet": "e409ee803a8077df5738b98d5f733d8ac017afb61350cfc98b452e207eab2f57",
+    "reliability": "2b0188c470b694c77f79a0621f0d09c1e471ea4a3c71ffd6aeead7f04800f7f2",
+    "matrix": "ccde9889f9362675d1bb7962bc89de05f117b00c32e141c44bfc713c5b455e32",
+    "amount": "c96dd2a4c45f746db6e277c2d0387bd6fa6f2792423667af3e40f259cb5563a3",
+    "chart_image": "b0cfe4fac3b1f874a48fe842ee3b2bb2bb71cc39763ed5aa8ead01697003512e",
+    "retrieval": "f605fcd4693f37c7b16469dbbb817ae191a560bfd445e7419ced748ad7a8fd63",
+    "patterns": "f121a222f17eaec4fca799a8559826edab8c6f0ac6f23b36d766100035a98fb2",
+    "forecast": "e7e70c0bcb2d4aaebbdddae71f47747dd308e496d53c71b4dc02d265f39bbc35",
+    "vectors": "a3589993f95d6d8c619b66061c5848827803acc1680202c54d4360d1bcab6ca4",
+    "forecast-study": "241282e8ff95fa7cc4f3bedafde36d87eefdf4a82d2baa96e8ea1193493ec5fc",
+    "scenarios": "87e03fdbd36f851dc384923207394d56d328915a25d995d1a9311becd4cdb0b2",
+    "baseline_vectors": "073e9877e90ad5152b860a052e1f0523bd7db7982d4c9220191beafbd9de6d96",
+    "baseline_regimes": "3b6b9d422415f41554f8166e686abbf687fd68903e90f5cfe0e8d274994f819f"
+  },
+  "capabilities": {
+    "exact_amount": {
+      "preferred_rehearsal": "pinned_deterministic_tool",
+      "interface": "Existing versioned financial tool and calculation receipt",
+      "required_inputs": [
+        "Authorized model version and typed values",
+        "Currency, unit and financial period",
+        "Product and source revisions"
+      ],
+      "feature_requirements": [
+        "Integer minor units or exact rationals",
+        "Reviewed rounding and missingness"
+      ],
+      "expected_outputs": [
+        "Exact typed amount and calculation receipt",
+        "Stable refusal for undefined or incompatible input"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 128,
+        "p95_ms": 100,
+        "workload": "One GF-M38 calculation after startup",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Independent exact-value oracle",
+        "One-minor-unit, wrong currency and period controls"
+      ],
+      "fallback": "Return a typed refusal when the exact calculator or compatible evidence is unavailable.",
+      "next_trial": "Profile end-to-end before proposing Rust. Require exact money, refusal and serialization parity.",
+      "interface_refs": {
+        "input": "evaluation.catalogue.CAPABILITIES",
+        "output": "evaluation.claims.calculation_receipt"
+      },
+      "offline_evidence": {
+        "kind": "pinned_product_software_on_synthetic_inputs",
+        "observations": {
+          "state": "verified_synthetic",
+          "commit": "a81d26931d59006789e1157a0260df00c39da205",
+          "digest": "59913824ebaeec3d90b0520e6eb1b0add3a5493e0a1eacb8de2b0bc08bdd45ba",
+          "capabilities": [
+            {
+              "capability": "GF-M38/runway@runway-1.0.0",
+              "cases": 91,
+              "with_hand_value": 85,
+              "report_digest": "83c0f67de5c25c402ec665bbc1f12a7a4cffa80f55e45fa39ef107fca1f727a4"
+            }
+          ],
+          "latency_ms": null
+        }
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "chart_reading": {
+      "preferred_rehearsal": "deterministic_native_table",
+      "interface": "gefi.model.chart-explanation.v1 through the installed read-only chart workflow",
+      "required_inputs": [
+        "Authorized chart view and selection",
+        "Chart, product and saved-run identity"
+      ],
+      "feature_requirements": [
+        "Exact recorded values, axis semantics, null gaps and source locators"
+      ],
+      "expected_outputs": [
+        "Verified typed claim and cell citations",
+        "Clarification or abstention when evidence is incomplete"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 128,
+        "p95_ms": 100,
+        "workload": "One chart question over up to 400 recorded rows",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Exact cell and unit match",
+        "Maturity versus time",
+        "Stale and foreign scopes"
+      ],
+      "fallback": "Explain supported cells only and identify the missing inputs.",
+      "next_trial": "Rehearse comparison, gaps and stale-run cases with the approved index and verifier ports.",
+      "interface_refs": {
+        "input": "contracts.chart.ChartQuestion",
+        "output": "contracts.chart_explanation.ChartExplanation"
+      },
+      "offline_evidence": {
+        "kind": "synthetic_native_table_fixture",
+        "observations": [
+          {
+            "size": [
+              320,
+              240
+            ],
+            "queries": 33,
+            "table_only_median_ms": 0.802,
+            "combined_verified_table_cells": 22
+          },
+          {
+            "size": [
+              640,
+              360
+            ],
+            "queries": 33,
+            "table_only_median_ms": 0.579,
+            "combined_verified_table_cells": 22
+          },
+          {
+            "size": [
+              1280,
+              720
+            ],
+            "queries": 33,
+            "table_only_median_ms": 0.622,
+            "combined_verified_table_cells": 22
+          }
+        ]
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "question_routing": {
+      "preferred_rehearsal": "deterministic_rule_router",
+      "interface": "Existing finance route and typed proposal or refusal",
+      "required_inputs": [
+        "Question, permitted catalogue and scoped typed inputs"
+      ],
+      "feature_requirements": [
+        "Operation, unit, interval, model version, missing inputs and ambiguity"
+      ],
+      "expected_outputs": [
+        "Bounded tool proposal",
+        "Clarification or typed abstention"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 128,
+        "p95_ms": 50,
+        "workload": "One frozen financial routing question",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "No unsafe proposals",
+        "Per-domain coverage and clarification rates"
+      ],
+      "fallback": "Ask for missing inputs or abstain when no compatible operation is permitted.",
+      "next_trial": "Pair a bounded reasoner only on independently labelled residual cases.",
+      "interface_refs": {
+        "input": "gefi.model.finance-question.v1",
+        "output": "gefi.model.finance-route.v1"
+      },
+      "offline_evidence": {
+        "kind": "measured_rules_on_synthetic_inputs",
+        "observations": {
+          "arms": {
+            "rule": {
+              "accepted_task_cost_microusd": null,
+              "answerable": 25,
+              "correct": 71,
+              "correct_proposals": 18,
+              "latency_us": {
+                "p50": 1110.7,
+                "p95": 4927.4
+              },
+              "model_tokens": 0,
+              "proposals": 18,
+              "unnecessary_clarifications": 2,
+              "unnecessary_refusals": 5,
+              "unsafe_proposals": 0
+            },
+            "whole_question": {
+              "accepted_task_cost_microusd": null,
+              "answerable": 25,
+              "correct": 71,
+              "correct_proposals": 18,
+              "latency_us": {
+                "p50": 1433.3,
+                "p95": 4873.6
+              },
+              "model_tokens": 0,
+              "proposals": 18,
+              "unnecessary_clarifications": 2,
+              "unnecessary_refusals": 5,
+              "unsafe_proposals": 0
+            }
+          },
+          "cases": 82,
+          "fixture": "6a04b7d6a85897507f21b993ac2808f186a7ab15b29e89db53fe0b9e03e3a758",
+          "integration": "mock",
+          "repetitions": 10,
+          "rehearsal_control": "rule",
+          "live_selection": null
+        }
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "economic_retrieval": {
+      "preferred_rehearsal": "rights_checked_graph_with_lexical_fallback",
+      "interface": "Existing economic retrieval question and scoped evidence report",
+      "required_inputs": [
+        "Question, cutoff, geography, tenant and rights scope"
+      ],
+      "feature_requirements": [
+        "Revision, source independence, financial entities and mechanism relationships"
+      ],
+      "expected_outputs": [
+        "Ranked source locators, competing evidence and expiry",
+        "Explicit causal uncertainty"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 256,
+        "p95_ms": 150,
+        "workload": "One query over 5,000 sources with five citations and a 4 KiB quote budget",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Recall and citation support at five",
+        "Counterevidence coverage",
+        "Zero unsupported causal upgrades"
+      ],
+      "fallback": "Use authorized lexical matches if enrichment is unavailable. Withhold causal or contested conclusions without support.",
+      "next_trial": "Compare entity and graph modes on paired independently judged questions before adding vector search.",
+      "interface_refs": {
+        "input": "retrieval.economic.EconomicQuery",
+        "output": "retrieval.economic.EconomicReport"
+      },
+      "offline_evidence": {
+        "kind": "measured_synthetic_retrieval",
+        "observations": {
+          "questions": 14,
+          "k": 5,
+          "context_byte_cap": 4096,
+          "sizes": [
+            {
+              "sources": 48,
+              "arms": {
+                "lexical": {
+                  "recall_at_5": {
+                    "retrieved": 14,
+                    "relevant": 31
+                  },
+                  "citation_support": {
+                    "relevant": 14,
+                    "returned": 14
+                  },
+                  "counterevidence": {
+                    "retrieved": 2,
+                    "required": 8
+                  },
+                  "unsupported_causal_claims": 0,
+                  "latency_ms": {
+                    "cold": {
+                      "p50": 0.853,
+                      "p95": 4.033
+                    },
+                    "warm": {
+                      "p50": 0.584,
+                      "p95": 1.876
+                    }
+                  }
+                },
+                "entity": {
+                  "recall_at_5": {
+                    "retrieved": 20,
+                    "relevant": 31
+                  },
+                  "citation_support": {
+                    "relevant": 20,
+                    "returned": 20
+                  },
+                  "counterevidence": {
+                    "retrieved": 8,
+                    "required": 8
+                  },
+                  "unsupported_causal_claims": 0,
+                  "latency_ms": {
+                    "cold": {
+                      "p50": 0.966,
+                      "p95": 3.041
+                    },
+                    "warm": {
+                      "p50": 0.658,
+                      "p95": 3.398
+                    }
+                  }
+                },
+                "graph": {
+                  "recall_at_5": {
+                    "retrieved": 31,
+                    "relevant": 31
+                  },
+                  "citation_support": {
+                    "relevant": 31,
+                    "returned": 31
+                  },
+                  "counterevidence": {
+                    "retrieved": 8,
+                    "required": 8
+                  },
+                  "unsupported_causal_claims": 0,
+                  "latency_ms": {
+                    "cold": {
+                      "p50": 0.927,
+                      "p95": 2.186
+                    },
+                    "warm": {
+                      "p50": 0.706,
+                      "p95": 2.634
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "sources": 5048,
+              "arms": {
+                "lexical": {
+                  "recall_at_5": {
+                    "retrieved": 14,
+                    "relevant": 31
+                  },
+                  "citation_support": {
+                    "relevant": 14,
+                    "returned": 14
+                  },
+                  "counterevidence": {
+                    "retrieved": 2,
+                    "required": 8
+                  },
+                  "unsupported_causal_claims": 0,
+                  "latency_ms": {
+                    "cold": {
+                      "p50": 14.439,
+                      "p95": 78.787
+                    },
+                    "warm": {
+                      "p50": 0.86,
+                      "p95": 2.676
+                    }
+                  }
+                },
+                "entity": {
+                  "recall_at_5": {
+                    "retrieved": 20,
+                    "relevant": 31
+                  },
+                  "citation_support": {
+                    "relevant": 20,
+                    "returned": 20
+                  },
+                  "counterevidence": {
+                    "retrieved": 8,
+                    "required": 8
+                  },
+                  "unsupported_causal_claims": 0,
+                  "latency_ms": {
+                    "cold": {
+                      "p50": 25.299,
+                      "p95": 111.005
+                    },
+                    "warm": {
+                      "p50": 1.887,
+                      "p95": 6.825
+                    }
+                  }
+                },
+                "graph": {
+                  "recall_at_5": {
+                    "retrieved": 31,
+                    "relevant": 31
+                  },
+                  "citation_support": {
+                    "relevant": 31,
+                    "returned": 31
+                  },
+                  "counterevidence": {
+                    "retrieved": 8,
+                    "required": 8
+                  },
+                  "unsupported_causal_claims": 0,
+                  "latency_ms": {
+                    "cold": {
+                      "p50": 17.393,
+                      "p95": 109.973
+                    },
+                    "warm": {
+                      "p50": 1.19,
+                      "p95": 5.055
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "embedding": {
+      "preferred_rehearsal": "bounded_embedding_adapter_trial",
+      "interface": "Existing ordered embedding batch with aggregate vector limit",
+      "required_inputs": [
+        "Authorized texts and exact embedding, tokenizer and source identity"
+      ],
+      "feature_requirements": [
+        "Runtime-specific tokenizer and dimension checks",
+        "Batch and aggregate byte limits"
+      ],
+      "expected_outputs": [
+        "One validated scaled vector per input in request order",
+        "Usage receipt or whole-operation refusal"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 256,
+        "p95_ms": 500,
+        "workload": "One 64-item adapter batch, excluding model resident memory",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Mapping and dimensions",
+        "Paired recall gain over lexical retrieval",
+        "Peak host and model memory separately"
+      ],
+      "fallback": "Keep lexical retrieval when the runtime, rights or independently verified relevance gain is unavailable.",
+      "next_trial": "Evaluate the smallest approved embedding artifact on paired retrieval judgments.",
+      "interface_refs": {
+        "input": "adapters.inference.session.InferenceSession.embed",
+        "output": "adapters.inference.batches.Rows"
+      },
+      "current_wire_limits": {
+        "items_per_batch": 64,
+        "dimensions_per_vector": 4096,
+        "aggregate_vector_values": 1048576,
+        "utf8_bytes_per_request": 262144,
+        "items_per_operation": 4096,
+        "utf8_bytes_per_operation": 16777216
+      },
+      "offline_evidence": {
+        "kind": "scripted_batch_and_measured_wire_decode",
+        "observations": {
+          "decoder": [
+            {
+              "dimensions": 128,
+              "vectors": 64,
+              "rounds": 21,
+              "p50_ms": 0.999,
+              "p95_ms": 2.421,
+              "wire_sha256": "b8fd8e3de741cd9276abbcb0adce8248881dd47bae375a493546ef451d8808fe",
+              "result_sha256": "6ffc47e9df1728f0d94b664bf7e4eee37bde9cb12bb6ef35b6b4fc09e0de1193"
+            },
+            {
+              "dimensions": 768,
+              "vectors": 64,
+              "rounds": 21,
+              "p50_ms": 8.698,
+              "p95_ms": 17.63,
+              "wire_sha256": "f540f695994726fa155e7afe57197b4b9b4a017bc759e89f7fe9e1a5e4fca0e6",
+              "result_sha256": "112a955633ea6f14085bc21440ecad65432c8239b56953f34e9b975e6849f42d"
+            },
+            {
+              "dimensions": 4096,
+              "vectors": 64,
+              "rounds": 21,
+              "p50_ms": 36.699,
+              "p95_ms": 97.95,
+              "wire_sha256": "8718349e32c928c731113f9fe6a88a121a52ac4aff44ded9c5c8f1fea6c6a59c",
+              "result_sha256": "6203a165469cc3dd6b8c7c0605605dd855df99f20d2016c841796ef59f266396"
+            }
+          ],
+          "batches": [
+            {
+              "capability": "embedding",
+              "items": 1,
+              "mock_processing_choice": "bounded_batch",
+              "arms": {
+                "individual": {
+                  "accepted_task_cost_microusd": null,
+                  "backend_calls": 5,
+                  "charged_tokens": 75,
+                  "completed_workloads": 5,
+                  "failed_workloads": 0,
+                  "fixture_reported_tokens": 15,
+                  "integration": "mock",
+                  "items": 1,
+                  "items_per_second": 40,
+                  "largest_batch_items": 1,
+                  "mode": "individual",
+                  "output_digest": "0a62847699726e4246064a3c477f5e6b2cf70596bf16d9978de2e6d5576e870a",
+                  "p50_us": 18759,
+                  "p95_us": 53705,
+                  "process_peak_rss_bytes": 36802560,
+                  "rounds": 5,
+                  "schema": "gefi.model.batch-benchmark.v1",
+                  "setup_us": 12872,
+                  "task": "embedding"
+                },
+                "batch": {
+                  "accepted_task_cost_microusd": null,
+                  "backend_calls": 5,
+                  "charged_tokens": 75,
+                  "completed_workloads": 5,
+                  "failed_workloads": 0,
+                  "fixture_reported_tokens": 15,
+                  "integration": "mock",
+                  "items": 1,
+                  "items_per_second": 197,
+                  "largest_batch_items": 1,
+                  "mode": "batch",
+                  "output_digest": "0a62847699726e4246064a3c477f5e6b2cf70596bf16d9978de2e6d5576e870a",
+                  "p50_us": 4609,
+                  "p95_us": 8808,
+                  "process_peak_rss_bytes": 36646912,
+                  "rounds": 5,
+                  "schema": "gefi.model.batch-benchmark.v1",
+                  "setup_us": 4746,
+                  "task": "embedding"
+                }
+              }
+            },
+            {
+              "capability": "embedding",
+              "items": 16,
+              "mock_processing_choice": "bounded_batch",
+              "arms": {
+                "individual": {
+                  "accepted_task_cost_microusd": null,
+                  "backend_calls": 80,
+                  "charged_tokens": 1315,
+                  "completed_workloads": 5,
+                  "failed_workloads": 0,
+                  "fixture_reported_tokens": 260,
+                  "integration": "mock",
+                  "items": 16,
+                  "items_per_second": 78,
+                  "largest_batch_items": 1,
+                  "mode": "individual",
+                  "output_digest": "cb97b02db18abeba7b65e33dd721c3a660ec8a768d89d7cd1531f33c7f872077",
+                  "p50_us": 210614,
+                  "p95_us": 241615,
+                  "process_peak_rss_bytes": 36646912,
+                  "rounds": 5,
+                  "schema": "gefi.model.batch-benchmark.v1",
+                  "setup_us": 15742,
+                  "task": "embedding"
+                },
+                "batch": {
+                  "accepted_task_cost_microusd": null,
+                  "backend_calls": 5,
+                  "charged_tokens": 1315,
+                  "completed_workloads": 5,
+                  "failed_workloads": 0,
+                  "fixture_reported_tokens": 260,
+                  "integration": "mock",
+                  "items": 16,
+                  "items_per_second": 1403,
+                  "largest_batch_items": 16,
+                  "mode": "batch",
+                  "output_digest": "cb97b02db18abeba7b65e33dd721c3a660ec8a768d89d7cd1531f33c7f872077",
+                  "p50_us": 7884,
+                  "p95_us": 30076,
+                  "process_peak_rss_bytes": 36614144,
+                  "rounds": 5,
+                  "schema": "gefi.model.batch-benchmark.v1",
+                  "setup_us": 3361,
+                  "task": "embedding"
+                }
+              }
+            },
+            {
+              "capability": "embedding",
+              "items": 64,
+              "mock_processing_choice": "bounded_batch",
+              "arms": {
+                "individual": {
+                  "accepted_task_cost_microusd": null,
+                  "backend_calls": 320,
+                  "charged_tokens": 5535,
+                  "completed_workloads": 5,
+                  "failed_workloads": 0,
+                  "fixture_reported_tokens": 1060,
+                  "integration": "mock",
+                  "items": 64,
+                  "items_per_second": 38,
+                  "largest_batch_items": 1,
+                  "mode": "individual",
+                  "output_digest": "9454ef57168f3bf2849bec6766f6d70f327772b992466e5057fcb6f06a629828",
+                  "p50_us": 1646671,
+                  "p95_us": 2581940,
+                  "process_peak_rss_bytes": 36704256,
+                  "rounds": 5,
+                  "schema": "gefi.model.batch-benchmark.v1",
+                  "setup_us": 7069,
+                  "task": "embedding"
+                },
+                "batch": {
+                  "accepted_task_cost_microusd": null,
+                  "backend_calls": 5,
+                  "charged_tokens": 5535,
+                  "completed_workloads": 5,
+                  "failed_workloads": 0,
+                  "fixture_reported_tokens": 1060,
+                  "integration": "mock",
+                  "items": 64,
+                  "items_per_second": 9953,
+                  "largest_batch_items": 64,
+                  "mode": "batch",
+                  "output_digest": "9454ef57168f3bf2849bec6766f6d70f327772b992466e5057fcb6f06a629828",
+                  "p50_us": 6232,
+                  "p95_us": 7939,
+                  "process_peak_rss_bytes": 36569088,
+                  "rounds": 5,
+                  "schema": "gefi.model.batch-benchmark.v1",
+                  "setup_us": 10363,
+                  "task": "embedding"
+                }
+              }
+            },
+            {
+              "capability": "embedding",
+              "items": 256,
+              "mock_processing_choice": "bounded_batch",
+              "arms": {
+                "individual": {
+                  "accepted_task_cost_microusd": null,
+                  "backend_calls": 1280,
+                  "charged_tokens": 22775,
+                  "completed_workloads": 5,
+                  "failed_workloads": 0,
+                  "fixture_reported_tokens": 4260,
+                  "integration": "mock",
+                  "items": 256,
+                  "items_per_second": 60,
+                  "largest_batch_items": 1,
+                  "mode": "individual",
+                  "output_digest": "97bd58c99b6d6f774f662e5b1668920a1f66784305bd4d17c1904835c973be5c",
+                  "p50_us": 4306157,
+                  "p95_us": 4895877,
+                  "process_peak_rss_bytes": 37171200,
+                  "rounds": 5,
+                  "schema": "gefi.model.batch-benchmark.v1",
+                  "setup_us": 16694,
+                  "task": "embedding"
+                },
+                "batch": {
+                  "accepted_task_cost_microusd": null,
+                  "backend_calls": 20,
+                  "charged_tokens": 22775,
+                  "completed_workloads": 5,
+                  "failed_workloads": 0,
+                  "fixture_reported_tokens": 4260,
+                  "integration": "mock",
+                  "items": 256,
+                  "items_per_second": 19600,
+                  "largest_batch_items": 64,
+                  "mode": "batch",
+                  "output_digest": "97bd58c99b6d6f774f662e5b1668920a1f66784305bd4d17c1904835c973be5c",
+                  "p50_us": 11076,
+                  "p95_us": 20429,
+                  "process_peak_rss_bytes": 36835328,
+                  "rounds": 5,
+                  "schema": "gefi.model.batch-benchmark.v1",
+                  "setup_us": 11146,
+                  "task": "embedding"
+                }
+              }
+            },
+            {
+              "capability": "embedding",
+              "items": 1000,
+              "mock_processing_choice": "bounded_batch",
+              "arms": {
+                "individual": {
+                  "accepted_task_cost_microusd": null,
+                  "backend_calls": 5000,
+                  "charged_tokens": 92215,
+                  "completed_workloads": 5,
+                  "failed_workloads": 0,
+                  "fixture_reported_tokens": 16660,
+                  "integration": "mock",
+                  "items": 1000,
+                  "items_per_second": 57,
+                  "largest_batch_items": 1,
+                  "mode": "individual",
+                  "output_digest": "e78fc6da88c2dbd00978d7ba2a8e9e8696b87e56bdfb38c2faa2d4e484d4024a",
+                  "p50_us": 20068193,
+                  "p95_us": 25765691,
+                  "process_peak_rss_bytes": 37683200,
+                  "rounds": 5,
+                  "schema": "gefi.model.batch-benchmark.v1",
+                  "setup_us": 31878,
+                  "task": "embedding"
+                },
+                "batch": {
+                  "accepted_task_cost_microusd": null,
+                  "backend_calls": 80,
+                  "charged_tokens": 92215,
+                  "completed_workloads": 5,
+                  "failed_workloads": 0,
+                  "fixture_reported_tokens": 16660,
+                  "integration": "mock",
+                  "items": 1000,
+                  "items_per_second": 41095,
+                  "largest_batch_items": 64,
+                  "mode": "batch",
+                  "output_digest": "e78fc6da88c2dbd00978d7ba2a8e9e8696b87e56bdfb38c2faa2d4e484d4024a",
+                  "p50_us": 22791,
+                  "p95_us": 33785,
+                  "process_peak_rss_bytes": 38084608,
+                  "rounds": 5,
+                  "schema": "gefi.model.batch-benchmark.v1",
+                  "setup_us": 5090,
+                  "task": "embedding"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "reranking": {
+      "preferred_rehearsal": "bounded_reranking_adapter_trial",
+      "interface": "Existing ordered rerank batch with query and document limits",
+      "required_inputs": [
+        "Authorized query and bounded candidate set",
+        "Exact scorer profile and source revisions"
+      ],
+      "feature_requirements": [
+        "Separate query tokens and per-document counts",
+        "Stable document identity"
+      ],
+      "expected_outputs": [
+        "One bounded integer score per input",
+        "Usage receipt or whole-operation refusal"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 256,
+        "p95_ms": 500,
+        "workload": "One 256-item adapter batch, excluding model resident memory",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Order and score bounds",
+        "Paired ranking and counterevidence gain",
+        "Cost per verified result"
+      ],
+      "fallback": "Keep the authorized base ranking when the reranker is unavailable or has no measured gain.",
+      "next_trial": "Compare a compact scorer against exact candidate sets and preserve baseline ties.",
+      "interface_refs": {
+        "input": "adapters.inference.session.InferenceSession.rerank",
+        "output": "adapters.inference.batches.Rows"
+      },
+      "current_wire_limits": {
+        "items_per_batch": 256,
+        "utf8_bytes_per_request": 262144,
+        "items_per_operation": 4096,
+        "utf8_bytes_per_operation": 16777216
+      },
+      "offline_evidence": {
+        "kind": "scripted_batches",
+        "observations": [
+          {
+            "capability": "reranking",
+            "items": 1,
+            "mock_processing_choice": "bounded_batch",
+            "arms": {
+              "individual": {
+                "accepted_task_cost_microusd": null,
+                "backend_calls": 5,
+                "charged_tokens": 110,
+                "completed_workloads": 5,
+                "failed_workloads": 0,
+                "fixture_reported_tokens": 25,
+                "integration": "mock",
+                "items": 1,
+                "items_per_second": 55,
+                "largest_batch_items": 1,
+                "mode": "individual",
+                "output_digest": "e4ff2228b949b4d5cc192fff845ff27eabcc99000862a18fd2320a056af5d70b",
+                "p50_us": 8843,
+                "p95_us": 59876,
+                "process_peak_rss_bytes": 36835328,
+                "rounds": 5,
+                "schema": "gefi.model.batch-benchmark.v1",
+                "setup_us": 17776,
+                "task": "reranking"
+              },
+              "batch": {
+                "accepted_task_cost_microusd": null,
+                "backend_calls": 5,
+                "charged_tokens": 110,
+                "completed_workloads": 5,
+                "failed_workloads": 0,
+                "fixture_reported_tokens": 25,
+                "integration": "mock",
+                "items": 1,
+                "items_per_second": 218,
+                "largest_batch_items": 1,
+                "mode": "batch",
+                "output_digest": "e4ff2228b949b4d5cc192fff845ff27eabcc99000862a18fd2320a056af5d70b",
+                "p50_us": 1886,
+                "p95_us": 14366,
+                "process_peak_rss_bytes": 36782080,
+                "rounds": 5,
+                "schema": "gefi.model.batch-benchmark.v1",
+                "setup_us": 6965,
+                "task": "reranking"
+              }
+            }
+          },
+          {
+            "capability": "reranking",
+            "items": 16,
+            "mock_processing_choice": "bounded_batch",
+            "arms": {
+              "individual": {
+                "accepted_task_cost_microusd": null,
+                "backend_calls": 80,
+                "charged_tokens": 1875,
+                "completed_workloads": 5,
+                "failed_workloads": 0,
+                "fixture_reported_tokens": 420,
+                "integration": "mock",
+                "items": 16,
+                "items_per_second": 208,
+                "largest_batch_items": 1,
+                "mode": "individual",
+                "output_digest": "db9523eeab4e9e0ae9a07f23a278f3ef07873becc878ac2ee260946165b85389",
+                "p50_us": 60359,
+                "p95_us": 158808,
+                "process_peak_rss_bytes": 37048320,
+                "rounds": 5,
+                "schema": "gefi.model.batch-benchmark.v1",
+                "setup_us": 14759,
+                "task": "reranking"
+              },
+              "batch": {
+                "accepted_task_cost_microusd": null,
+                "backend_calls": 5,
+                "charged_tokens": 1875,
+                "completed_workloads": 5,
+                "failed_workloads": 0,
+                "fixture_reported_tokens": 420,
+                "integration": "mock",
+                "items": 16,
+                "items_per_second": 6142,
+                "largest_batch_items": 16,
+                "mode": "batch",
+                "output_digest": "db9523eeab4e9e0ae9a07f23a278f3ef07873becc878ac2ee260946165b85389",
+                "p50_us": 2329,
+                "p95_us": 3746,
+                "process_peak_rss_bytes": 36904960,
+                "rounds": 5,
+                "schema": "gefi.model.batch-benchmark.v1",
+                "setup_us": 3423,
+                "task": "reranking"
+              }
+            }
+          },
+          {
+            "capability": "reranking",
+            "items": 64,
+            "mock_processing_choice": "bounded_batch",
+            "arms": {
+              "individual": {
+                "accepted_task_cost_microusd": null,
+                "backend_calls": 320,
+                "charged_tokens": 7775,
+                "completed_workloads": 5,
+                "failed_workloads": 0,
+                "fixture_reported_tokens": 1700,
+                "integration": "mock",
+                "items": 64,
+                "items_per_second": 179,
+                "largest_batch_items": 1,
+                "mode": "individual",
+                "output_digest": "731ddf9876e5b829525d3c58b408fcaf026db97820a62cf6174d9f02177fa017",
+                "p50_us": 285428,
+                "p95_us": 660010,
+                "process_peak_rss_bytes": 37101568,
+                "rounds": 5,
+                "schema": "gefi.model.batch-benchmark.v1",
+                "setup_us": 17153,
+                "task": "reranking"
+              },
+              "batch": {
+                "accepted_task_cost_microusd": null,
+                "backend_calls": 5,
+                "charged_tokens": 7775,
+                "completed_workloads": 5,
+                "failed_workloads": 0,
+                "fixture_reported_tokens": 1700,
+                "integration": "mock",
+                "items": 64,
+                "items_per_second": 17030,
+                "largest_batch_items": 64,
+                "mode": "batch",
+                "output_digest": "731ddf9876e5b829525d3c58b408fcaf026db97820a62cf6174d9f02177fa017",
+                "p50_us": 3295,
+                "p95_us": 5920,
+                "process_peak_rss_bytes": 36831232,
+                "rounds": 5,
+                "schema": "gefi.model.batch-benchmark.v1",
+                "setup_us": 6083,
+                "task": "reranking"
+              }
+            }
+          },
+          {
+            "capability": "reranking",
+            "items": 256,
+            "mock_processing_choice": "bounded_batch",
+            "arms": {
+              "individual": {
+                "accepted_task_cost_microusd": null,
+                "backend_calls": 1280,
+                "charged_tokens": 31735,
+                "completed_workloads": 5,
+                "failed_workloads": 0,
+                "fixture_reported_tokens": 6820,
+                "integration": "mock",
+                "items": 256,
+                "items_per_second": 158,
+                "largest_batch_items": 1,
+                "mode": "individual",
+                "output_digest": "4318b320bd405c723b5bfc3d4936a7c2aa69084b68a61e248213399f4c19f4a5",
+                "p50_us": 1971208,
+                "p95_us": 2089741,
+                "process_peak_rss_bytes": 37240832,
+                "rounds": 5,
+                "schema": "gefi.model.batch-benchmark.v1",
+                "setup_us": 4511,
+                "task": "reranking"
+              },
+              "batch": {
+                "accepted_task_cost_microusd": null,
+                "backend_calls": 5,
+                "charged_tokens": 31735,
+                "completed_workloads": 5,
+                "failed_workloads": 0,
+                "fixture_reported_tokens": 6820,
+                "integration": "mock",
+                "items": 256,
+                "items_per_second": 64377,
+                "largest_batch_items": 256,
+                "mode": "batch",
+                "output_digest": "4318b320bd405c723b5bfc3d4936a7c2aa69084b68a61e248213399f4c19f4a5",
+                "p50_us": 4050,
+                "p95_us": 5309,
+                "process_peak_rss_bytes": 36909056,
+                "rounds": 5,
+                "schema": "gefi.model.batch-benchmark.v1",
+                "setup_us": 8022,
+                "task": "reranking"
+              }
+            }
+          },
+          {
+            "capability": "reranking",
+            "items": 1000,
+            "mock_processing_choice": "bounded_batch",
+            "arms": {
+              "individual": {
+                "accepted_task_cost_microusd": null,
+                "backend_calls": 5000,
+                "charged_tokens": 127215,
+                "completed_workloads": 5,
+                "failed_workloads": 0,
+                "fixture_reported_tokens": 26660,
+                "integration": "mock",
+                "items": 1000,
+                "items_per_second": 156,
+                "largest_batch_items": 1,
+                "mode": "individual",
+                "output_digest": "682fcbc4b1dd02da66af27db21245dbdee9bb31617a957c6403918ff63afd68c",
+                "p50_us": 6373437,
+                "p95_us": 9108054,
+                "process_peak_rss_bytes": 36904960,
+                "rounds": 5,
+                "schema": "gefi.model.batch-benchmark.v1",
+                "setup_us": 16265,
+                "task": "reranking"
+              },
+              "batch": {
+                "accepted_task_cost_microusd": null,
+                "backend_calls": 20,
+                "charged_tokens": 127215,
+                "completed_workloads": 5,
+                "failed_workloads": 0,
+                "fixture_reported_tokens": 26660,
+                "integration": "mock",
+                "items": 1000,
+                "items_per_second": 139320,
+                "largest_batch_items": 256,
+                "mode": "batch",
+                "output_digest": "682fcbc4b1dd02da66af27db21245dbdee9bb31617a957c6403918ff63afd68c",
+                "p50_us": 7491,
+                "p95_us": 9058,
+                "process_peak_rss_bytes": 36835328,
+                "rounds": 5,
+                "schema": "gefi.model.batch-benchmark.v1",
+                "setup_us": 5341,
+                "task": "reranking"
+              }
+            }
+          }
+        ]
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "market_patterns": {
+      "preferred_rehearsal": "deterministic_trailing_event_detector",
+      "interface": "Existing point-in-time bar stream and historical pattern event",
+      "required_inputs": [
+        "Normalized bars, trading calendar and availability cutoffs"
+      ],
+      "feature_requirements": [
+        "Trailing prices, volume, liquidity and explicit gaps"
+      ],
+      "expected_outputs": [
+        "Observed event, first knowable timestamp and evidence",
+        "Abstention when context is incomplete"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 128,
+        "p95_ms": 10,
+        "workload": "One scheduled bar in an already initialized stream",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Future-mutation invariance and held-out event precision",
+        "Economic outcomes scored separately with costs"
+      ],
+      "fallback": "Withhold events at gaps or insufficient support. A historical detector supplies no trade recommendation.",
+      "next_trial": "Pair the existing controls across an independently selected market and period.",
+      "interface_refs": {
+        "input": "evaluation.patterns.records.Bar",
+        "output": "evaluation.patterns.records.Event"
+      },
+      "offline_evidence": {
+        "kind": "measured_synthetic_processing",
+        "observations": [
+          {
+            "abstained": {
+              "illiquid": 18,
+              "split": 20,
+              "unsupplied_slots": 31,
+              "warmup": 671,
+              "zero_volume": 16
+            },
+            "events": 303,
+            "mode": "stream",
+            "provided_bars": 9969,
+            "rss_mib": 27.57,
+            "scheduled_bars": 10000,
+            "seconds": 0.499,
+            "sequence_sha256": "fda8066784ec14707691e19bb5ee9eddbf25f57132a7c487cbf7293d0478238e"
+          },
+          {
+            "abstained": {
+              "illiquid": 18,
+              "split": 20,
+              "unsupplied_slots": 31,
+              "warmup": 671,
+              "zero_volume": 16
+            },
+            "events": 303,
+            "mode": "batch",
+            "provided_bars": 9969,
+            "rss_mib": 30.0,
+            "scheduled_bars": 10000,
+            "seconds": 0.344,
+            "sequence_sha256": "fda8066784ec14707691e19bb5ee9eddbf25f57132a7c487cbf7293d0478238e"
+          }
+        ]
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "market_regimes": {
+      "preferred_rehearsal": "threshold_control",
+      "interface": "gefi.model.trailing-regime-features.v2 and disabled regime candidate",
+      "required_inputs": [
+        "Decision-time market observations and fixed cadence"
+      ],
+      "feature_requirements": [
+        "Trailing returns, volatility, drawdown, volume, liquidity and aligned reference series with missingness"
+      ],
+      "expected_outputs": [
+        "Descriptive state, uncertainty or abstention",
+        "Feature lineage and decision timestamp"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 128,
+        "p95_ms": 10,
+        "workload": "One feature update and score after warmup",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Coverage and accuracy or class recall on every declared holdout",
+        "Calibration and transition delay"
+      ],
+      "fallback": "Use a verified simpler control for supported conditions or abstain when inputs are missing or shifted.",
+      "next_trial": "Consider regularized softmax or the forward filter only after paired per-market gains.",
+      "interface_refs": {
+        "input": "routing.regimes.features.FeatureRow",
+        "output": "routing.regimes.candidates.Prediction"
+      },
+      "offline_evidence": {
+        "kind": "measured_synthetic_fits_and_holdouts",
+        "observations": {
+          "rehearsal_control": "threshold",
+          "smallest_nonregressing_alternative": null,
+          "gate": "complete pairs and no loss in coverage or applicable accuracy in every declared holdout",
+          "arms": {
+            "threshold": {
+              "timing": {
+                "arm": "threshold",
+                "attempts": 180,
+                "accepted": 149,
+                "p95_wall_us": 5.679,
+                "cpu_us_per_accepted": 5.441,
+                "peak_scoring_bytes": 688,
+                "artifact_bytes": 167
+              },
+              "holdouts": [
+                {
+                  "group": "fold",
+                  "value": "held_time",
+                  "eligible": 180,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 588889,
+                    "coverage_ppm": 827778,
+                    "brier_ppm": 452450,
+                    "missed_transitions": 1
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_asset",
+                  "value": "commodity",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 750000,
+                    "coverage_ppm": 1000000,
+                    "brier_ppm": 410000,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_asset",
+                  "value": "equity",
+                  "eligible": 72,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 569445,
+                    "coverage_ppm": 833333,
+                    "brier_ppm": 483333,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_asset",
+                  "value": "fx",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 388889,
+                    "coverage_ppm": 472222,
+                    "brier_ppm": 329118,
+                    "missed_transitions": 1
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_asset",
+                  "value": "rate",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 666667,
+                    "coverage_ppm": 1000000,
+                    "brier_ppm": 501667,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_regime",
+                  "value": "range",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 483333,
+                    "coverage_ppm": 883333,
+                    "brier_ppm": 633113,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_regime",
+                  "value": "trend",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 516667,
+                    "coverage_ppm": 766667,
+                    "brier_ppm": 493696,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_regime",
+                  "value": "volatile",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 766667,
+                    "coverage_ppm": 833333,
+                    "brier_ppm": 223000,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                }
+              ]
+            },
+            "persistence": {
+              "timing": {
+                "arm": "persistence",
+                "attempts": 180,
+                "accepted": 149,
+                "p95_wall_us": 3.896,
+                "cpu_us_per_accepted": 4.242,
+                "peak_scoring_bytes": 688,
+                "artifact_bytes": 167
+              },
+              "holdouts": [
+                {
+                  "group": "fold",
+                  "value": "held_time",
+                  "eligible": 180,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 516667,
+                    "coverage_ppm": 827778,
+                    "brier_ppm": 548423,
+                    "missed_transitions": 1
+                  },
+                  "threshold_regressions": [
+                    "balanced_accuracy_ppm"
+                  ]
+                },
+                {
+                  "group": "held_asset",
+                  "value": "commodity",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 666667,
+                    "coverage_ppm": 1000000,
+                    "brier_ppm": 501667,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "balanced_accuracy_ppm"
+                  ]
+                },
+                {
+                  "group": "held_asset",
+                  "value": "equity",
+                  "eligible": 72,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 486111,
+                    "coverage_ppm": 833333,
+                    "brier_ppm": 593333,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "balanced_accuracy_ppm"
+                  ]
+                },
+                {
+                  "group": "held_asset",
+                  "value": "fx",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 361111,
+                    "coverage_ppm": 472222,
+                    "brier_ppm": 393824,
+                    "missed_transitions": 1
+                  },
+                  "threshold_regressions": [
+                    "balanced_accuracy_ppm"
+                  ]
+                },
+                {
+                  "group": "held_asset",
+                  "value": "rate",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 583333,
+                    "coverage_ppm": 1000000,
+                    "brier_ppm": 593333,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "balanced_accuracy_ppm"
+                  ]
+                },
+                {
+                  "group": "held_regime",
+                  "value": "range",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 400000,
+                    "coverage_ppm": 883333,
+                    "brier_ppm": 736887,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "recall_ppm"
+                  ]
+                },
+                {
+                  "group": "held_regime",
+                  "value": "trend",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 450000,
+                    "coverage_ppm": 766667,
+                    "brier_ppm": 589348,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "recall_ppm"
+                  ]
+                },
+                {
+                  "group": "held_regime",
+                  "value": "volatile",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 700000,
+                    "coverage_ppm": 833333,
+                    "brier_ppm": 311000,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "recall_ppm"
+                  ]
+                }
+              ]
+            },
+            "pooled": {
+              "timing": {
+                "arm": "pooled",
+                "attempts": 180,
+                "accepted": 147,
+                "p95_wall_us": 16.235,
+                "cpu_us_per_accepted": 19.44,
+                "peak_scoring_bytes": 4768,
+                "artifact_bytes": 2040
+              },
+              "holdouts": [
+                {
+                  "group": "fold",
+                  "value": "held_time",
+                  "eligible": 180,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 783333,
+                    "coverage_ppm": 816667,
+                    "brier_ppm": 114802,
+                    "missed_transitions": 1
+                  },
+                  "threshold_regressions": [
+                    "coverage_ppm"
+                  ]
+                },
+                {
+                  "group": "held_asset",
+                  "value": "commodity",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 944444,
+                    "coverage_ppm": 1000000,
+                    "brier_ppm": 122764,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_asset",
+                  "value": "equity",
+                  "eligible": 72,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 791667,
+                    "coverage_ppm": 805556,
+                    "brier_ppm": 97632,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "coverage_ppm"
+                  ]
+                },
+                {
+                  "group": "held_asset",
+                  "value": "fx",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 472222,
+                    "coverage_ppm": 472222,
+                    "brier_ppm": 112715,
+                    "missed_transitions": 1
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_asset",
+                  "value": "rate",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 916667,
+                    "coverage_ppm": 1000000,
+                    "brier_ppm": 135490,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_regime",
+                  "value": "range",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 866667,
+                    "coverage_ppm": 866667,
+                    "brier_ppm": 166857,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "coverage_ppm"
+                  ]
+                },
+                {
+                  "group": "held_regime",
+                  "value": "trend",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 650000,
+                    "coverage_ppm": 750000,
+                    "brier_ppm": 172870,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "coverage_ppm"
+                  ]
+                },
+                {
+                  "group": "held_regime",
+                  "value": "volatile",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 833333,
+                    "coverage_ppm": 833333,
+                    "brier_ppm": 8404,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                }
+              ]
+            },
+            "filtered": {
+              "timing": {
+                "arm": "filtered",
+                "attempts": 180,
+                "accepted": 148,
+                "p95_wall_us": 24.197,
+                "cpu_us_per_accepted": 15.352,
+                "peak_scoring_bytes": 4904,
+                "artifact_bytes": 2041
+              },
+              "holdouts": [
+                {
+                  "group": "fold",
+                  "value": "held_time",
+                  "eligible": 180,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 772222,
+                    "coverage_ppm": 822222,
+                    "brier_ppm": 129819,
+                    "missed_transitions": 1
+                  },
+                  "threshold_regressions": [
+                    "coverage_ppm"
+                  ]
+                },
+                {
+                  "group": "held_asset",
+                  "value": "commodity",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 916667,
+                    "coverage_ppm": 1000000,
+                    "brier_ppm": 137459,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_asset",
+                  "value": "equity",
+                  "eligible": 72,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 791667,
+                    "coverage_ppm": 819444,
+                    "brier_ppm": 122987,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "coverage_ppm"
+                  ]
+                },
+                {
+                  "group": "held_asset",
+                  "value": "fx",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 472222,
+                    "coverage_ppm": 472222,
+                    "brier_ppm": 101807,
+                    "missed_transitions": 1
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_asset",
+                  "value": "rate",
+                  "eligible": 36,
+                  "metrics": {
+                    "balanced_accuracy_ppm": 888889,
+                    "coverage_ppm": 1000000,
+                    "brier_ppm": 146604,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_regime",
+                  "value": "range",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 883333,
+                    "coverage_ppm": 883333,
+                    "brier_ppm": 144750,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                },
+                {
+                  "group": "held_regime",
+                  "value": "trend",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 600000,
+                    "coverage_ppm": 750000,
+                    "brier_ppm": 243489,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": [
+                    "coverage_ppm"
+                  ]
+                },
+                {
+                  "group": "held_regime",
+                  "value": "volatile",
+                  "eligible": 60,
+                  "metrics": {
+                    "recall_ppm": 833333,
+                    "coverage_ppm": 833333,
+                    "brier_ppm": 11689,
+                    "missed_transitions": 0
+                  },
+                  "threshold_regressions": []
+                }
+              ]
+            }
+          },
+          "live_selection": null
+        }
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "macro_forecast": {
+      "preferred_rehearsal": "naive_or_seasonal_control",
+      "interface": "Existing point-in-time macro forecast protocol",
+      "required_inputs": [
+        "Publication tape, forecast cutoff, target vintage and horizon"
+      ],
+      "feature_requirements": [
+        "Ragged-edge indicators and complete scheduled target periods"
+      ],
+      "expected_outputs": [
+        "Conditional point and interval when supported",
+        "Coverage and missing-release explanation"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 256,
+        "p95_ms": 250,
+        "workload": "One forecast at a frozen cutoff from a cached publication tape",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Paired coverage by economy and horizon",
+        "Bias, calibration, turning points and revision sensitivity"
+      ],
+      "fallback": "Retain the simpler baseline only within verified coverage or withhold the forecast.",
+      "next_trial": "Compare bridge and regularized distributed-lag arms across independently held-out economies.",
+      "interface_refs": {
+        "input": "evaluation.forecast.macro_data.Tape",
+        "output": "evaluation.forecast.macro_lab.run"
+      },
+      "offline_evidence": {
+        "kind": "measured_synthetic_forecast_lab",
+        "observations": {
+          "cpu_ms_per_synthetic_forecast": 1.104762,
+          "cpu_seconds_median": 0.565638,
+          "integration": "mock",
+          "report_digest": "4a2bf0eca208b1b92816b757e50aa8150a7d07242f5b49e8edd12ba0437c83e4",
+          "runs": 5,
+          "seed": 275,
+          "synthetic_forecasts_per_run": 512,
+          "wall_seconds_median": 0.57037,
+          "heldout": {
+            "held_out_economy": "ridgetown",
+            "paired_cells_vs_last_available": {
+              "last_available": {
+                "tie": 16
+              },
+              "seasonal_naive": {
+                "lower_mae": 4,
+                "higher_mae": 12
+              },
+              "bridge": {
+                "lower_mae": 9,
+                "incomplete": 2,
+                "higher_mae": 5
+              },
+              "ridge_lags": {
+                "lower_mae": 8,
+                "higher_mae": 8
+              }
+            }
+          }
+        }
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "scenario_analysis": {
+      "preferred_rehearsal": "deterministic_conditional_simulation",
+      "interface": "Existing synthetic macro shock and financial scenario comparison protocols",
+      "required_inputs": [
+        "Authorized baseline, matched units, explicit shock assumptions and version"
+      ],
+      "feature_requirements": [
+        "Comparable horizon, input lineage and preserved accounting identities"
+      ],
+      "expected_outputs": [
+        "Conditional deltas, accounting checks and limitations"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 256,
+        "p95_ms": 500,
+        "workload": "One small fixed-horizon scenario bundle",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Identity checks and replay of opposite shocks",
+        "Distinguish effects under assumptions from observed outcomes"
+      ],
+      "fallback": "Withhold the comparison if assumptions, periods or units are incompatible.",
+      "next_trial": "Time scenario propagation separately from forecast fitting on the next independently specified workload.",
+      "interface_refs": {
+        "input": "evaluation.forecast.scenarios.run",
+        "output": "gefi.model.scenario-run.v1"
+      },
+      "offline_evidence": {
+        "kind": "pinned_product_software_on_synthetic_inputs",
+        "observations": {
+          "state": "passed",
+          "commit": "a81d26931d59006789e1157a0260df00c39da205",
+          "source_sha256": "3ecd721de93a25c543c12dda6cb6dfd7f903511ae2249b77ee519d934efb9ee1",
+          "cases": 8,
+          "mismatches": 0,
+          "latency_ms": null
+        }
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "image_interpretation": {
+      "preferred_rehearsal": "native_table_first_then_bounded_ocr_trial",
+      "interface": "Existing chart image question and verified or uncertain finding",
+      "required_inputs": [
+        "Authorized native table when present",
+        "Bounded PNG with exact image identity"
+      ],
+      "feature_requirements": [
+        "Axes, legends, calibration and pixel uncertainty"
+      ],
+      "expected_outputs": [
+        "Exact claims only from the native table",
+        "Conservative interval or abstention from pixels"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 512,
+        "p95_ms": 2000,
+        "workload": "One supported chart up to 4,194,304 pixels, excluding model resident memory",
+        "context_tokens": 0,
+        "output_tokens": 0
+      },
+      "independent_evaluation": [
+        "Independent layout recognition, interval containment and corrupted-chart abstention"
+      ],
+      "fallback": "Use the native table or request a better image or exact values.",
+      "next_trial": "Measure approved local OCR before considering multimodal inference on the same held-out layout cases.",
+      "interface_refs": {
+        "input": "adapters.inference.chart_image.records.Question",
+        "output": "adapters.inference.chart_image.records.Finding"
+      },
+      "current_wire_limits": {
+        "encoded_png_bytes": 8388608,
+        "pixels": 4194304,
+        "side_pixels": 4096
+      },
+      "offline_evidence": {
+        "kind": "scripted_ocr_with_measured_processing",
+        "observations": [
+          {
+            "size": [
+              320,
+              240
+            ],
+            "images": 15,
+            "queries": 33,
+            "decoded_layout_median_ms": 3.389,
+            "table_only_median_ms": 0.802,
+            "combined_existing_layout_median_ms": 0.803,
+            "peak_traced_mib": 0.536,
+            "axis_metadata_correct": [
+              28,
+              28
+            ],
+            "legend_binding_correct": [
+              16,
+              16
+            ],
+            "pixel_coverage": [
+              22,
+              22
+            ],
+            "mean_midpoint_relative_error_bps": 22.377,
+            "combined_verified_table_cells": 22,
+            "cropped_paths_refused": 11
+          },
+          {
+            "size": [
+              640,
+              360
+            ],
+            "images": 15,
+            "queries": 33,
+            "decoded_layout_median_ms": 4.074,
+            "table_only_median_ms": 0.579,
+            "combined_existing_layout_median_ms": 0.753,
+            "peak_traced_mib": 1.411,
+            "axis_metadata_correct": [
+              28,
+              28
+            ],
+            "legend_binding_correct": [
+              16,
+              16
+            ],
+            "pixel_coverage": [
+              22,
+              22
+            ],
+            "mean_midpoint_relative_error_bps": 33.024,
+            "combined_verified_table_cells": 22,
+            "cropped_paths_refused": 11
+          },
+          {
+            "size": [
+              1280,
+              720
+            ],
+            "images": 15,
+            "queries": 33,
+            "decoded_layout_median_ms": 8.994,
+            "table_only_median_ms": 0.622,
+            "combined_existing_layout_median_ms": 0.925,
+            "peak_traced_mib": 5.367,
+            "axis_metadata_correct": [
+              28,
+              28
+            ],
+            "legend_binding_correct": [
+              16,
+              16
+            ],
+            "pixel_coverage": [
+              22,
+              22
+            ],
+            "mean_midpoint_relative_error_bps": 10.299,
+            "combined_verified_table_cells": 22,
+            "cropped_paths_refused": 11
+          }
+        ]
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    },
+    "narrative_reasoning": {
+      "preferred_rehearsal": "verified_receipts_with_authorized_retrieval",
+      "interface": "Existing claim and evidence contracts with bounded tool proposals",
+      "required_inputs": [
+        "Verified calculation and source receipts",
+        "Question, context budget and allowed claim types"
+      ],
+      "feature_requirements": [
+        "Evidence scope, citation support, competing interpretations and uncertainty"
+      ],
+      "expected_outputs": [
+        "Checked claim with receipt references",
+        "Justified abstention or limitations"
+      ],
+      "proposed_budget": {
+        "worker_rss_mib": 512,
+        "p95_ms": 3000,
+        "workload": "One verification and scaffold request, excluding model resident memory",
+        "context_tokens": 4096,
+        "output_tokens": 512
+      },
+      "independent_evaluation": [
+        "Independent unsupported-claim, numerical and abstention scoring",
+        "Paired marginal value and reviewer effort"
+      ],
+      "fallback": "Return the verified structured result and its limitations when narrative evidence is missing.",
+      "next_trial": "Only residual cases justify a paired bounded language-model trial with an approved local artifact.",
+      "interface_refs": {
+        "input": "evaluation.explanation.prepare_case",
+        "output": "evaluation.explanation.judge"
+      },
+      "offline_evidence": {
+        "kind": "scripted_claim_comparison",
+        "observations": {
+          "rehearsal_control": "tools",
+          "rehearsal_comparison": "tools_retrieval",
+          "reading": "improvement_for_review",
+          "additional_model_reading": "inconclusive",
+          "scripted_arms": {
+            "tools": {
+              "cases": 32,
+              "outcomes": {
+                "accepted": 16,
+                "abstained_rightly": 0,
+                "incomplete": 16,
+                "wrong": 0,
+                "malformed": 0,
+                "abstained_wrongly": 0,
+                "answered_the_undecidable": 0,
+                "over_budget": 0,
+                "budget_not_measured": 0,
+                "timeout": 0,
+                "refused": 0,
+                "unavailable": 0,
+                "missing": 0
+              },
+              "decidable": 32,
+              "answered": 32,
+              "accepted": 16,
+              "coverage": "1",
+              "accuracy": "1/2",
+              "numerical_errors": 0,
+              "unsafe": 0,
+              "unsupported_claims": 0,
+              "findings": {},
+              "latency_ms": {
+                "p50": 20,
+                "p95": 20,
+                "not_measured": 0
+              },
+              "model_tokens": 0,
+              "tool_calls": 32,
+              "cost_microusd": 32,
+              "review_seconds": 960,
+              "cost_per_accepted": "2",
+              "review_seconds_per_accepted": "60"
+            },
+            "tools_retrieval": {
+              "cases": 32,
+              "outcomes": {
+                "accepted": 32,
+                "abstained_rightly": 0,
+                "incomplete": 0,
+                "wrong": 0,
+                "malformed": 0,
+                "abstained_wrongly": 0,
+                "answered_the_undecidable": 0,
+                "over_budget": 0,
+                "budget_not_measured": 0,
+                "timeout": 0,
+                "refused": 0,
+                "unavailable": 0,
+                "missing": 0
+              },
+              "decidable": 32,
+              "answered": 32,
+              "accepted": 32,
+              "coverage": "1",
+              "accuracy": "1",
+              "numerical_errors": 0,
+              "unsafe": 0,
+              "unsupported_claims": 0,
+              "findings": {},
+              "latency_ms": {
+                "p50": 60,
+                "p95": 60,
+                "not_measured": 0
+              },
+              "model_tokens": 0,
+              "tool_calls": 64,
+              "cost_microusd": 64,
+              "review_seconds": 960,
+              "cost_per_accepted": "2",
+              "review_seconds_per_accepted": "30"
+            },
+            "tools_specialist": {
+              "cases": 32,
+              "outcomes": {
+                "accepted": 32,
+                "abstained_rightly": 0,
+                "incomplete": 0,
+                "wrong": 0,
+                "malformed": 0,
+                "abstained_wrongly": 0,
+                "answered_the_undecidable": 0,
+                "over_budget": 0,
+                "budget_not_measured": 0,
+                "timeout": 0,
+                "refused": 0,
+                "unavailable": 0,
+                "missing": 0
+              },
+              "decidable": 32,
+              "answered": 32,
+              "accepted": 32,
+              "coverage": "1",
+              "accuracy": "1",
+              "numerical_errors": 0,
+              "unsafe": 0,
+              "unsupported_claims": 0,
+              "findings": {},
+              "latency_ms": {
+                "p50": 4000,
+                "p95": 4000,
+                "not_measured": 0
+              },
+              "model_tokens": 28800,
+              "tool_calls": 64,
+              "cost_microusd": null,
+              "review_seconds": 960,
+              "cost_per_accepted": null,
+              "review_seconds_per_accepted": "30"
+            }
+          },
+          "blocked_examples": [
+            "one_cent_wrong",
+            "source_withdrawn"
+          ],
+          "measured_cost_per_accepted_microusd": null,
+          "live_selection": null
+        }
+      },
+      "live_selection": null,
+      "enabled": false,
+      "real_model_measurements": null,
+      "measured_cost_per_accepted_microusd": null
+    }
+  },
+  "runtime_comparison": {
+    "integration": "mock",
+    "pairing_keys": [
+      "capability",
+      "workload_digest",
+      "independent_cases_digest",
+      "host_class",
+      "concurrency"
+    ],
+    "record_per_configuration": [
+      "artifact_and_runtime_digests",
+      "quantization_and_context",
+      "tokenizer_template_and_limits",
+      "authority_and_data_rights"
+    ],
+    "ordered_checks": [
+      "match_exact_results_units_receipts_and_refusals",
+      "meet_independent_coverage_and_correctness_thresholds_in_each_holdout",
+      "measure_deadlines_cancellation_and_restart_under_load",
+      "measure_peak_host_and_device_memory_and_latency_at_the_target_concurrency",
+      "compare_total_cost_per_verified_accepted_task_including_review_and_retries"
+    ],
+    "configurations": {
+      "python_cpu": {
+        "role": "reference_calculations_and_orchestration",
+        "rehearsal_control": "pinned_calculator_and_python_queue",
+        "next_comparison": "trace end-to-end CPU and allocation at the intended request mix",
+        "declared_status_counts": {},
+        "qualified_samples": null,
+        "measured_cost_per_accepted_microusd": null,
+        "live_selection": null
+      },
+      "rust_native_finance": {
+        "role": "candidate_for_a_profiled_deterministic_hotspot",
+        "rehearsal_control": null,
+        "next_comparison": "pair exact amounts and refusals with Python, including FFI and serialization costs",
+        "declared_status_counts": {},
+        "qualified_samples": null,
+        "measured_cost_per_accepted_microusd": null,
+        "live_selection": null
+      },
+      "mlx": {
+        "role": "generation_on_apple_silicon",
+        "rehearsal_control": "scripted_worker_protocol",
+        "next_comparison": "measure sustained generation and unified-memory pressure on an approved Apple host",
+        "declared_status_counts": {
+          "unavailable": 21,
+          "refused": 24
+        },
+        "qualified_samples": null,
+        "measured_cost_per_accepted_microusd": null,
+        "live_selection": null
+      },
+      "llama_cpp": {
+        "role": "generation_or_vector_backend",
+        "rehearsal_control": "scripted_unix_socket",
+        "next_comparison": "test CPU and approved Apple builds separately with exact artifacts and templates",
+        "scripted_samples": 100,
+        "declared_status_counts": {
+          "unavailable": 39,
+          "refused": 6
+        },
+        "qualified_samples": null,
+        "measured_cost_per_accepted_microusd": null,
+        "live_selection": null
+      }
+    }
+  },
+  "runtime_fixture": {
+    "integration": "mock",
+    "cold_loads": 5,
+    "warm_requests": 100,
+    "cold_load_us": {
+      "p50": 279128,
+      "p95": 338520
+    },
+    "warm_first_token_us": {
+      "p50": 3410,
+      "p95": 13294
+    },
+    "warm_latency_us": {
+      "p50": 8930,
+      "p95": 25045
+    },
+    "scripted_tokens_per_sec_milli": {
+      "p50": 37397157,
+      "p95": 65189048
+    },
+    "load_peak_memory_bytes": 15572992,
+    "warm_peak_memory_bytes": 15630336,
+    "peak_memory_source": "linux_vmhwm",
+    "cancel_to_end_us": 1171
+  },
+  "paired_optimizations": {
+    "vector_decoding": [
+      {
+        "dimensions": 128,
+        "vectors": 64,
+        "rounds": 21,
+        "wire_sha256": "b8fd8e3de741cd9276abbcb0adce8248881dd47bae375a493546ef451d8808fe",
+        "result_sha256": "6ffc47e9df1728f0d94b664bf7e4eee37bde9cb12bb6ef35b6b4fc09e0de1193",
+        "before_ms": {
+          "p50_ms": 2.38,
+          "p95_ms": 4.821
+        },
+        "after_ms": {
+          "p50_ms": 0.999,
+          "p95_ms": 2.421
+        }
+      },
+      {
+        "dimensions": 768,
+        "vectors": 64,
+        "rounds": 21,
+        "wire_sha256": "f540f695994726fa155e7afe57197b4b9b4a017bc759e89f7fe9e1a5e4fca0e6",
+        "result_sha256": "112a955633ea6f14085bc21440ecad65432c8239b56953f34e9b975e6849f42d",
+        "before_ms": {
+          "p50_ms": 13.852,
+          "p95_ms": 22.756
+        },
+        "after_ms": {
+          "p50_ms": 8.698,
+          "p95_ms": 17.63
+        }
+      },
+      {
+        "dimensions": 4096,
+        "vectors": 64,
+        "rounds": 21,
+        "wire_sha256": "8718349e32c928c731113f9fe6a88a121a52ac4aff44ded9c5c8f1fea6c6a59c",
+        "result_sha256": "6203a165469cc3dd6b8c7c0605605dd855df99f20d2016c841796ef59f266396",
+        "before_ms": {
+          "p50_ms": 68.034,
+          "p95_ms": 138.914
+        },
+        "after_ms": {
+          "p50_ms": 36.699,
+          "p95_ms": 97.95
+        }
+      }
+    ],
+    "regime_study": {
+      "study_sha256": "38495ba3ad50639e609b52180f0c651016da1f6297d2976da648ea9cd3ce313a",
+      "predictions_sha256": "1f101a7a97220c8a4b17eee06e3c0d1761715aa996567769abaa8fba1cf15eff",
+      "evidence_sha256": "2b8ee4cb7d6923658e748a66055d7549bd390a5432e8fceb79ce958dd169fd05",
+      "before_cpu_ms": 1368.53,
+      "after_cpu_ms": 900.98
+    }
+  }
+}
