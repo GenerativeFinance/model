@@ -3,6 +3,8 @@
 The laboratory generates two fictional economies, applies five isolated shocks and compares four forecast methods.
 Its report is marked `integration: mock` and `qualification: unavailable`. The round-trip output is an exercise in
 forecast evaluation. Real GF-M01 accuracy, policy effects, execution latency and commercial readiness were unavailable.
+The [independent review](macro-laboratory-independent.md) reproduces the benchmark and tests alternate structures,
+publication stresses and the two partial-support regressions.
 
 ## Reproduce the study
 
