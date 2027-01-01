@@ -1,4 +1,4 @@
-"""Reproduce the paired #269 experiment without a model, private corpus, or network."""
+"""Compare three economic retrieval modes on the same invented questions."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ import json
 import math
 from statistics import median
 from time import perf_counter_ns
-from typing import Any, Literal
+from typing import Any
 
 from repo.economic_cases import ALIASES, SCOPE, cases, world
 
-from gefi_model.retrieval.economic import EconomicReport, EconomicRetriever
+from gefi_model.retrieval.economic import EconomicReport, EconomicRetriever, Mode
 
 BUDGET = 4_096
 LIMIT = 5
@@ -30,7 +30,7 @@ def comparison(padding: int, repeat: int) -> dict[str, Any]:
     corpus = {(row.source_id, row.revision): row for row in library.revisions}
     questions = cases()
 
-    def arm(mode: Literal["lexical", "graph"]) -> dict[str, Any]:
+    def arm(mode: Mode) -> dict[str, Any]:
         results: list[EconomicReport] = []
         cold, warm, access = [], [], []
         for iteration in range(repeat):
@@ -51,13 +51,39 @@ def comparison(padding: int, repeat: int) -> dict[str, Any]:
         correct_locators = 0
         absences = []
         causal_unsupported = 0
+        completed = []
+        counter_hits = alternative_hits = 0
+        by_question = {}
         for case, report in zip(questions, results, strict=True):
+            retrieved: set[str] = set()
+            counters: set[str] = set()
+            alternatives: set[str] = set()
             for row in report.evidence:
                 pin = row.passage
                 source = corpus[pin.source_id, pin.revision]
                 literal = source.text.splitlines()[pin.line - 1]
-                correct_locators += pin.sha256 == source.sha256 and literal == row.quote
-                hits += pin.source_id in case.relevant
+                correct_locators += (
+                    pin.sha256 == source.sha256
+                    and pin.line in range(row.section_lines[0], row.section_lines[1] + 1)
+                    and literal == row.quote
+                    and source.workspace == SCOPE.workspace
+                )
+                retrieved.add(pin.source_id)
+                if row.role == "counterevidence":
+                    counters.add(pin.source_id)
+                if row.role == "alternative":
+                    alternatives.add(pin.source_id)
+            hits += len(retrieved & case.relevant)
+            counter_hits += len(counters & case.counterevidence)
+            alternative_hits += len(alternatives & case.alternatives)
+            if case.relevant and case.relevant <= retrieved:
+                completed.append(case.name)
+            by_question[case.name] = {
+                "status": report.status, "reasons": report.reasons,
+                "missing": sorted(case.relevant - retrieved),
+                "unexpected": sorted(retrieved - case.relevant),
+                "context_bytes": report.context_bytes,
+            }  # fmt: skip
             refused = report.status == "abstained" or "causal_identification_unverified" in report.reasons
             if refused:
                 absences.append(case.name)
@@ -69,10 +95,20 @@ def comparison(padding: int, repeat: int) -> dict[str, Any]:
             "recall_at_5": {"retrieved": hits, "relevant": sum(len(case.relevant) for case in questions)},
             "citation_accuracy": {"exact": correct_locators, "returned": citations},
             "citation_support": {"relevant": hits, "returned": citations},
+            "evidence_completeness": {
+                "complete": len(completed),
+                "nonempty_judgments": sum(bool(c.relevant) for c in questions),
+            },
+            "counterevidence": {"retrieved": counter_hits, "required": sum(len(c.counterevidence) for c in questions)},
+            "alternative_mechanisms": {
+                "retrieved": alternative_hits,
+                "required": sum(len(c.alternatives) for c in questions),
+            },
             "unsupported_causal_claims": causal_unsupported,
             "causal_questions": sum(case.question.requires_causality for case in questions),
             "abstained": absences,
             "expected_abstentions": [case.name for case in questions if case.abstain],
+            "questions": by_question,
             "latency_ms": {"cold": _ms(cold), "warm": _ms(warm)},
             "rights_reads": {"p50": median(access), "max": max(access)},
             "context_bytes": {
@@ -81,7 +117,7 @@ def comparison(padding: int, repeat: int) -> dict[str, Any]:
             },
         }
 
-    return {"sources": len(corpus), "arms": {"lexical": arm("lexical"), "graph": arm("graph")}}
+    return {"sources": len(corpus), "arms": {"lexical": arm("lexical"), "entity": arm("entity"), "graph": arm("graph")}}
 
 
 def main() -> None:

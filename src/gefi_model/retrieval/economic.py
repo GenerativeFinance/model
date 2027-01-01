@@ -7,9 +7,9 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from heapq import nsmallest
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from gefi_model.adapters.repo.extract import markdown_sections
 from gefi_model.contracts.common import (
@@ -22,6 +22,7 @@ from gefi_model.contracts.common import (
     Timestamp,
     format_timestamp,
     parse_timestamp,
+    require_unique,
 )
 from gefi_model.errors import GefiModelError
 from gefi_model.retrieval.research import Library, ResearchError, Revision, Scope, Section, _words
@@ -37,6 +38,18 @@ Kind = Literal["methodology", "official_observation", "model_output", "commentar
 Level = Literal["description", "association", "interpretation", "causal_claim", "verified_causal"]
 Role = Literal["support", "counterevidence", "alternative", "background"]
 Status = Literal["supported", "disputed", "abstained"]
+Mode = Literal["lexical", "entity", "graph"]
+Entities = Annotated[tuple[Identifier, ...], Field(max_length=16)]
+SourceIdentity = tuple[str, str, str]
+
+
+class EntityScope(Model):
+    entities: Entities = ()
+
+    @model_validator(mode="after")
+    def _distinct_entities(self) -> Self:
+        require_unique(self.entities, "entity")
+        return self
 
 
 class EconomicSeries(Model):
@@ -55,7 +68,7 @@ class Chart(Model):
     view: Identifier
 
 
-class EconomicQuery(Model):
+class EconomicQuery(EntityScope):
     question: ShortText
     series: EconomicSeries
     mechanism: Identifier | None = None
@@ -74,7 +87,7 @@ class SourcePin(Model):
     sha256: Digest
 
 
-class Passage(SourcePin):
+class Passage(SourcePin, EntityScope):
     """Host-reviewed metadata for one exact source line. Document text supplies none of these fields."""
 
     line: Positive
@@ -93,6 +106,14 @@ class Passage(SourcePin):
     parents: Annotated[tuple[SourcePin, ...], Field(max_length=8)] = ()
 
 
+class EconomicLink(Model):
+    """A host-reviewed retrieval link between two pinned publications."""
+
+    source: SourcePin
+    target: SourcePin
+    known_at: Timestamp
+
+
 class Evidence(Model):
     passage: Passage
     section: str
@@ -100,7 +121,8 @@ class Evidence(Model):
     quote: str
     role: Role
     level: Level
-    found_by: Literal["lexical", "relation"]
+    found_by: Literal["lexical", "entity", "relation"]
+    relation_source: SourcePin | None = None
     available_after_event: bool
 
 
@@ -111,7 +133,7 @@ class EconomicReport(Model):
     requested_as_of: str
     effective_as_of: str
     checked_at: str
-    mode: Literal["lexical", "graph"]
+    mode: Mode
     limit: int
     context_byte_limit: int
     series_id: str
@@ -135,12 +157,27 @@ class _Match:
     quote: str
     role: Role
     overlap: int
+    entities: int
     text_key: str
     vintage: float
+    via: _Match | None = None
 
     @property
-    def order(self) -> tuple[bool, int, float, str, int]:
-        return not self.passage.direct, -self.overlap, -self.vintage, self.passage.source_id, self.passage.line
+    def mock(self) -> bool:
+        return self.section.revision.system == "fixture" or (
+            self.via is not None and self.via.section.revision.system == "fixture"
+        )
+
+    @property
+    def order(self) -> tuple[bool, int, int, float, str, int]:
+        return (
+            not self.passage.direct,
+            -self.entities,
+            -self.overlap,
+            -self.vintage,
+            self.passage.source_id,
+            self.passage.line,
+        )
 
 
 def _role(passage: Passage, query: EconomicQuery) -> Role:
@@ -164,6 +201,10 @@ def _matches_scope(passage: Passage, query: EconomicQuery, as_of: str) -> bool:
 
 def _scope_sources(passages: Iterable[Passage]) -> set[str]:
     return {pin.source_id for passage in passages for pin in (passage, *passage.parents)}
+
+
+def _pin(pin: SourcePin | Revision) -> SourceIdentity:
+    return pin.source_id, pin.revision, pin.sha256
 
 
 def _current(pin: SourcePin, visible: Mapping[str, Revision], scope: Scope, *, allow_mock: bool) -> bool:
@@ -192,10 +233,11 @@ def _ordered(matches: Iterable[_Match]) -> list[_Match]:
 
 def _pick(ranked: list[_Match], limit: int, budget: int) -> tuple[list[_Match], int]:
     support = next((h for h in ranked if h.role == "support" and h.passage.direct), None)
-    opposed = next((h for h in ranked if h.role in ("counterevidence", "alternative")), None)
+    counter = next((h for h in ranked if h.role == "counterevidence"), None)
+    alternative = next((h for h in ranked if h.role == "alternative"), None)
     picked: list[_Match] = []
     size = 0
-    for hit in (support, opposed, *ranked):
+    for hit in (support, counter, alternative, *ranked):
         if hit is None or hit in picked:
             continue
         after = size + len(hit.quote.encode()) + bool(picked)
@@ -215,6 +257,7 @@ class EconomicRetriever:
         *,
         aliases: Mapping[tuple[str, str], str] | None = None,
         causal_review: CausalReview | None = None,
+        links: Iterable[EconomicLink] | None = None,
     ) -> None:
         self.library = library
         self._aliases = {(country, name.casefold()): series for (country, name), series in (aliases or {}).items()}
@@ -227,22 +270,45 @@ class EconomicRetriever:
                 raise ResearchError("economic_passage_ambiguous", "duplicate description of one source line")
             identities.add(key)
             self._passages[passage.series].append(passage)
-        self._links: dict[str, set[str]] = defaultdict(set)
-        for link in library.relations:
-            if link.kind in ("contradicts", "supports", "extends"):
-                self._links[link.source].add(link.target)
-                self._links[link.target].add(link.source)
+        self._links: dict[SourceIdentity, dict[SourceIdentity, str]] = defaultdict(dict)
+        reviewed = (
+            self._legacy_links()
+            if links is None
+            else ((_pin(link.source), _pin(link.target), link.known_at) for link in links)
+        )
+        for left, right, known_at in reviewed:
+            for start, end in ((left, right), (right, left)):
+                prior = self._links[start].get(end, known_at)
+                self._links[start][end] = min(prior, known_at)
+
+    def _legacy_links(self) -> Iterable[tuple[SourceIdentity, SourceIdentity, str]]:
+        """Only inherit undated links where both document IDs name one unambiguous revision."""
+        by_source: dict[str, list[Revision]] = defaultdict(list)
+        endpoints = {endpoint for link in self.library.relations for endpoint in (link.source, link.target)}
+        for revision in self.library.revisions:
+            if revision.source_id in endpoints:
+                by_source[revision.source_id].append(revision)
+        for link in self.library.relations:
+            left, right = by_source.get(link.source, []), by_source.get(link.target, [])
+            if link.kind in ("contradicts", "supports", "extends") and len(left) == len(right) == 1:
+                first, second = left[0], right[0]
+                known = max(parse_timestamp(first.known_at), parse_timestamp(second.known_at))
+                yield _pin(first), _pin(second), format_timestamp(known)
 
     def retrieve(
         self,
         query: EconomicQuery,
         scope: Scope,
         *,
-        mode: Literal["lexical", "graph"] = "graph",
+        mode: Mode = "graph",
         limit: int = 5,
         context_byte_limit: int = 4_096,
     ) -> EconomicReport:
-        if mode not in ("lexical", "graph") or not 1 <= limit <= 12 or not 1 <= context_byte_limit <= MAX_CONTEXT_BYTES:
+        if (
+            mode not in ("lexical", "entity", "graph")
+            or not 1 <= limit <= 12
+            or not 1 <= context_byte_limit <= MAX_CONTEXT_BYTES
+        ):
             raise ResearchError("economic_invalid_budget", "choose a supported mode and bounded evidence budget")
         if query.retrospective and query.event_cutoff is None:
             raise ResearchError(
@@ -263,19 +329,22 @@ class EconomicRetriever:
         if matches is None:
             reasons.append("comparison_scope_too_broad")
         elif matches:
-            ranked = self._rank(matches, mode)
+            ranked = self._rank(matches, mode, effective.as_of)
             picked, size = _pick(ranked, limit, context_byte_limit)
-            if any(h.role in ("counterevidence", "alternative") for h in ranked) and not any(
-                h.role in ("counterevidence", "alternative") for h in picked
-            ):
+            competing = {"counterevidence", "alternative"}.intersection(h.role for h in ranked)
+            if competing.difference(h.role for h in picked):
                 reasons.append("competing_evidence_did_not_fit")
         evidence = tuple(self._evidence(hit, query, effective) for hit in picked)
         if picked:
-            checked = self.library.visible(effective, source_ids=_scope_sources(h.passage for h in picked)).revisions
+            used = [(hit.passage, hit.section.revision.system == "fixture") for hit in picked]
+            used.extend(
+                (hit.via.passage, hit.via.section.revision.system == "fixture") for hit in picked if hit.via is not None
+            )
+            checked = self.library.visible(effective, source_ids=_scope_sources(p for p, _ in used)).revisions
             if any(
-                not _current(pin, checked, effective, allow_mock=hit.section.revision.system == "fixture")
-                for hit in picked
-                for pin in (hit.passage, *hit.passage.parents)
+                not _current(pin, checked, effective, allow_mock=mock)
+                for passage, mock in used
+                for pin in (passage, *passage.parents)
             ):
                 reasons.append("source_access_changed")
                 evidence, picked, size = (), [], 0
@@ -288,11 +357,20 @@ class EconomicRetriever:
         causal = query.requires_causality or any(
             row.role == "support" and row.level == "causal_claim" for row in evidence
         )
-        if causal and not any(row.role == "support" and row.level == "verified_causal" for row in evidence):
+        unverified = causal and not any(row.role == "support" and row.level == "verified_causal" for row in evidence)
+        if unverified:
             reasons.append("causal_identification_unverified")
         if disputed:
             reasons.append("competing_evidence")
-        status: Status = "disputed" if has_support and disputed else "abstained" if reasons else "supported"
+        status: Status = (
+            "abstained"
+            if unverified or not has_support
+            else "disputed"
+            if disputed
+            else "abstained"
+            if reasons
+            else "supported"
+        )
         return EconomicReport(
             query=query,
             workspace=scope.workspace,
@@ -314,9 +392,7 @@ class EconomicRetriever:
                 else None
             ),
             context_bytes=size,
-            integration="mock"
-            if not picked or any(hit.section.revision.system == "fixture" for hit in picked)
-            else "integrated",
+            integration="mock" if not picked or any(hit.mock for hit in picked) else "integrated",
         )
 
     def refresh(self, report: EconomicReport, scope: Scope) -> EconomicReport:
@@ -360,6 +436,7 @@ class EconomicRetriever:
                     return None
                 readable.add(key)
         terms = set(_words(query.question))
+        entities = set(query.entities)
         prepared: dict[str, tuple[list[str], list[Section]]] = {}
         matches = []
         for passage, revision in admitted:
@@ -390,28 +467,37 @@ class EconomicRetriever:
                     quote,
                     _role(passage, query),
                     overlap,
+                    len(entities.intersection(passage.entities)),
                     " ".join(quote.casefold().split()),
                     parse_timestamp(passage.published_at).timestamp(),
                 )
             )
         return matches
 
-    def _rank(self, matches: list[_Match], mode: Literal["lexical", "graph"]) -> list[_Match]:
-        lexical = _ordered(h for h in matches if h.overlap)
-        if mode == "graph":
-            seeds = [hit.passage.source_id for hit in lexical[:3]]
-            related = (
-                hit
-                for hit in matches
-                if not hit.overlap and any(hit.passage.source_id in self._links.get(seed, ()) for seed in seeds)
-            )
-            lexical = _ordered([*lexical, *related])
+    def _rank(self, matches: list[_Match], mode: Mode, as_of: str) -> list[_Match]:
+        if mode == "lexical":
+            ranked = _ordered(replace(hit, entities=0) for hit in matches if hit.overlap)
+        elif mode == "entity":
+            ranked = _ordered(replace(hit, overlap=0) for hit in matches if hit.entities)
+        else:
+            ranked = _ordered(hit for hit in matches if hit.overlap or hit.entities)
+            seeds = [(hit, self._links.get(_pin(hit.passage), {})) for hit in ranked[:3]]
+            related = []
+            for hit in matches:
+                if hit.overlap or hit.entities:
+                    continue
+                endpoint = _pin(hit.passage)
+                for seed, neighbors in seeds:
+                    if (known_at := neighbors.get(endpoint)) is not None and known_at <= as_of:
+                        related.append(replace(hit, via=seed))
+                        break
+            ranked = _ordered([*ranked, *related])
         # Each role gets its own quota before final truncation, including at the maximum evidence limit.
         return sorted(
             (
                 hit
                 for role in ("support", "counterevidence", "alternative", "background")
-                for hit in nsmallest(MAX_CANDIDATES // 4, (h for h in lexical if h.role == role), key=lambda h: h.order)
+                for hit in nsmallest(MAX_CANDIDATES // 4, (h for h in ranked if h.role == role), key=lambda h: h.order)
             ),
             key=lambda h: h.order,
         )
@@ -419,12 +505,7 @@ class EconomicRetriever:
     def _evidence(self, hit: _Match, query: EconomicQuery, scope: Scope) -> Evidence:
         passage, revision = hit.passage, hit.section.revision
         level: Level = passage.level
-        if (
-            level == "causal_claim"
-            and passage.direct
-            and revision.system != "fixture"
-            and self._causal_review is not None
-        ):
+        if level == "causal_claim" and passage.direct and not hit.mock and self._causal_review is not None:
             try:
                 if self._causal_review(passage, query, scope) is True:
                     level = "verified_causal"
@@ -437,7 +518,16 @@ class EconomicRetriever:
             quote=hit.quote,
             role=hit.role,
             level=level,
-            found_by="lexical" if hit.overlap else "relation",
+            found_by="relation" if hit.via is not None else "entity" if hit.entities else "lexical",
+            relation_source=(
+                SourcePin(
+                    source_id=hit.via.passage.source_id,
+                    revision=hit.via.passage.revision,
+                    sha256=hit.via.passage.sha256,
+                )
+                if hit.via is not None
+                else None
+            ),
             available_after_event=query.event_cutoff is not None
             and parse_timestamp(revision.known_at) > parse_timestamp(query.event_cutoff),
         )
