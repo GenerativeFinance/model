@@ -239,3 +239,9 @@ simulator. It is skipped, not passed, where that code is absent.
 4. Human decision, asked by session D: new rows in the matrix of issue 60 for a first Worker deployment, a Durable Object
    lifecycle deployment, and changing or removing a queue consumer or custom domain. They stay refused until then.
 5. Human decisions: the open questions in `architecture/gefi-mapping.md`, and the review of `workers.telemetry.query`.
+
+## Second-stage transport audit
+
+The [offline replay](../../architecture/transport-stage2.md) covers overlapping and incomplete pages,
+deadlines, rate admission and persistent request accounting. The schema audit proceeds separately.
+Live canary execution remains disabled.

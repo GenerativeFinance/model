@@ -20,6 +20,8 @@ export interface Answer {
   /** Provider cursor of the next page. Null at the end, undefined when the provider does not say. */
   readonly next: string | null | undefined;
   readonly total: number | null;
+  /** Provider-declared page count for numbered pages, when available. */
+  readonly pages?: number;
   readonly revision: string | null;
   readonly gaps: readonly string[];
 }

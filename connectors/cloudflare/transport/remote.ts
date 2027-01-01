@@ -148,8 +148,10 @@ export class RemoteReads implements TransportPort {
 
   /** Inspect without writing by default. An attempt to send records expiry before any credential is fetched. */
   refusal(operationId: string, recordExpiry = false): Reason | null {
-    return this.#localRefusal(operationId, recordExpiry) ??
-      attempt(() => spent(this.#ledger!.usage(this.#key!), this.config.limits.requests, operationId));
+    return this.#localRefusal(operationId, recordExpiry) ?? attempt(() => {
+      const [ledger, key, limit] = [this.#ledger!, this.#key!, this.config.limits.requests];
+      return ledger.refusal ? ledger.refusal(key, limit, operationId) : spent(ledger.usage(key), limit, operationId);
+    });
   }
 
   #localRefusal(operationId: string, recordExpiry: boolean): Reason | null {

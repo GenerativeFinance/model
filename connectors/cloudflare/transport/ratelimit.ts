@@ -73,8 +73,17 @@ export class RateAccountant {
     return bucket;
   }
 
+  /** Inspect the wait before asking for credentials. The caller must still admit at the point of sending. */
+  wait(credential: string, audience: Audience, clock: Clock): number {
+    return this.#capacity(credential, audience, clock, false);
+  }
+
   /** Count one request and return 0, or count nothing and return how long to wait. */
   admit(credential: string, audience: Audience, clock: Clock): number {
+    return this.#capacity(credential, audience, clock, true);
+  }
+
+  #capacity(credential: string, audience: Audience, clock: Clock, reserve: boolean): number {
     const now = clock.now();
     const bucket = this.#bucket(credential, audience);
     if (bucket.blockedUntil > now) return bucket.blockedUntil - now;
@@ -91,10 +100,10 @@ export class RateAccountant {
         else if (window.count <= 0) wait = Math.max(wait, window.until - now);
       }
       if (wait) return wait;
-      for (const window of bucket.left.values()) window.count -= 1;
+      if (reserve) for (const window of bucket.left.values()) window.count -= 1;
       if (bucket.left.size === 0) bucket.left = null;
     }
-    bucket.sent.push(now);
+    if (reserve) bucket.sent.push(now);
     return 0;
   }
 

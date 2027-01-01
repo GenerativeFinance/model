@@ -46,6 +46,8 @@ export interface CanaryLedger {
   readonly durable: boolean;
   /** Throws `approval_required` for an unknown authorization and `approval_mismatch` when it was opened for something else. */
   usage(key: CanaryKey): CanaryUsage;
+  /** Optional inspection without building a history receipt. Reservation still decides atomically. */
+  refusal?(key: CanaryKey, limit: number, operation: string): Reason | null;
   /** Decides and counts in one step. Throws the reason when the request may not be sent. */
   reserve(key: CanaryKey, limit: number, operation: string, at: string): number;
   /** Once for each reservation. */
@@ -56,10 +58,14 @@ export interface CanaryLedger {
 
 /** The one rule for whether another request may be sent. */
 export function spent({ requests, stopped }: CanaryUsage, limit: number, operation: string): Reason | null {
+  return refusalFor(stopped, limit, requests.length, () => requests.some((each) => each.operation === operation && each.status === 403));
+}
+
+export function refusalFor(stopped: Reason | null, limit: number, used: number, forbidden: () => boolean): Reason | null {
   if (stopped) return stopped;
   if (!Number.isSafeInteger(limit) || limit < 0) return "dependency_failed";
-  if (requests.some((each) => each.operation === operation && each.status === 403)) return "provider_forbidden";
-  return requests.length >= limit ? "budget_exhausted" : null;
+  if (forbidden()) return "provider_forbidden";
+  return used >= limit ? "budget_exhausted" : null;
 }
 export const UNRESOLVED = { outcome: "unresolved", status: null, bytes: 0, duration_ms: 0, response_digest: null, rate_remaining: null } as const;
 

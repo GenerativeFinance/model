@@ -12,6 +12,7 @@ import type { Reason } from "../contracts/v1/errors.ts";
 import type {
   Allowed, ChangeInput, Clock, GatewayPort, OperationAnswer, OperationInput, PagedAnswer, PendingChange, Ports, ProviderRequest, ProviderResponse,
 } from "../contracts/v1/ports.ts";
+import { Cursor } from "../contracts/v1/primitives.ts";
 import type { Page } from "../contracts/v1/primitives.ts";
 import type { Kind } from "../contracts/v1/tools.ts";
 import { API_ORIGIN, OPERATIONS } from "../registry/registry.ts";
@@ -35,6 +36,7 @@ const MAX_ERROR_BYTES = 16 * 1024;
 const ERROR_BODY_MS = 1_000;
 export const MAX_PAGES = 10;
 const MAX_SCANNED_RECORDS = 1000;
+const CURSOR_RECENT_KEYS = 32;
 export const MAX_REQUESTS = 64;
 export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 const BACKOFF_MS = 250;
@@ -250,21 +252,12 @@ export class Gateway implements GatewayPort {
     if (this.#requests >= Math.min(MAX_REQUESTS, authorization.maxCostUnits)) throw new ConnectorError("budget_exhausted");
   }
 
-  async #admit(operation: Operation): Promise<void> {
-    const { context, rates, clock, deadline } = this.#o;
-    this.#checkBudget();
-    const wait = rates.admit(context.vaultBinding, operation.audience, clock);
-    if (wait === 0) return;
-    if (wait >= deadline.remainingMs) throw new ConnectorError("rate_limited", { retryAfterMs: Math.ceil(wait) });
-    await deadline.sleep(wait);
-    return this.#admit(operation);
-  }
-
   async #dispatch(request: ProviderRequest, { operation, target }: BuildInput, lastCheck: () => Promise<void>, onSend: () => void): Promise<ProviderResponse> {
-    const { ports, context, deadline } = this.#o;
+    const { ports, context, deadline, rates, clock } = this.#o;
     if (request.audience === "wrangler") {
       const evidence = ports.releaseEvidence;
       if (!evidence) throw new ConnectorError("dependency_missing");
+      this.#used.add(operation.id);
       const text = await deadline.race(evidence.read(context, evidenceDigestOf(request.url), deadline.signal));
       return { status: 200, headers: {}, body: (async function* () { yield Buffer.from(text); })() };
     }
@@ -274,6 +267,10 @@ export class Gateway implements GatewayPort {
     const url = new URL(request.url);
     const ownOrigin = request.audience === "r2-s3" ? R2_HOST.exec(url.hostname)?.[1] === target.accountId : url.origin === API_ORIGIN;
     if (!ownOrigin || url.protocol !== "https:" || url.username || url.port) throw new ConnectorError("internal");
+    const initialWait = rates.wait(context.vaultBinding, operation.audience, clock);
+    if (initialWait > 0 && initialWait >= deadline.remainingMs) {
+      throw new ConnectorError("rate_limited", { retryAfterMs: Math.ceil(initialWait) });
+    }
     let extra: Readonly<Record<string, string>>;
     try {
       extra = await deadline.race(
@@ -287,12 +284,21 @@ export class Gateway implements GatewayPort {
       if (!CREDENTIAL_HEADERS.has(name.toLowerCase()) || /[\r\n\0]/.test(value)) throw new ConnectorError("dependency_failed");
       headers[name.toLowerCase()] = value;
     }
-    await lastCheck();
-    await this.#checkAuthorization();
-    // These are synchronous with sending. Other reads may have spent the budget while policy or credentials were pending.
-    this.#checkCall();
-    this.#checkBudget();
+    // Claim rate and cost capacity in the same turn as sending. Credentials and policy can wait while another call
+    // learns of a tighter provider limit. Recheck authority and mutation preconditions after every rate wait.
+    for (;;) {
+      this.#checkCall();
+      await lastCheck();
+      await this.#checkAuthorization();
+      this.#checkCall();
+      this.#checkBudget();
+      const wait = rates.admit(context.vaultBinding, operation.audience, clock);
+      if (wait === 0) break;
+      if (wait >= deadline.remainingMs) throw new ConnectorError("rate_limited", { retryAfterMs: Math.ceil(wait) });
+      await deadline.sleep(wait);
+    }
     onSend();
+    this.#used.add(operation.id);
     this.#requests += 1;
     try {
       const response = await deadline.race(transport.send({ ...request, headers }, deadline.signal));
@@ -307,11 +313,10 @@ export class Gateway implements GatewayPort {
   async #once(input: BuildInput, lastCheck: () => Promise<void>, onSend: () => void, onStatus: (status: number) => void): Promise<Answer> {
     const { operation } = input;
     const { rates, clock, deadline, context } = this.#o;
+    this.#checkBudget();
     await this.#checkAuthorization();
     const adapter = adapterFor(operation, Boolean(this.#o.remote));
     const request = await deadline.race(Promise.resolve(adapter.build(input)));
-    await this.#admit(operation);
-    this.#used.add(operation.id);
     const response = await this.#dispatch(request, input, lastCheck, onSend);
     onStatus(response.status);
     const rate = readRateHeaders(response.headers, clock.now());
@@ -485,6 +490,7 @@ export class Gateway implements GatewayPort {
     let position: Position = page.cursor === undefined ? START : sealer.open(page.cursor, binding, clock.now());
     const items: T[] = [];
     const keys = new Set<string>();
+    const priorKeys = new Set(position.recent ?? []);
     const gaps = new Set<string>();
     let next: Position | null = null;
     let scanned = 0;
@@ -517,14 +523,19 @@ export class Gateway implements GatewayPort {
       const mark = answer.total === null ? null : String(answer.total);
       if (position.mark !== null && mark !== null && position.mark !== mark) gaps.add("source_changed");
       position = { ...position, mark: position.mark ?? mark };
+      if (answer.pages !== undefined) {
+        if (position.pageCount === undefined) position = { ...position, pageCount: answer.pages };
+        else if (position.pageCount !== answer.pages) gaps.add("source_changed");
+      }
 
       let index = position.skip;
       for (; index < list.length && items.length < page.limit && scanned < MAX_SCANNED_RECORDS; index += 1) {
         scanned += 1;
         const each = project(list[index] ?? null);
         if (!each) continue;
-        if (keys.has(each.key)) gaps.add("source_changed");
-        else {
+        if (keys.has(each.key) || (priorKeys.size > 0 && priorKeys.has(sha256(each.key).slice(0, 16)))) {
+          gaps.add("source_changed");
+        } else {
           keys.add(each.key);
           items.push(each.value);
         }
@@ -538,12 +549,17 @@ export class Gateway implements GatewayPort {
       const read = position.read + list.length;
       let at: string | null;
       if (answer.next !== undefined) at = answer.next;
-      else if (list.length === 0 || read === answer.total) at = null;
+      else if (answer.pages !== undefined) {
+        const requested = Number(position.at ?? "1");
+        if ((list.length === 0 && requested < answer.pages) || (list.length > 0 && requested > answer.pages)) {
+          gaps.add("source_changed");
+        }
+        at = requested < answer.pages && list.length > 0 ? String(requested + 1) : null;
+      } else if (list.length === 0 || read === answer.total) at = null;
       else at = String(Number(position.at ?? "1") + 1);
-      // More items than there are in total: the total is wrong, or something was removed meanwhile. The list then goes on
-      // to its real end, and is not called complete.
-      if (answer.next === undefined && answer.total !== null && read > answer.total) gaps.add("source_changed");
-      if (answer.next === undefined && list.length === 0 && answer.total !== null && read < answer.total) gaps.add("source_changed");
+      if (answer.total !== null && (read > answer.total || (at === null && read < answer.total))) {
+        gaps.add("source_changed");
+      }
       if (at === null) break;
       if (answer.next !== undefined) {
         const seen = [...position.seen, sha256(at).slice(0, 16)];
@@ -560,12 +576,20 @@ export class Gateway implements GatewayPort {
         break;
       }
     }
+    let nextCursor: string | null = null;
+    if (next) {
+      const currentKeys = [...keys].slice(-CURSOR_RECENT_KEYS).map((key) => sha256(key).slice(0, 16));
+      const recent = [...new Set([...priorKeys, ...currentKeys])].slice(-CURSOR_RECENT_KEYS);
+      const sealed = sealer.seal({ ...next, recent }, binding, clock.now());
+      if (Cursor.safeParse(sealed).success) nextCursor = sealed;
+      else gaps.add("later_pages_missing");
+    }
     return {
       items,
       coverage: {
         complete: next === null && gaps.size === 0,
         gaps: [...gaps].sort(),
-        nextCursor: next && sealer.seal(next, binding, clock.now()),
+        nextCursor,
       },
     };
   }
