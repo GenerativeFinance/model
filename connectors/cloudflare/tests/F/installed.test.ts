@@ -39,7 +39,9 @@ test('compiled stdio discovers the same scoped tools and schemas outside the sou
 test('offline readiness separates measured and missing requirements in all five phases', () => {
   const phases = advance({ candidate: '1'.repeat(64), project: 'demo', environments: {}, criteria: CRITERIA, evaluators: [], now: '2026-01-08T12:00:00Z' }, []);
   const mock = { requirement: 'inventory', integration: 'mock', cases: 100, good: 100, source: 'fixture', producedBy: 'session-f' } as const;
-  const ready = offlineReadiness(phases, { read_only: [mock] });
+  const source = { revision: '2'.repeat(40), tree: '3'.repeat(40) };
+  const ready = offlineReadiness(phases, { read_only: [mock] }, source);
+  assert.deepEqual(ready.source, source);
   assert.deepEqual(ready.phases.map((row) => row.gate), ORDER);
   assert.deepEqual(ready.phases.map((row) => row.predecessor), [null, ...ORDER.slice(0, -1)]);
   assert.ok(ready.phases.every((row) => !row.complete && row.review === 'none'));

@@ -1,7 +1,7 @@
 """Say what a test run really showed: how many tests ran, which did not, and why.
 
     python3 evidence.py ci --pytest FILE.xml --node FILE.txt --python FILE.txt [--summary FILE]
-    python3 evidence.py hosted --run RUN.json --jobs FILE.json --sha COMMIT
+    python3 evidence.py hosted --run RUN.json --jobs JOBS.json --commit COMMIT.json --sha COMMIT --tree TREE
 
 `ci` reads the output of the suites that need no network, no product clone and no person. It fails for a suite that is
 missing or shrank, for a test that was skipped for a reason nobody listed in `expected.json`, and for counts that do not
@@ -255,13 +255,20 @@ def _duration(job: Mapping[str, Any]) -> float | None:
     return (end - start).total_seconds() / 60
 
 
-def hosted(run: Mapping[str, Any], jobs: Mapping[str, Any], sha: str, budget_minutes: int) -> dict[str, Any]:
-    """Report the exact successful main push and required jobs from the same Actions run attempt."""
+def hosted(
+    run: Mapping[str, Any], jobs: Mapping[str, Any], commit: object, sha: str, tree: str, budget_minutes: int
+) -> dict[str, Any]:
+    """Match one main push and run attempt to a commit and its separately supplied Git tree."""
     repository = "GenerativeFinance/model"
     run_id, attempt = run.get("id"), run.get("run_attempt")
     problems = []
     if not re.fullmatch(r"[a-f0-9]{40}", sha) or run.get("head_sha") != sha:
         problems.append("wrong_commit")
+    if not isinstance(commit, Mapping) or commit.get("sha") != sha:
+        problems.append("wrong_commit_object")
+    commit_tree = commit.get("tree") if isinstance(commit, Mapping) else None
+    if not re.fullmatch(r"[a-f0-9]{40}", tree) or not isinstance(commit_tree, dict) or commit_tree.get("sha") != tree:
+        problems.append("wrong_tree")
     if run.get("event") != "push" or run.get("head_branch") != "main":
         problems.append("not_main_push")
     for role in ("repository", "head_repository"):
@@ -315,6 +322,7 @@ def hosted(run: Mapping[str, Any], jobs: Mapping[str, Any], sha: str, budget_min
         }
     return {
         "sha": sha,
+        "tree": tree,
         "run_id": run_id,
         "run_attempt": attempt,
         "ok": not problems and all(j["status"] == "passed" for j in found.values()),
@@ -334,10 +342,19 @@ def main(arguments: list[str] | None = None) -> int:
     online = kinds.add_parser("hosted")
     online.add_argument("--run", type=Path, required=True)
     online.add_argument("--jobs", type=Path, required=True)
+    online.add_argument("--commit", type=Path, required=True, help="GitHub Git commit API response")
     online.add_argument("--sha", required=True)
+    online.add_argument("--tree", required=True)
     options = parser.parse_args(arguments)
     if options.kind == "hosted":
-        report = hosted(json.loads(options.run.read_text()), json.loads(options.jobs.read_text()), options.sha, 15)
+        report = hosted(
+            json.loads(options.run.read_text()),
+            json.loads(options.jobs.read_text()),
+            json.loads(options.commit.read_text()),
+            options.sha,
+            options.tree,
+            15,
+        )
         print(json.dumps(report, indent=2))
         return 0 if report["ok"] else 1
     expected = json.loads(EXPECTED.read_text(encoding="utf-8"))

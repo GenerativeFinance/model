@@ -2,11 +2,12 @@
 import { evaluate, GATES, type Evidence, type Gate } from './gates.ts';
 import type { PhaseReport } from './phases.ts';
 
-export function offlineReadiness(phases: PhaseReport, evidence: Partial<Record<Gate, readonly Evidence[]>>) {
+export function offlineReadiness(phases: PhaseReport, evidence: Partial<Record<Gate, readonly Evidence[]>>, source: { revision: string; tree: string } | null = null) {
   return {
     contract: 'cf.evaluation.readiness.v1',
     integration: 'mock',
     criteria: phases.criteria,
+    source,
     authorizes: false,
     ci: 'not_assessed',
     phases: phases.phases.map((phase, index) => {

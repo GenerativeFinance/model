@@ -311,6 +311,20 @@ class ClientsTest(unittest.TestCase):
                     core.call("cf_list", {})
                 self.assertEqual(caught.exception.code, "envelope_malformed")
 
+    def test_a_failure_never_carries_an_artifact(self) -> None:
+        envelope = {
+            "contract": REFERENCE_RESULT_CONTRACT,
+            "tool": "cf_list",
+            "status": "error",
+            "error": {"code": "denied", "message": "The request was refused.", "retryable": False},
+            "artifact": "opaque-handle",
+        }
+        with mock.patch.object(self.client, "request", return_value={"structuredContent": envelope}):
+            result = self.bridge("cf_list").run(request())
+        self.assertEqual(
+            (result["status"], result["failure"]["code"], result["output"]), ("refused", "envelope_malformed", {})
+        )
+
     def test_model_tools_hide_host_fields(self) -> None:
         for tool in model_tools(self.client.tools()):
             self.assertFalse({"profile", "env", "requestId"} & set(tool["function"]["parameters"]["properties"]))

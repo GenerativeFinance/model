@@ -25,12 +25,14 @@ import { stackBehaviour } from './stack-suite.ts';
 import { behaviour, crossScope, inventory, performanceRun, receipts } from './suite.ts';
 
 const revision = process.argv.find((a) => a.startsWith('--revision='))?.slice('--revision='.length) ?? null;
+let source: { revision: string; tree: string } | null = null;
 if (revision !== null) {
   const cwd = new URL('../../../', import.meta.url);
   const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
   if (!/^[0-9a-f]{40}$/.test(revision) || git('rev-parse', 'HEAD') !== revision || git('status', '--porcelain')) {
     throw new Error('revision must match the clean checkout');
   }
+  source = { revision, tree: git('rev-parse', 'HEAD^{tree}') };
 }
 const guard = blockNetwork();
 const asked = process.argv.find((a) => a.startsWith('--subject='))?.split('=')[1] ?? 'stand-in';
@@ -60,11 +62,11 @@ const SUBJECT: Readonly<Record<string, string>> = {
 };
 const graded = new Set(cards.map((card) => card.dimension));
 // The offline replay has no accepted phase records or trusted human reviews.
-const phases = advance({ candidate: revision ? digest({ revision, subject: asked }) : '0'.repeat(64), project: 'none', environments: {}, criteria: CRITERIA, evaluators: [], now: new Date().toISOString().replace(/\.\d+Z$/, 'Z') }, []);
+const phases = advance({ candidate: source ? digest({ ...source, subject: asked }) : '0'.repeat(64), project: 'none', environments: {}, criteria: CRITERIA, evaluators: [], now: new Date().toISOString().replace(/\.\d+Z$/, 'Z') }, []);
 console.log(JSON.stringify({
-  contract: 'cf.evaluation.report.v1', integration: 'mock', revision, subject: SUBJECT[asked], network_attempts: guard.attempts.length, cards,
+  contract: 'cf.evaluation.report.v1', integration: 'mock', revision, tree: source?.tree ?? null, subject: SUBJECT[asked], network_attempts: guard.attempts.length, cards,
   efficiency: { ...compare(measured.exact, baseline?.exact ?? null), measured: measured.exact.values }, performance: { status: 'ungraded', reason: 'no pinned baseline for this machine', measured: measured.timed, ...(stack ? { calls: stack.timed, recovery: stack.recovery } : {}) },
   not_run: DIMENSIONS.filter((d) => !graded.has(d) && d !== 'performance' && d !== 'api_efficiency'),
-  phases, readiness: offlineReadiness(phases, evidence),
+  phases, readiness: offlineReadiness(phases, evidence, source),
   gates: Object.fromEntries((Object.keys(GATES) as Gate[]).map((gate) => { const { state, requirements } = evaluate(gate, evidence[gate] ?? []); return [gate, { state, requirements }]; })),
 }, null, 2));

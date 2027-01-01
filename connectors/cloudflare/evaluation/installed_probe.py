@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from threading import Event
 from time import perf_counter
 from typing import Any
 
@@ -17,6 +19,7 @@ from gefi_model.contracts import ToolRequest
 
 BINDING = Binding("demo-dev", "dev")
 NOW = datetime.fromisoformat("2026-01-01T00:05:00+00:00")
+LIST = {"kind": "worker", "page": {"limit": 10}}
 
 
 def require(condition: object, message: str) -> None:
@@ -70,12 +73,60 @@ def controller_read(client: McpClient) -> dict[str, str]:
     return {"result": result.status, "incompatible_version": str(failure)}
 
 
-def observe(command: list[str], protocol: str) -> dict[str, Any]:
+class WatchedClient(McpClient):
+    """The probe can interrupt an issued request without sleeping or guessing a startup delay."""
+
+    def __init__(self, command: list[str], protocol: str) -> None:
+        self.sent = Event()
+        super().__init__(command, {}, protocol_version=protocol)
+
+    def _write(self, message: dict[str, Any], until: float) -> None:
+        super()._write(message, until)
+        if message.get("method") == "tools/call":
+            self.sent.set()
+
+
+def interrupt(command: list[str], protocol: str) -> dict[str, str]:
+    with McpClient([*command, "--scenario=interrupted_worker_listing"], {}, protocol_version=protocol) as client:
+        answer = client.call("cf_list", BINDING.fill(LIST))
+        error = answer.get("error")
+        require(
+            answer["status"] == "error"
+            and answer["integration"] == "mock"
+            and error
+            and error["code"] == "unavailable"
+            and error["reason"] == "response_interrupted"
+            and "data" not in answer
+            and "artifact" not in answer,
+            "partial provider response was accepted",
+        )
+    with (
+        WatchedClient([*command, "--scenario=body_stalled"], protocol) as pending,
+        ThreadPoolExecutor(max_workers=1) as pool,
+    ):
+        future = pool.submit(pending.call, "cf_list", BINDING.fill(LIST))
+        require(pending.sent.wait(5), "pending request was not sent")
+        pending._process.terminate()
+        pending._process.wait(timeout=5)
+        try:
+            future.result(timeout=5)
+        except ConnectorError as terminal:
+            if terminal.code != "server_closed":
+                raise
+        else:
+            raise RuntimeError("the interrupted request returned a result")
+    return {"provider_body": "response_interrupted", "pending_request": "server_closed"}
+
+
+def observe(command: list[str], protocol: str, schemas: dict[str, Any]) -> dict[str, Any]:
     start = perf_counter()
     with McpClient(command, {}, protocol_version=protocol) as client:
         require(client.protocol_version == protocol, "supported MCP revision was not negotiated")
         discovery = client.tools()
         names = {tool["name"] for tool in discovery}
+        for tool in discovery:
+            schemas_of_tool = {name: tool[name] for name in ("inputSchema", "outputSchema")}
+            require(schemas_of_tool == schemas.get(tool["name"]), "MCP discovery differs from the packed SDK schemas")
         require(
             {"cf_capabilities", "cf_search", "cf_list", "cf_inspect", "cf_metrics"} <= names,
             "tool discovery incomplete",
@@ -100,28 +151,21 @@ def observe(command: list[str], protocol: str) -> dict[str, Any]:
             )
         controller = controller_read(client)
         startup = perf_counter() - start
-        # Stop only the subprocess this probe owns, after eligible reads completed.
-        client._process.terminate()
-        client._process.wait(timeout=5)
-        try:
-            client.tools()
-        except ConnectorError as error:
-            if error.code != "server_closed":
-                raise
-        else:
-            raise RuntimeError("the interrupted session was still usable")
+    interruptions = interrupt(command, protocol)
     started = perf_counter()
     with McpClient(command, {}, protocol_version=protocol) as recovered:
         require(recovered.tools() == discovery, "discovery differed after reconnecting")
-        result = recovered.call("cf_list", BINDING.fill({"kind": "worker", "page": {"limit": 10}}))
+        result = recovered.call("cf_list", BINDING.fill(LIST))
         require(result["status"] == "ok", "read did not recover")
         recovery = perf_counter() - started
     return {
         "protocol": client.protocol_version,
         "discovery": canonical_digest(discovery),
         "tool_count": len(discovery),
+        "tool_names": sorted(names),
         "transcript": results,
         "controller": controller,
+        "interruption": interruptions,
         "recovery": "fresh_session_read_succeeded",
         "startup_and_reads_ms": round(1000 * startup, 1),
         "recovery_ms": round(1000 * recovery, 1),
@@ -134,13 +178,14 @@ def main() -> None:
     )
     node, entry = sys.argv[1:]
     command = [node, "--no-warnings", entry]
+    schemas = json.loads(Path(__file__).with_name("sdk-schemas.json").read_text())
     try:
         with McpClient(command, {}, protocol_version="1900-01-01"):
             raise RuntimeError("unsupported protocol accepted")
     except ConnectorError as error:
         if error.code != "protocol_version_unsupported":
             raise
-    print(json.dumps({"sessions": [observe(command, version) for version in PROTOCOL_VERSIONS]}))
+    print(json.dumps({"sessions": [observe(command, version, schemas) for version in PROTOCOL_VERSIONS]}))
 
 
 if __name__ == "__main__":

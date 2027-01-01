@@ -62,9 +62,12 @@ test('the Python examples run as printed', present('transport/invoke.ts'), () =>
 });
 
 test('the offline server refuses unknown options and any capability that changes something', present('transport/invoke.ts'), () => {
-  for (const option of ['--capabilities=D', '--scenario=none', '--scenario=constructor', '--token=x']) {
-    const { status, stdout } = spawnSync(process.execPath, ['--no-warnings', 'mcp/offline.ts', option], { cwd: fileURLToPath(root), env: {}, encoding: 'utf8', input: '' });
-    assert.deepEqual([status, stdout], [2, ''], option);
+  for (const options of [
+    ['--capabilities=D'], ['--scenario=none'], ['--scenario=constructor'], ['--token=x'],
+    ['--capabilities'], ['--scenario='], ['--capabilities=R=S'], ['--capabilities=R', '--capabilities=R,S,P'],
+  ]) {
+    const { status, stdout } = spawnSync(process.execPath, ['--no-warnings', 'mcp/offline.ts', ...options], { cwd: fileURLToPath(root), env: {}, encoding: 'utf8', input: '' });
+    assert.deepEqual([status, stdout], [2, ''], options.join(' '));
   }
 });
 

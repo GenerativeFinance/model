@@ -22,12 +22,14 @@ export interface ProviderResponse {
   readonly status: number;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: Uint8Array;
+  /** When set, the body holds only the bytes received before delivery stopped. */
+  readonly delivery?: 'interrupted' | 'stalled';
 }
 
 /** All of them by name. A scenario with any other name is refused, because it would pass for a fault that never came. */
 export const FAULT_KINDS: readonly FaultKind[] = [
   'rate_limited', 'server_error', 'connection_reset', 'lost_acknowledgement', 'partial_apply', 'timeout', 'malformed', 'wrong_type',
-  'missing_result', 'cursor_loop', 'token_expired', 'graphql_partial', 'clock_skew',
+  'missing_result', 'cursor_loop', 'token_expired', 'graphql_partial', 'clock_skew', 'body_interrupted', 'body_stalled',
 ];
 export type FaultKind =
   | 'rate_limited' // 429 with Retry-After
@@ -42,7 +44,9 @@ export type FaultKind =
   | 'cursor_loop' // the next cursor repeats
   | 'token_expired' // the token expires now
   | 'graphql_partial' // data together with errors
-  | 'clock_skew'; // the Date header is a day off
+  | 'clock_skew' // the Date header is a day off
+  | 'body_interrupted' // headers and a body prefix, then the stream errors
+  | 'body_stalled'; // headers and a body prefix, then no more bytes until interrupted
 export interface Fault {
   readonly kind: FaultKind;
   /** Operation id, or `*`. */
@@ -203,10 +207,12 @@ export class SimulatedProvider {
       response = envelope(null, { status: error.status, errors: [{ code: error.code, message: error.message }] });
       if (error.status === 429) response = { ...response, headers: { ...response.headers, 'retry-after': '2' } };
     }
-    const corrupted = faults.has('malformed') || faults.has('wrong_type') || faults.has('missing_result');
+    const delivery = faults.has('body_interrupted') ? 'interrupted' : faults.has('body_stalled') ? 'stalled' : null;
+    const corrupted = faults.has('malformed') || faults.has('wrong_type') || faults.has('missing_result') || delivery !== null;
     if (faults.has('malformed')) response = { ...response, body: response.body.slice(0, Math.max(1, response.body.length >> 1)) };
     if (faults.has('wrong_type')) response = { status: 200, headers: { 'content-type': 'text/html' }, body: encoder.encode('<html>challenge</html>') };
     if (faults.has('missing_result')) response = { ...response, body: encoder.encode('{"success":true,"errors":[],"messages":[]}') };
+    if (delivery !== null) response = { ...response, delivery, body: response.body.slice(0, Math.floor(response.body.length / 2)) };
     const date = new Date(this.#now + (faults.has('clock_skew') ? 86_400_000 : 0)).toUTCString();
     record(response.status, response.body.length, corrupted);
     return { ...response, headers: { ...response.headers, date } };

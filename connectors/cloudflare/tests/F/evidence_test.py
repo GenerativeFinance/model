@@ -27,6 +27,8 @@ from evidence import (  # noqa: E402
 from integrate import command_hash, run, shortfalls, stale, turns, why  # noqa: E402
 
 SHA = "a" * 40
+TREE = "c" * 40
+COMMIT = {"sha": SHA, "tree": {"sha": TREE}}
 
 
 def junit(*cases: tuple[str, str], total: int | None = None) -> str:
@@ -279,9 +281,10 @@ class HostedTest(unittest.TestCase):
         ):
             with self.subTest(changes=changes):
                 jobs = {"total_count": 2, "jobs": [self.job("check"), self.job("connector", **changes)]}
-                found = hosted(self.run_metadata, jobs, SHA, 15)
+                found = hosted(self.run_metadata, jobs, COMMIT, SHA, TREE, 15)
                 self.assertEqual((found["ok"], found["jobs"]["connector"]["status"]), (state == "passed", state))
                 self.assertEqual(found["jobs"]["check"]["minutes"], 3.0)
+                self.assertEqual(found["tree"], TREE)
 
     def test_candidate_workflows_and_partial_or_conflicting_reports_do_not_count(self) -> None:
         rows = [self.job("check"), self.job("connector")]
@@ -293,11 +296,26 @@ class HostedTest(unittest.TestCase):
             ({"conclusion": "failure"}, "run_unsuccessful"),
         ):
             with self.subTest(changes=changes):
-                result = hosted(self.run_metadata | changes, {"total_count": 2, "jobs": rows}, SHA, 15)
+                result = hosted(self.run_metadata | changes, {"total_count": 2, "jobs": rows}, COMMIT, SHA, TREE, 15)
                 self.assertFalse(result["ok"])
                 self.assertIn(code, result["problems"])
         for jobs in ({}, {"total_count": 3, "jobs": rows}, {"total_count": 3, "jobs": [*rows, rows[0]]}):
-            self.assertFalse(hosted(self.run_metadata, jobs, SHA, 15)["ok"])
+            self.assertFalse(hosted(self.run_metadata, jobs, COMMIT, SHA, TREE, 15)["ok"])
+
+    def test_successful_jobs_cannot_borrow_the_tree_of_another_commit(self) -> None:
+        jobs = {"total_count": 2, "jobs": [self.job("check"), self.job("connector")]}
+        for commit, tree, code in (
+            (None, TREE, "wrong_commit_object"),
+            ({**COMMIT, "sha": "b" * 40}, TREE, "wrong_commit_object"),
+            ({"sha": SHA}, TREE, "wrong_tree"),
+            ({**COMMIT, "tree": {"sha": "d" * 40}}, TREE, "wrong_tree"),
+            (COMMIT, "tree-ish", "wrong_tree"),
+        ):
+            with self.subTest(commit=commit, tree=tree):
+                found = hosted(self.run_metadata, jobs, commit, SHA, tree, 15)
+                self.assertFalse(found["ok"])
+                self.assertIn(code, found["problems"])
+                self.assertEqual(found["jobs"]["check"]["status"], "passed")
 
 
 class IntegrateTest(unittest.TestCase):

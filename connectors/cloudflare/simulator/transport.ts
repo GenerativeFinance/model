@@ -8,7 +8,7 @@
 import { createHostContext } from '../contracts/v1/index.ts';
 import type { Clock, CredentialPort, HostContext, HostContextInput, ProviderRequest, ProviderResponse, ResourceBinding, TransportPort } from '../contracts/v1/index.ts';
 import { DOCUMENTS } from '../transport/providers/graphql.ts';
-import type { SimulatedProvider } from './provider.ts';
+import { NoResponse, type SimulatedProvider } from './provider.ts';
 import { ACCOUNT, EPOCH, fakeId, fakeUuid, sha256, ZONE, type JsonObject } from './world.ts';
 
 const tokenOf = (value: string | undefined): string =>
@@ -28,7 +28,15 @@ export class SimulatedTransport implements TransportPort {
     const answer = await this.provider.send({
       method: request.method, url: request.url, token: tokenOf(authorization), headers, signal, ...(request.body ? { body: request.body } : {}),
     });
-    return { status: answer.status, headers: answer.headers, body: (async function* () { yield answer.body; })() };
+    const body = async function* (): AsyncGenerator<Uint8Array> {
+      yield answer.body;
+      if (answer.delivery === 'interrupted') throw new NoResponse('response body interrupted');
+      if (answer.delivery === 'stalled') {
+        signal.throwIfAborted();
+        await new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+      }
+    };
+    return { status: answer.status, headers: answer.headers, body: body() };
   }
 }
 

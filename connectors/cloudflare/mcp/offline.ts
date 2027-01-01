@@ -19,9 +19,14 @@ import { offeredWithoutProfile } from './offer.ts';
 import { McpServer } from './server.ts';
 import { reserveStdout, serveStdio } from './stdio.ts';
 
-const stop = (reason: string): never => { process.stderr.write(`refusing to start: ${reason}\n`); process.exit(2); };
-const given = new Map(process.argv.slice(2).map((argument) => { const [name, value] = argument.split('='); return [name, value]; }));
-if ([...given.keys()].some((name) => name !== '--scenario' && name !== '--capabilities')) stop('unknown option');
+function stop(reason: string): never { process.stderr.write(`refusing to start: ${reason}\n`); process.exit(2); }
+const given = new Map<string, string>();
+for (const argument of process.argv.slice(2)) {
+  const [name, value, extra] = argument.split('=');
+  if (name !== '--scenario' && name !== '--capabilities') stop('unknown option');
+  if (!value || extra !== undefined || given.has(name)) stop('invalid or repeated option');
+  given.set(name, value);
+}
 // The names are not printed. Start with an empty environment.
 const names = credentialNames();
 if (names.length) stop(`credential-like variables are set (${names.length})`);
