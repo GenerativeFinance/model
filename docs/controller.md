@@ -682,3 +682,66 @@ For a reproducible timing run from an installed wheel, run `python /path/to/test
 using the wheel environment from outside the repository. It includes canonical reply serialization. Its cold path
 starts with fixture ports already loaded and an empty controller cache. Its replay path rechecks the synthetic
 grant. It reports 1,000 calls per path, p50, p95 and mock port counts.
+
+#### Platform chart envelope v1
+
+Send [`gefi.model.chart-explain-request.v1`](../schemas/chart-explain-request.v1.schema.json) to
+`ChartWorkflow.run_platform(actor, request)` when the platform needs drill-through links. The caller supplies the
+actor from its authenticated session. Keep the requested model version, origin and view digest pinned through
+selection, evidence lookup, scoring and presentation. Read-only calls to `run` and `explain-chart` without
+`--platform` still return `gefi.model.chart-explain-reply.v1`.
+
+The [`gefi.model.chart-platform-reply.v1`](../schemas/chart-platform-reply.v1.schema.json) envelope embeds that reply
+under `reply`. Each `locations` entry matches one `reply.evidence` item by both `ref` and `evidence_id`, in the same
+order. The relative `locator` comes from the independently pinned evidence record. Resolve it only inside that
+citation's `source` digest. Private providers must issue relative, approved locators with no credentials, data
+values or private storage paths. A `missing` highlight has no locator. Refusals and clarifications carry an empty
+`locations` array. The envelope grants no new access or capability.
+
+[Synthetic request](../pilots/families/chart-platform/chart-platform-request.v1.json) ·
+[Answered envelope](../pilots/families/chart-platform/chart-platform-reply.v1.json) ·
+[Denied envelope](../pilots/families/chart-platform/chart-platform-denied.v1.json)
+
+The chart conformance harness runs the repository index over a disposable Git catalogue of invented data. It sends
+those exact cells through `inference chart-route` and `eval chart`, then passes the bound verdict and claims through
+the controller. It works through published commands and the `ChartPorts` protocol. Regression tests also attach the
+signed study authority from the isolation test fixture to the exact indexed dataset generation. They revoke it after
+verification and after a cached answer. Both cases withhold all data and locations. Clean-wheel replay uses a test
+host and synthetic grants. It also checks that the actual capability command keeps every row disabled.
+
+| Recording | Covered operation | Boundary |
+| --- | --- | --- |
+| GF-M04 | Six-month versus 18-month yield difference in basis points | Maturity is the ordering dimension |
+| GF-M38 | Dated cash difference in exact USD minor units | Missing March cash remains null |
+| GF-M53 | Quote a recorded observation in an invented false-breakout window | Unresolved pattern questions receive clarification |
+| GF-M55 | Compare two method readings on a categorical axis | The difference supplies no causal or forecast claim |
+| GF-M89 | Quote an implied volatility with explicit synthetic strike and maturity coordinates | Price direction and unqualified forecasts stay disabled |
+
+From the model checkout, run the wheel demonstration using only the two replay scripts in a fresh directory.
+
+```bash
+scratch="$(mktemp -d)"
+uv lock --check
+uv build --wheel --out-dir "$scratch/dist"
+uv export --locked --no-dev --no-emit-project --no-hashes -o "$scratch/requirements.txt"
+uv venv "$scratch/clean"
+uv pip install --python "$scratch/clean/bin/python" -r "$scratch/requirements.txt" "$scratch"/dist/*.whl
+mkdir -p "$scratch/replay/integration"
+cp tests/integration/chart_platform_*.py "$scratch/replay/integration/"
+cd "$scratch/replay"
+env -u PYTHONPATH ../clean/bin/python -m integration.chart_platform_replay --require-wheel --repetitions 20
+```
+
+Add `--examples /absolute/path` to write the sample envelopes. Add `--product /absolute/path/to/gefi` for a separate
+read-only audit of `e62af91fd9ab877c823b44fadaacdde7d2f4d2b1`. That audit checks an exact cell and source in each of
+the five public recordings and reports the catalogue coverage. They are version-unattested recordings. No model
+version or live authority is inferred from the presence of exact cells. The optional audit does not change the product
+pin used elsewhere. The installed conformance report records cold and replay latency, stage counts, peak RSS and zero
+model tokens. Real cost and qualification remain unavailable. [GeFi chart index at the audited revision](https://github.com/GenerativeFinance/gefi/blob/e62af91fd9ab877c823b44fadaacdde7d2f4d2b1/platform/apps/web/src/lib/site/model-charts/index.ts#L169-L183)
+
+Production still needs a version-attested chart resolver with complete selected-cell lineage from #261, a signed-in
+product actor with current #262 rights bound to that exact source and dataset, and reviewed #259 and #260 host
+adapters. The #260 adapter must map each supported intent and operation to an independently bound plan, preserve the
+verifier's evidence and uncertainty, and issue receipts for the exact published claims. The offline mapping covers only
+an observation and a two-cell difference. Additional pattern conclusions need #264 and independent labels. A
+volatility surface needs approved coordinates and units. Review and capability decisions stay separate under #276.
