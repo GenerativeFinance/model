@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from decimal import Decimal
 from functools import cache
 from importlib import resources
 from typing import Any
@@ -39,7 +39,6 @@ from gefi_model.profiles.protocols.overlap import exposes_few
 from gefi_model.profiles.protocols.review import review
 from gefi_model.profiles.protocols.study import (
     InstitutionView,
-    Participant,
     StudyAuthority,
     StudyEvidence,
     Unmet,
@@ -212,13 +211,16 @@ def _allowed(
     return found
 
 
-def _limits(evidence: StudyEvidence, roster: Mapping[str, Participant], policy: InstitutionPolicy) -> set[str]:
+def _limits(evidence: StudyEvidence, contributors: int, institutions: int, policy: InstitutionPolicy) -> set[str]:
     """What depends on the other institutions too. It belongs in no view."""
-    sent = [roster[row.participant].institution for row in evidence.contributions if row.participant in roster]
     found, receipt = set(), evidence.accounting
-    if len(sent) < policy.minimum_contributors or len(set(sent)) < policy.minimum_institutions:
+    if contributors < policy.minimum_contributors or institutions < policy.minimum_institutions:
         found.add("institution_cohort_unmet")
-    if receipt is None or float(receipt.epsilon) > float(policy.epsilon) or float(receipt.delta) > float(policy.delta):
+    if (
+        receipt is None
+        or Decimal(receipt.epsilon) > Decimal(policy.epsilon)
+        or Decimal(receipt.delta) > Decimal(policy.delta)
+    ):
         found.add("institution_budget_exceeded")
     return found
 
@@ -285,7 +287,7 @@ def _exposures(
     study = authority.study.study_id
     people = groups(key, study, ((item.participant, item.institution) for item in evidence.contributions))
     here = (study, evidence.round_id, frozenset(people))
-    now = {item.exposure_id: float(item.noise_multiplier) for item in receipt.exposures}
+    now = {item.exposure_id: Decimal(item.noise_multiplier) for item in receipt.exposures}
     own = {item.exposure_id for item in receipt.exposures if item.round_id == evidence.round_id}
     spending = history.spending(study, number)
     known = {here} | {place(item) for item in spending if item["accounted"]}
@@ -298,16 +300,16 @@ def _exposures(
         listed = item["exposures"]
         if not listed.keys() <= now.keys():
             found.add("exposure_history_incomplete")
-        if any(now.get(name, float(noise)) != float(noise) for name, noise in listed.items()):
+        if any(now[name] != Decimal(noise) for name, noise in listed.items() if name in now):
             found.add("exposure_history_altered")
         if own & listed.keys() and place(item) != here:
             found.add("exposure_history_altered")  # One release cannot be two.
         if item["accounted"]:
-            if (item["scope"], item["adjacency"], float(item["delta"])) != (
-                budget.protected_scope, receipt.adjacency, float(receipt.delta),
+            if (item["scope"], item["adjacency"], Decimal(item["delta"])) != (
+                budget.protected_scope, receipt.adjacency, Decimal(receipt.delta),
             ):  # fmt: skip
                 found.add("exposure_history_altered")
-            elif float(budget.epsilon) > float(item.get("budget") or 0):
+            elif Decimal(budget.epsilon) > Decimal(item.get("budget") or 0):
                 found.add("privacy_budget_raised")
     return found
 
@@ -373,10 +375,13 @@ def assess(
     codes |= _backend(evidence, terms, record, exchange)
     codes |= _versions(authority, terms, set(roster))
     institutions = {item.institution for item in roster.values()}
+    sent = [roster[row.participant].institution for row in evidence.contributions if row.participant in roster]
+    contributing_institutions = len(set(sent))
     for institution in institutions:
         policy = policies.get(institution)
         codes |= _allowed(authority, terms, policy, evidence.round_id, now)
-        codes |= _limits(evidence, roster, policy) if policy else set()
+        if policy:
+            codes |= _limits(evidence, len(sent), contributing_institutions, policy)
     if history is None:
         codes.add("history_unknown")
     else:

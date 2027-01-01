@@ -181,9 +181,12 @@ whole file was put back to an earlier state. For that, note the head somewhere e
   limits in [policy/runner.md](../policy/runner.md).
 - A local administrator can change the code, the database and the clock.
 - **Hostile code can forge the outcome of a test that runs it.** It shares that test's process, and the receipt says that
-  only the guest saw the tests. A test that ran on the clean base and disappears or reports a skip on the candidate
-  disqualifies the independence verdict. The harness keeps code from reporting for another test, but files that it leaves
-  in `/tmp` stay. In Rust, build scripts and macros can forge every outcome, and `Cargo.lock` does not show which crates have them.
+  only the guest saw the tests. The supervisor verifies the repository and base commit against the redeemed grant before
+  reading tests or starting a guest. If a test ran on the base and disappears or reports a skip on the candidate, the
+  setup verdict is `not_independent`. A matching setup remains useful for a reviewer, and the controller handoff marks
+  the outcome `undetermined` with `outcome_not_independently_verified`. Files a test leaves in `/tmp` stay for the rest
+  of that guest run. Vitest is unsupported. In Rust, build scripts and
+  macros can forge every outcome, and `Cargo.lock` does not show which crates have them.
 - **An image that changed during a run** voids the run, and so do packages that its contract does not name. Changes are
   found by change times. An administrator who sets the clock or writes the disk directly can hide one.
 - **A simulated host contains nothing.** Its receipts are never verified.

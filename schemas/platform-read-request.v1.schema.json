@@ -1,0 +1,363 @@
+{
+  "$defs": {
+    "AvailabilityRead": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "availability",
+          "default": "availability",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "AvailabilityRead",
+      "type": "object"
+    },
+    "ChartOrigin": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "recorded_view",
+            "specialist_run"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "digest",
+        "kind"
+      ],
+      "title": "ChartOrigin",
+      "type": "object"
+    },
+    "ChartRead": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "chart",
+          "default": "chart",
+          "title": "Kind",
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/$defs/ChartRequest"
+        }
+      },
+      "required": [
+        "kind",
+        "request"
+      ],
+      "title": "ChartRead",
+      "type": "object"
+    },
+    "ChartRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "budget_ms": {
+          "default": 2000,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Budget Ms",
+          "type": "integer"
+        },
+        "contract": {
+          "const": "gefi.model.chart-explain-request.v1",
+          "default": "gefi.model.chart-explain-request.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "model_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Version",
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/ChartOrigin"
+        },
+        "question": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "rows": {
+          "$ref": "#/$defs/RowRange"
+        },
+        "series": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Series",
+          "type": "array"
+        },
+        "view": {
+          "$ref": "#/$defs/PinnedRecord"
+        }
+      },
+      "required": [
+        "contract",
+        "request_id",
+        "model_id",
+        "model_version",
+        "origin",
+        "view",
+        "series",
+        "rows",
+        "question",
+        "budget_ms"
+      ],
+      "title": "ChartRequest",
+      "type": "object"
+    },
+    "EvaluationRead": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "enum": [
+            "structured_chart_reading",
+            "visual_interpretation",
+            "deterministic_calculation",
+            "market_pattern_recognition",
+            "market_regime_classification",
+            "forecasting",
+            "economic_reasoning",
+            "scenario_analysis"
+          ],
+          "title": "Capability",
+          "type": "string"
+        },
+        "kind": {
+          "const": "evaluation",
+          "default": "evaluation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "scope": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "capability",
+        "scope"
+      ],
+      "title": "EvaluationRead",
+      "type": "object"
+    },
+    "PinnedRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "digest"
+      ],
+      "title": "PinnedRecord",
+      "type": "object"
+    },
+    "PlatformSubject": {
+      "additionalProperties": false,
+      "properties": {
+        "configuration": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Configuration",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "model_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Version",
+          "type": "string"
+        },
+        "product_revision": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Product Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model_id",
+        "model_version",
+        "product_revision",
+        "configuration"
+      ],
+      "title": "PlatformSubject",
+      "type": "object"
+    },
+    "ResearchRead": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "As Of",
+          "type": "string"
+        },
+        "intent": {
+          "default": "explain",
+          "enum": [
+            "explain",
+            "forecast",
+            "recommend",
+            "trade"
+          ],
+          "title": "Intent",
+          "type": "string"
+        },
+        "kind": {
+          "const": "research",
+          "default": "research",
+          "title": "Kind",
+          "type": "string"
+        },
+        "question": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "intent",
+        "question",
+        "as_of"
+      ],
+      "title": "ResearchRead",
+      "type": "object"
+    },
+    "RowRange": {
+      "additionalProperties": false,
+      "description": "Absolute row ordinals in the recorded view, zero-based and half-open.",
+      "properties": {
+        "start": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "stop": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Stop",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "stop"
+      ],
+      "title": "RowRange",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:platform-read-request:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "budget_ms": {
+      "default": 2000,
+      "maximum": 10000,
+      "minimum": 1,
+      "title": "Budget Ms",
+      "type": "integer"
+    },
+    "contract": {
+      "const": "gefi.model.platform-read-request.v1",
+      "default": "gefi.model.platform-read-request.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "operation": {
+      "discriminator": {
+        "mapping": {
+          "availability": "#/$defs/AvailabilityRead",
+          "chart": "#/$defs/ChartRead",
+          "evaluation": "#/$defs/EvaluationRead",
+          "research": "#/$defs/ResearchRead"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ChartRead"
+        },
+        {
+          "$ref": "#/$defs/ResearchRead"
+        },
+        {
+          "$ref": "#/$defs/AvailabilityRead"
+        },
+        {
+          "$ref": "#/$defs/EvaluationRead"
+        }
+      ],
+      "title": "Operation"
+    },
+    "request_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "subject": {
+      "$ref": "#/$defs/PlatformSubject"
+    }
+  },
+  "required": [
+    "contract",
+    "request_id",
+    "subject",
+    "operation",
+    "budget_ms"
+  ],
+  "title": "PlatformReadRequest",
+  "type": "object"
+}

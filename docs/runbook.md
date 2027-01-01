@@ -421,6 +421,34 @@ the 1,000-record synthetic comparison. On the shared Linux host, the median fell
 checks the time floor and the nonce in one verified walk under its transaction lock. Both revisions reproduced the
 same expected verdict counts.
 
+## Rehearse the specialist assurance boundaries
+
+Run the local tests on invented inputs. The runner's test double checks evidence binding even when the machine cannot
+start a shared-kernel guest. The observation suite checks signed synthetic documents. The research and backup tests
+exercise withdrawn inputs, interrupted work, stale state and cleanup across restarts.
+
+```bash
+uv run pytest tests/isolation/test_runner.py tests/isolation/test_independence.py \
+  tests/isolation/test_observation.py tests/isolation/test_authority_time.py \
+  tests/isolation/test_authority_drill.py tests/isolation/test_run_ownership.py \
+  tests/isolation/test_broker.py tests/isolation/test_research_isolation.py tests/isolation/test_ops.py
+uv run gefi-model ops authority-drill
+PYTHONPATH=tests uv run python -m isolation.benchmark_supervised_ops
+PYTHONPATH=tests uv run python -m isolation.benchmark_research
+```
+
+A supervisor wired to a repository or revision outside the redeemed grant returns `revision_mismatch` before guest
+execution. On a matching revision, a green pytest result and matching setup can still leave the controller handoff
+`undetermined` with `outcome_not_independently_verified`. The raw receipt describes selection and setup, while a human
+review still needs a trusted outcome. Preserve the exact `grant_digest`, `base_sha`, `inputs_digest` and runner receipt.
+Vitest requires a separately reviewed backend. For restored state, compare the authority head and time against the
+independent operator record before using any retained artifacts.
+
+The simulated supervisor drill ran 25 pairs on shared Linux. Median restart cleanup was 21.6 ms, maximum cleanup was
+52.7 ms, and 417,792 bytes of journals remained with zero simulated machines or scratch directories left. The synthetic
+research drill measured median authorization at 0.81, 5.47 and 50.90 ms for 1, 10 and 100 parent grants. The three
+withdrawal checks withheld the result 6.18–12.83 ms after revocation. These are mock workload measurements.
+
 ## Verify federated study readiness
 
 Use the offline study authority, terms, round record and protocol exchange described in the study contracts. A repeated
@@ -431,6 +459,25 @@ review, reload the book and its current authority record. Do not retry with the 
 Use `uv run pytest tests/isolation/test_assurance.py` to reproduce the synthetic withdrawal and parallel-review cases.
 A matching synthetic exchange supplies contract evidence. An approved real backend, real participant authorizations,
 and independent protocol review are still required for real-study assurance.
+
+For `gefi.model.federated-assurance-decision.v1` or `gefi.model.federated-decision.v1`, keep the book's latest
+head in the operator record. Supply it with `study-review --book ... --book-head ...`. An older backup that lacks
+the recorded head gives `head_missing`. A supported round that expires before the book commits gives
+`decision_expired`, and the book retains that observation after restart. `--reproduce` with a book refuses with
+`decision_superseded` if another review changes its head before the result returns. Reload the book and check the
+current consent and withdrawal records before retrying. A legacy round with a missing lookup entry returns
+`chain_broken` without appending a duplicate. The ledger format is unchanged. Reproduction binds the
+review-rule digest, so preserve the exact version for historical comparisons.
+
+```bash
+uv run pytest tests/isolation/test_study_time.py tests/isolation/test_assurance.py tests/isolation/test_federation_rounds.py
+GEFI_MODEL_PRODUCT_REPO=/path/to/read-only/gefi uv run pytest tests/isolation/test_protocols.py -m requires_gefi
+```
+
+The product compatibility checks read the existing pin, `a81d26931d59006789e1157a0260df00c39da205`. Its coordinator
+describes a [public synthetic simulation](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/services/fl-coordinator/coordinator.py#L1-L24),
+and the verifier [reports unavailable qualification](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/services/zk-verifier/README.md#L3-L15).
+Every synthetic study decision keeps `release: withheld`.
 
 The `assurance()` measurement in `tests/isolation/timing.py` checks synthetic cohorts at four sizes. On the shared
 Linux host, recomputing after a withdrawal took a median 5.2 ms for 10 participants, 335 ms for 1,000 and 3.97 s

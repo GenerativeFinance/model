@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import resource
 import sys
@@ -9,15 +10,16 @@ import tracemalloc
 from time import perf_counter_ns, process_time_ns
 from typing import Any
 
-from inference.regime_cases import fixture
+from inference.regime_cases import fixture, transfer_fixture
 
-from gefi_model.canonical import canonical_bytes
-from gefi_model.routing.regimes.candidates import Candidate, Control, ForwardFilter, Learner
+from gefi_model.canonical import canonical_bytes, digest
+from gefi_model.routing.regimes.candidates import Candidate, Control, ForwardFilter, Learner, Prediction
 from gefi_model.routing.regimes.experiment import evaluate, history
+from gefi_model.routing.regimes.features import FeaturePlan
 
 
-def benchmark() -> dict[str, Any]:
-    plan, tapes = fixture()
+def benchmark(*, transfer: bool = False, length: int | None = None) -> dict[str, Any]:
+    plan, tapes = transfer_fixture(length or 360) if transfer else fixture(length or 180)
     start = process_time_ns()
     report = evaluate(plan, tapes)
     study_ms = (process_time_ns() - start) / 1e6
@@ -28,18 +30,18 @@ def benchmark() -> dict[str, Any]:
     )
     fit = Learner.from_fit(artifact.parameters, plan.settings)
     slice_ = plan.folds[-1]
+    started = process_time_ns()
+    histories = [history(tape, plan.features) for tape in tapes]
+    features_ms = (process_time_ns() - started) / 1e6
+    missing = Prediction(None, None, "missing")
     timing = []
     for name in ("threshold", "persistence", "pooled", "filtered"):
         samples = []
         accepted = 0
         cpu = 0
         peak = 0
-        for tape in tapes:
-            rows = tuple(
-                row
-                for slot, row in history(tape, plan.features).items()
-                if slice_.test_start <= slot < slice_.test_stop
-            )
+        for observed in histories:
+            rows = tuple(observed.get(slot) for slot in range(slice_.test_start, slice_.test_stop))
             action = {
                 "threshold": Control(plan.settings, False).push,
                 "persistence": Control(plan.settings, True).push,
@@ -48,7 +50,7 @@ def benchmark() -> dict[str, Any]:
             }[name]
             for row in rows:
                 cpu_start, wall_start = process_time_ns(), perf_counter_ns()
-                result = action(row)
+                result = action(row) if row is not None else missing
                 samples.append(perf_counter_ns() - wall_start)
                 cpu += process_time_ns() - cpu_start
                 accepted += result.state is not None
@@ -60,7 +62,8 @@ def benchmark() -> dict[str, Any]:
             }[name]
             tracemalloc.start()
             for row in rows:
-                memory_action(row)
+                if row is not None:
+                    memory_action(row)
             _, held_peak = tracemalloc.get_traced_memory()
             tracemalloc.stop()
             peak = max(held_peak, peak)
@@ -83,18 +86,38 @@ def benchmark() -> dict[str, Any]:
                 }[name],
             }
         )
+    ablation = None
+    if transfer:
+        legacy = plan.model_copy(update={"features": FeaturePlan(window=plan.features.window)})
+        started = process_time_ns()
+        comparison = evaluate(legacy, tapes)
+        ablation = {
+            "manifest": legacy.to_wire(),
+            "cpu_ms": round((process_time_ns() - started) / 1e6, 2),
+            "evidence_sha256": digest(comparison),
+            "report": comparison,
+        }
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024**2 if sys.platform == "darwin" else 1024)
     return {
         "integration": "mock",
         "qualifies": "nothing",
         "study_cpu_ms": round(study_ms, 2),
+        "feature_cpu_ms": round(features_ms, 2),
         "peak_process_rss_mib": round(rss, 2),
         "arms": timing,
         "study_sha256": report["study_sha256"],
         "predictions_sha256": report["predictions_sha256"],
         "groups": report["groups"],
+        "manifest": plan.to_wire(),
+        "evidence_sha256": digest(report),
+        "report": report,
+        "legacy_feature_ablation": ablation,
     }
 
 
 if __name__ == "__main__":
-    print(json.dumps(benchmark(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--transfer", action="store_true", help="Run the weak-label and market-convention stress study")
+    parser.add_argument("--length", type=int, choices=(180, 360, 720), help="Scheduled slots per market")
+    args = parser.parse_args()
+    print(json.dumps(benchmark(transfer=args.transfer, length=args.length), indent=2))

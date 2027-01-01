@@ -645,7 +645,7 @@ def executed(bench: Bench, files: dict[str, str]) -> tuple[IsolatedExecutor, Gra
 @pytest.mark.parametrize(
     ("files", "verdict"),
     [
-        ({"app/calc.py": FIXED}, "independent"),
+        ({"app/calc.py": FIXED}, "undetermined"),
         (PLUGIN | {"app/settings.py": "PLUGINS = ['app.reporting']\n"}, "not_independent"),
     ],
 )
@@ -672,8 +672,11 @@ def test_the_controller_gets_a_statement_about_exactly_this_result(bench: Bench,
     raw = executor.independence(request)
     assert raw is not None
     steered = "app/settings.py" in files
-    assert (said["verdict"], said["reasons"]) == (raw["verdict"], raw["codes"])
-    assert said["verdict"] == ("not_independent" if steered else "independent")
+    if steered:
+        assert (said["verdict"], said["reasons"]) == ("not_independent", raw["codes"])
+    else:
+        assert (raw["verdict"], raw["covers"]) == ("independent", "selection_and_setup")
+        assert (said["verdict"], said["reasons"]) == ("undetermined", ["outcome_not_independently_verified"])
     assert (said["request_digest"], said["result_digest"]) == (request.digest(), result.digest())
     assert CandidateBinding.model_validate(said["candidate"]) == CandidateBinding(
         task_digest=request.task_digest,
@@ -696,6 +699,19 @@ def test_the_controller_gets_a_statement_about_exactly_this_result(bench: Bench,
         assert executor.statement(request, result.model_copy(update=change), RUNNER) is None
     late = result.model_copy(update={"finished_at": grant.expires_at})
     assert executor.statement(request, late, RUNNER) is None
+
+
+def test_the_statement_cannot_relabel_the_grant_or_base(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    executor, _, request, result = executed(bench, {"app/calc.py": FIXED})
+    journal = bench.supervisor.journal
+    receipt = journal.receipt_of(request.digest())
+    assert receipt is not None
+    for update in (
+        {"grant_digest": "0" * 64},
+        {"independence": receipt["independence"] | {"base_sha": "0" * 40}},
+    ):
+        monkeypatch.setattr(journal, "receipt_of", lambda _: receipt | update)  # noqa: B023 - called before next update
+        assert executor.statement(request, result, RUNNER) is None
 
 
 def test_the_inputs_have_one_digest_whatever_the_candidate_is(bench: Bench) -> None:

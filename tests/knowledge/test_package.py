@@ -12,9 +12,9 @@ from typing import Any
 import pytest
 from knowledge.package_cases import FILE, PURPOSE, SLOTS, SOUND, TEMPLATE, Bench, grant, render
 from knowledge.pairing_cases import DAY2, NEXT, TODAY, aliased, rows
-from knowledge.test_datasets import A, B, Desk, cell
+from knowledge.test_datasets import ALL, A, B, Desk, cell
 from knowledge.test_library import commit
-from knowledge_support import FAR, H, evidence, refuses, right, source
+from knowledge_support import FAR, H, evidence, granted, refuses, right, source
 
 from gefi_model.config import Settings
 from gefi_model.contracts.common import Integration
@@ -355,6 +355,20 @@ def test_a_write_about_something_else_changes_nothing(bench: Bench) -> None:
     assert held.problems("retrieval") == []
 
 
+def test_held_research_rejects_an_invalid_audit_window(bench: Bench) -> None:
+    bench.claim("cash-from-guide", "guide")
+    bench.knowledge = [("cash_basis", "cash-from-guide") if key == "cash_basis" else (key, name)
+                       for key, name in bench.knowledge]  # fmt: skip
+    research = bench.desk.research
+    research.register_source(source("other"))
+    held = bench.held()
+    assert held.problems("retrieval") == []
+    research.mark_unavailable("other", actor="importer")
+    research.db.execute("DROP TRIGGER audit_no_update")
+    research.db.execute("UPDATE audit SET subject = 'modified' WHERE digest = ?", (research.audit_head(),))
+    assert held.problems("retrieval") == ["audit_chain_broken"]
+
+
 def test_a_shorter_source_freshness_window_limits_a_warm_package(bench: Bench) -> None:
     held = bench.held()
     bench.desk.research.confirm_fresh("guide", "r1", actor="importer", fresh_until=SOON)
@@ -455,9 +469,15 @@ def test_the_command_writes_the_rows_privately_and_prints_counts(tmp_path: Path,
     shown = json.loads(capsys.readouterr().out)
     assert (shown["definitions"], shown["packages"], shown["ready_for_review"]) == (3, 0, 0)
     assert "rows" not in shown
+    assert "families" not in shown
     kept = state / "library/coverage.json"
     assert kept.stat().st_mode & 0o777 == 0o600
-    assert "no_package" in json.loads(kept.read_bytes())["rows"]["model-runway"]
+    report = json.loads(kept.read_bytes())
+    assert "no_package" in report["rows"]["model-runway"]
+    family = bench.compiler.library.cards["model-runway"].family
+    row = report["families"][family]["model-runway"]["versions"][bench.slots.engine_version]
+    assert row["missing_concepts"] == sorted(slot.name for slot in bench.slots.slots)
+    assert row["ready_for_review"] is False
     (tmp_path / "slots.json").write_text("{}")
     refuses("slots_malformed", command.run, options, Settings(state_dir=state))
 
@@ -508,3 +528,88 @@ def test_knowledge_outside_the_slots_blocks_everything_and_its_withdrawal_is_not
     bench.desk.research.revoke("source:foreign", actor="rights-officer", reason="withdrawn")
     after = bench.package(made)
     assert after.substance() == before.substance()
+
+
+def family_version(bench: Bench, report: dict[str, Any]) -> dict[str, Any]:
+    family = bench.compiler.library.cards["model-runway"].family
+    return dict(report["families"][family]["model-runway"]["versions"][bench.slots.engine_version])
+
+
+def test_family_readiness_distinguishes_unchecked_current_and_withdrawn_evidence(bench: Bench) -> None:
+    library = bench.compiler.library
+    held = bench.held()
+    unchecked = family_version(bench, coverage(library, [bench.slots], [held.package]))
+    assert unchecked["unresolved_evidence"] == ["package_not_revalidated"]
+    assert unchecked["ready_for_review"] is False
+    earlier = family_version(bench, coverage(library, [bench.slots], (), live=[held]))
+    assert earlier["ready_for_review"] is True
+    assert earlier["missing_concepts"] == []
+
+    bench.desk.research.revoke("source:guide", actor="rights-officer", reason="withdrawn")
+    ended = family_version(bench, coverage(library, [bench.slots], (), live=[held]))
+    assert ended["unresolved_evidence"] == ["package_changed"]
+    assert ended["missing_concepts"] == sorted(slot.name for slot in bench.slots.slots)
+    assert ended["ready_for_review"] is False
+    assert "about-units" not in json.dumps(ended)
+
+
+def test_family_readiness_keeps_the_other_concepts_when_one_source_is_disputed(bench: Bench) -> None:
+    bench.claim("alternative-units", "guide", kind="research_proposal", proof=None)
+    bench.claim("revised-units", "guide", kind="research_proposal", proof=None)
+    bench.knowledge = [*[(key, claim_id) for key, claim_id in bench.knowledge if key != "units"],
+                       ("units", "revised-units")]  # fmt: skip
+    assembly = bench.assembly()
+    bench.desk.research.contradict(
+        "revised-units", "alternative-units", actor="reviewer", evidence_digest=H("conflicting-evidence")
+    )
+    cached = Held(bench.compiler, bench.package(assembly), assembly, bench.slots, bench.access)
+    found = family_version(bench, coverage(bench.compiler.library, [bench.slots], (), live=[cached]))
+    assert found["missing_concepts"] == ["units"]
+    assert found["concepts"]["units"] == ["claim_contradiction_open"]
+    assert found["concepts"]["cash_basis"] == []
+    assert found["ready_for_review"] is False
+
+
+def test_unrelated_drive_mutations_do_not_recompile_a_held_research_package(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench.claim("cash-from-guide", "guide")
+    bench.knowledge = [("cash_basis", "cash-from-guide") if key == "cash_basis" else (key, name)
+                       for key, name in bench.knowledge]  # fmt: skip
+    research = bench.desk.research
+    research.register_source(source("competing", system="drive"))
+    held = bench.held()
+    assert held.problems("retrieval") == []
+    previous, calls = bench.compiler.package, 0
+
+    def counted(*args: Any, **kwargs: Any) -> KnowledgePackage:
+        nonlocal calls
+        calls += 1
+        return previous(*args, **kwargs)
+
+    monkeypatch.setattr(bench.compiler, "package", counted)
+    research.mark_unavailable("competing", actor="importer", system="drive")
+    assert held.problems("retrieval") == []
+    research.revoke("source:competing", actor="rights-officer", reason="withdrawn")
+    assert held.problems("retrieval") == []
+    assert calls == 0
+
+    research.mark_unavailable("guide", actor="importer")
+    assert held.problems("retrieval") == ["package_changed"]
+    assert calls == 1
+
+
+def test_withdrawing_a_source_used_only_by_a_parent_claim_retires_held_evidence(bench: Bench) -> None:
+    research = bench.desk.research
+    granted(research, source_id="upstream@document", kinds=ALL)
+    bench.grants.append(grant("upstream@document"))
+    bench.claim("underlying", "upstream@document")
+    bench.claim("cash-from-guide", "guide", derived_from=("underlying",))
+    bench.knowledge = [("cash_basis", "cash-from-guide") if key == "cash_basis" else (key, name)
+                       for key, name in bench.knowledge]  # fmt: skip
+    held = bench.held()
+    assert held.package.complete
+    assert held.problems("retrieval") == []
+    assert slot(held.package, "cash_basis").claims[0].evidence[0].source_id == "guide"
+    research.mark_unavailable("upstream@document", actor="importer")
+    assert held.problems("retrieval") == ["package_changed"]

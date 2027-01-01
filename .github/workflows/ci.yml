@@ -36,7 +36,25 @@ jobs:
       - run: uv run ruff check
       - run: uv run mypy
       - run: uv run gefi-model schema check
+        id: schema
       - run: uv run pytest -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/pytest.xml"
+        id: pytest
+      - name: Identify failed Python tests
+        if: ${{ failure() && steps.pytest.conclusion == 'failure' }}
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report = Path(os.environ["RUNNER_TEMP"]) / "pytest.xml"
+          if report.is_file():
+              for case in ET.parse(report).iterfind(".//testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      name = f'{case.get("classname", "")}::{case.get("name", "")}'
+                      safe = name.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                      print(f"::error::{safe}")
+          PY
       # A green run says nothing about a suite that is empty or about a test that was skipped. This step does.
       - name: What the tests showed, and what nobody measured
         if: ${{ !cancelled() }}
@@ -44,13 +62,19 @@ jobs:
           uv run python connectors/cloudflare/evaluation/evidence.py ci \
             --pytest "$RUNNER_TEMP/pytest.xml" --summary "$GITHUB_STEP_SUMMARY"
       - name: Install the built wheel in a clean environment
+        if: ${{ !cancelled() && steps.schema.conclusion == 'success' }}
         run: |
           uv build --wheel --out-dir "$RUNNER_TEMP/dist"
           uv venv "$RUNNER_TEMP/clean"
           uv pip install --python "$RUNNER_TEMP/clean/bin/python" "$RUNNER_TEMP"/dist/*.whl
           cd "$RUNNER_TEMP" && clean/bin/gefi-model doctor
           clean/bin/gefi-model validate "$GITHUB_WORKSPACE"/tests/fixtures/contracts/valid/*.json
+          clean/bin/gefi-model validate "$GITHUB_WORKSPACE"/pilots/families/chart-platform/*.json
           clean/bin/python "$GITHUB_WORKSPACE"/tests/integration/wheel_rehearsal.py clean/bin/gefi-model
+          mkdir -p chart-replay/integration
+          cp "$GITHUB_WORKSPACE"/tests/integration/chart_platform_*.py chart-replay/integration/
+          cd chart-replay
+          env -u PYTHONPATH ../clean/bin/python -m integration.chart_platform_replay --require-wheel
 
   connector:
     runs-on: ubuntu-24.04

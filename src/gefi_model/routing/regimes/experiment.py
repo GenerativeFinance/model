@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from gefi_model.canonical import digest
 from gefi_model.contracts.common import Digest, Identifier, Integration, Model, inconsistent, require_unique
@@ -25,7 +25,19 @@ from .candidates import (
     _predict,
     fit,
 )
-from .features import CLASSES, FeaturePlan, FeatureRow, Market, Point, Regime, RegimeError, Time, Trailing
+from .features import (
+    CLASSES,
+    EXTENDED_FEATURES,
+    FEATURES,
+    FeaturePlan,
+    FeatureRow,
+    Market,
+    Point,
+    Regime,
+    RegimeError,
+    Time,
+    Trailing,
+)
 from .metrics import Case, metrics, paired
 
 ARMS = ("threshold", "persistence", "pooled", "filtered", "local", "permuted_labels", "constant")
@@ -37,6 +49,14 @@ class Label(Model):
     state: Regime
     available_at: Time
     source_sha256: Digest
+    weak: Literal[True] | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        wire: dict[str, Any] = handler(self)
+        if self.weak is None:
+            wire.pop("weak", None)
+        return wire
 
 
 @dataclass(frozen=True)
@@ -115,6 +135,7 @@ def _sample(
         for label in tape.labels
         if start <= label.slot < end
         and label.available_at <= cutoff
+        and not label.weak
         and label.slot in rows
         and rows[label.slot].core_status == "ready"
     ]
@@ -161,6 +182,8 @@ def _learn(
                     calibration_sha256=_identity(cal),
                     training_first_slot=min(row.row.slot for row in learn),
                     training_last_slot=max(row.row.slot for row in learn),
+                    lineage=study.features.lineage,
+                    features=EXTENDED_FEATURES if study.features.extended else FEATURES,
                     settings=study.settings,
                     parameters=params,
                     seed=study.seed,
@@ -220,12 +243,14 @@ def _grouped(work: Work, seed: int, held_fold: str) -> list[dict[str, Any]]:
             ("market", row.market),
             ("venue", row.venue),
             ("asset", row.asset),
-            ("regime", row.truth),
         ):
             groups[kind, name].append(i)
+        if row.truth is not None:
+            groups["regime", row.truth].append(i)
         if row.fold == held_fold:
             groups["held_asset", row.asset].append(i)
-            groups["held_regime", row.truth].append(i)
+            if row.truth is not None:
+                groups["held_regime", row.truth].append(i)
     groups["all", "all"] = list(range(len(work.cases)))
     result = []
     for (group, value), ids in sorted(groups.items()):
@@ -240,6 +265,65 @@ def _grouped(work: Work, seed: int, held_fold: str) -> list[dict[str, Any]]:
             arms[arm] = report
         result.append({"group": group, "value": value, "arms": arms})
     return result
+
+
+def _transfer(study: Study, tapes: Sequence[Tape], groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    held = [
+        ("market", tape.market.id)
+        for tape in tapes
+        if tape.market.id == study.held_market or tape.market.venue == study.held_venue
+    ]
+    held.append(("venue", study.held_venue))
+    indexed = {(row["group"], row["value"]): row["arms"] for row in groups}
+    checks = []
+    for arm in ("pooled", "filtered"):
+        evidence = []
+        for kind, name in held:
+            cohort = indexed[kind, name]
+            candidate, control = cohort[arm], cohort["threshold"]
+            paired_evidence = candidate["paired_vs_threshold"]
+            interval = paired_evidence["interval_ppm"]
+            common = paired_evidence["common_probability_pairs"] >= study.settings.minimum_support
+            losses = []
+            if candidate["coverage_ppm"] < control["coverage_ppm"]:
+                losses.append("coverage")
+            if common and paired_evidence["common_brier_gain_ppm"] < 0:
+                losses.append("common_brier")
+            for label in CLASSES:
+                if (
+                    candidate["support"][label] >= study.settings.minimum_support
+                    and candidate["per_class_recall_ppm"][label] < control["per_class_recall_ppm"][label]
+                ):
+                    losses.append(f"recall_{label}")
+            enough = (
+                common and min(candidate["support"].values()) >= study.settings.minimum_support and interval is not None
+            )
+            status = (
+                "regression"
+                if losses
+                else "insufficient_support"
+                if not enough
+                else "inconclusive"
+                if interval[0] <= 0
+                else "synthetic_check_passed"
+            )
+            evidence.append({
+                "group": kind, "value": name, "status": status, "regressions": losses,
+                "coverage_delta_ppm": candidate["coverage_ppm"] - control["coverage_ppm"],
+                "common_probability_pairs": paired_evidence["common_probability_pairs"],
+                "common_brier_gain_ppm": paired_evidence["common_brier_gain_ppm"],
+                "paired_interval_ppm": interval,
+            })  # fmt: skip
+        checks.append(
+            {
+                "arm": arm,
+                "decision": "retain_control"
+                if any(row["status"] != "synthetic_check_passed" for row in evidence)
+                else "synthetic_evidence_only",
+                "holdouts": evidence,
+            }
+        )
+    return checks
 
 
 def evaluate(study: Study, tapes: Sequence[Tape]) -> dict[str, Any]:
@@ -283,7 +367,11 @@ def evaluate(study: Study, tapes: Sequence[Tape]) -> dict[str, Any]:
             if len(selected) != fold.test_stop - fold.test_start:
                 raise RegimeError("regime_labels_missing")
             for label in selected:
-                work.cases.append(Case(fold.id, market.id, market.asset, market.venue, label.slot, label.state))
+                work.cases.append(
+                    Case(
+                        fold.id, market.id, market.asset, market.venue, label.slot, None if label.weak else label.state
+                    )
+                )
                 row = rows.get(label.slot)
                 for arm, action in actions.items():
                     work.guesses[arm].append(action(row) if row is not None else Prediction(None, None, "missing"))
@@ -314,6 +402,7 @@ def evaluate(study: Study, tapes: Sequence[Tape]) -> dict[str, Any]:
             for i, case in enumerate(work.cases)
         ]
     )
+    groups = _grouped(work, study.seed, study.folds[-1].id)
     return {
         "format": "gefi.model.regime-study-report.v1",
         "integration": "mock",
@@ -323,7 +412,8 @@ def evaluate(study: Study, tapes: Sequence[Tape]) -> dict[str, Any]:
         "label_sources": sorted({x.source_sha256 for tape in data for x in tape.labels}),
         "predictions_sha256": digest_predictions,
         "folds": work.fold_reports,
-        "groups": _grouped(work, study.seed, study.folds[-1].id),
+        "groups": groups,
+        "transfer_assessment": _transfer(study, data, groups),
         "candidates": [artifact.to_wire() for artifact in work.artifacts],
         "portfolio": {
             "status": "unavailable",
