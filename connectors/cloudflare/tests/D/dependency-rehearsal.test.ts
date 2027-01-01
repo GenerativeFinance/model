@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { digest, later } from "../../plans/core.ts";
+import { digest, later, type JsonObject } from "../../plans/core.ts";
 import { validatePlan } from "../../plans/validate.ts";
 import { World } from "../../release/certification/world.ts";
+import { NotAsked } from "../../release/provider.ts";
 import { proposeRecovery, reviewRecovery } from "../../release/recovery.ts";
 import { DB, QUEUE, ORDER, SCOPE, rehearse, request } from "./dependency-rehearsal.ts";
 import { stack, why } from "./stack.ts";
@@ -165,4 +166,32 @@ test("the connector sends the binding change first and refuses Worker upload whe
     assert.equal(why(result), drift ? "stale/source_changed" : "partial", JSON.stringify(s.book.report(worker!.planDigest)));
     assert.deepEqual(s.effects(), drift ? ["storage_change.patch.queues"] : ["storage_change.patch.queues", "release.post.versions", "release.post.deployments"]);
   }
+});
+
+test("a delayed healthy response cannot confirm changed serving state", () => {
+  const world = new World();
+  const plan = world.plan(world.releaseOf([100]));
+  const all = world.approve(plan);
+  world.cloud.health = () => { throw new NotAsked(); };
+  const before = world.run(plan, all);
+  assert.equal(before.waiting, "health_awaited");
+  const ref = plan.changes[0]!.ref;
+  const observed = world.cloud.observe(ref)!;
+  world.cloud.meddle(ref, { state: { ...(observed.state as JsonObject), active: [{ version: "ref-version-a1", percent: 100 }] } });
+  world.cloud.health = () => ({ ok: true, release: world.release });
+  const result = world.run(plan, all);
+  assert.equal(result.state, "failed");
+  assert.equal(result.reason, "readback_differs");
+  assert.equal(world.journal.holder(SCOPE), plan.planDigest);
+  assert.equal(world.cloud.commands, 2);
+});
+
+test("resource provisioning and dependency-ordered deployment survive every recorded interruption without duplicate effects", async () => {
+  const report = await rehearse(true);
+  assert.equal(report.resourcesCreated, 4);
+  assert.equal(report.cases, 2 * (report.persistenceBoundaries + report.executionBoundaries.length));
+  assert.equal(report.duplicateIntents, 0);
+  assert.equal(report.duplicateSends, 0);
+  assert.ok(report.outcomes.persistence.verified > 0 && report.outcomes.execution.verified > 0);
+  assert.ok(report.outcomes.persistence.held > 0 && report.outcomes.execution.held > 0);
 });

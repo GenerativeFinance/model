@@ -4,14 +4,20 @@ import { pathToFileURL } from "node:url";
 import { World, Crash } from "../../release/certification/world.ts";
 import { Journal, MemoryStore } from "../../release/journal.ts";
 import type { Store } from "../../release/journal.ts";
-import { readJob, runLive } from "../../release/engine.ts";
+import { intentOf, readJob, runLive, stepsOf } from "../../release/engine.ts";
 import type { Report } from "../../release/engine.ts";
-import type { LiveProvider } from "../../release/provider.ts";
-import type { ChangeRequest } from "../../plans/plan.ts";
+import type { Command, LiveProvider } from "../../release/provider.ts";
+import type { ChangePlan, ChangeRequest } from "../../plans/plan.ts";
 import type { JsonObject } from "../../plans/core.ts";
 
 export const DB = { ref: "ref-db", kind: "d1_database", action: "update", desired: { readReplication: "auto" } } as const;
 export const QUEUE = { ref: "ref-queue", kind: "queue", action: "update", desired: { name: "queue-a", retentionSeconds: 345_600, deliveryDelaySeconds: 20 } } as const;
+const CREATES = [
+  { ref: "ref-new-db", kind: "d1_database", action: "create", region: "eu", desired: { name: "db-new", region: "eu", readReplication: "disabled" } },
+  { ref: "ref-new-bucket", kind: "r2_bucket", action: "create", region: "eu", desired: { name: "bucket-new", region: "eu", storageClass: "Standard", publicAccess: false } },
+  { ref: "ref-new-queue", kind: "queue", action: "create", desired: { name: "queue-new", retentionSeconds: 345_600, deliveryDelaySeconds: 0 } },
+  { ref: "ref-new-kv", kind: "kv_namespace", action: "create", desired: { name: "cache-new" } },
+] as const satisfies readonly Partial<ChangeRequest>[];
 export const ORDER = [DB.ref, QUEUE.ref, "ref-a", "ref-b"];
 export const SCOPE = "demo-gefi dev acct-a";
 export function request(world: World): readonly Partial<ChangeRequest>[] {
@@ -19,9 +25,10 @@ export function request(world: World): readonly Partial<ChangeRequest>[] {
 }
 
 /** Execution uses the same explicit order in both revisions. Only the interpretation sweep omits these edges. */
-function executionRequest(world: World): readonly Partial<ChangeRequest>[] {
-  return request(world).map((change) => change.ref === "ref-a" ? { ...change, dependsOn: [DB.ref, QUEUE.ref] }
-    : change.ref === "ref-b" ? { ...change, dependsOn: ["ref-a"] } : change);
+function executionRequest(world: World, createResources: boolean): readonly Partial<ChangeRequest>[] {
+  const creates = createResources ? CREATES : [];
+  return [...creates, ...request(world).map((change) => change.ref === "ref-a" ? { ...change, dependsOn: [DB.ref, QUEUE.ref, ...creates.map(({ ref }) => ref)] }
+    : change.ref === "ref-b" ? { ...change, dependsOn: ["ref-a"] } : change)];
 }
 
 class FaultStore implements Store {
@@ -65,7 +72,7 @@ export function comparePlans() {
 function observed(world: World, faultAt = Infinity, position: "before" | "after" = "before") {
   const { cloud } = world;
   const boundaries: string[] = [];
-  const intents: string[] = [];
+  const commands: Command[] = [];
   const around = <T>(kind: string, work: () => T): T => {
     boundaries.push(kind);
     const fault = boundaries.length === faultAt;
@@ -79,15 +86,15 @@ function observed(world: World, faultAt = Infinity, position: "before" | "after"
     versions: (ref) => cloud.versions(ref), uploaded: (ref, intent) => cloud.uploaded(ref, intent), madeByUs: (ref) => cloud.madeByUs(ref),
     refresh: async (ref) => { around("refresh", () => cloud.observe(ref)); },
     health: async (ref, version) => around("health", () => cloud.health(ref, version)),
-    send: async (command) => { intents.push(command.intent); return around("send", () => cloud.send(command)); },
+    send: async (command) => { commands.push(command); return around("send", () => cloud.send(command)); },
   };
-  return { provider, boundaries, intents };
+  return { provider, boundaries, commands };
 }
 
-export async function rehearse() {
+export async function rehearse(createResources = false) {
   const referenceStore = new FaultStore(new MemoryStore());
   const reference = new World({ store: referenceStore });
-  const original = reference.plan(executionRequest(reference));
+  const original = reference.plan(executionRequest(reference, createResources));
   const trace = observed(reference);
   assert.equal((await runLive(original, reference.approve(original), { ...reference.ports(), provider: trace.provider }, () => null)).state, "verified");
   const persisted = referenceStore.writes;
@@ -96,8 +103,13 @@ export async function rehearse() {
   let duplicates = 0;
   let duplicateSends = 0;
   let effects = 0;
-  const check = (world: World, kind: "persistence" | "execution", report: Report, intents: readonly string[]) => {
-    duplicateSends += intents.length - new Set(intents).size;
+  const check = (world: World, kind: "persistence" | "execution", plan: ChangePlan, report: Report, commands: readonly Command[]) => {
+    const expected = new Map(stepsOf(plan).map((step, index) => [intentOf(plan.planDigest, index), step]));
+    for (const command of commands) {
+      assert.deepEqual(command.step, expected.get(command.intent), "the send is part of the approved step sequence");
+      assert.deepEqual(command.change, plan.changes.find(({ ref }) => ref === command.step.change), "the send uses only the approved target and settings");
+    }
+    duplicateSends += commands.length - new Set(commands.map(({ intent }) => intent)).size;
     const values = [...world.cloud.effects.values()];
     duplicates += values.filter((count) => count > 1).length;
     effects += values.length;
@@ -115,7 +127,7 @@ export async function rehearse() {
     for (let nth = 1; nth <= persisted; nth++) {
       const store = new MemoryStore();
       const world = new World({ store: new FaultStore(store, nth, position) });
-      const plan = world.plan(executionRequest(world));
+      const plan = world.plan(executionRequest(world, createResources));
       const approved = world.approve(plan);
       const live = observed(world);
       await assert.rejects(runLive(plan, approved, { ...world.ports(), provider: live.provider }, () => null), Crash);
@@ -124,7 +136,7 @@ export async function rehearse() {
       const resumed = observed(world);
       const result = await runLive(plan, approved, { ...world.ports(), provider: resumed.provider }, () => null);
       latencies.push(performance.now() - start);
-      check(world, "persistence", result, [...live.intents, ...resumed.intents]);
+      check(world, "persistence", plan, result, [...live.commands, ...resumed.commands]);
       const sent = world.cloud.commands;
       assert.equal(world.run(plan, approved).head, result.head);
       assert.equal(world.cloud.commands, sent);
@@ -132,7 +144,7 @@ export async function rehearse() {
     for (let nth = 1; nth <= trace.boundaries.length; nth++) {
       const store = new MemoryStore();
       const world = new World({ store });
-      const plan = world.plan(executionRequest(world));
+      const plan = world.plan(executionRequest(world, createResources));
       const approved = world.approve(plan);
       const live = observed(world, nth, position);
       await runLive(plan, approved, { ...world.ports(), provider: live.provider }, () => null);
@@ -141,7 +153,7 @@ export async function rehearse() {
       const resumed = observed(world);
       const result = await runLive(plan, approved, { ...world.ports(), provider: resumed.provider }, () => null);
       latencies.push(performance.now() - start);
-      check(world, "execution", result, [...live.intents, ...resumed.intents]);
+      check(world, "execution", plan, result, [...live.commands, ...resumed.commands]);
       assert.equal(readJob(plan, world.ports())?.head, result.head);
     }
   }
@@ -150,9 +162,9 @@ export async function rehearse() {
   latencies.sort((a, b) => a - b);
   const percentile = (p: number) => Math.round(latencies[Math.ceil(latencies.length * p) - 1]! * 100) / 100;
   return {
-    integration: "mock", interpretation: comparePlans(), persistenceBoundaries: persisted, executionBoundaries: trace.boundaries,
+    integration: "mock", resourcesCreated: createResources ? CREATES.length : 0, interpretation: comparePlans(), persistenceBoundaries: persisted, executionBoundaries: trace.boundaries,
     cases: latencies.length, outcomes, effects, duplicateIntents: duplicates, duplicateSends, recoveryMs: { p50: percentile(0.5), p95: percentile(0.95) },
   };
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) console.log(JSON.stringify(await rehearse()));
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) console.log(JSON.stringify(await rehearse(process.argv[2] === "--create-resources")));

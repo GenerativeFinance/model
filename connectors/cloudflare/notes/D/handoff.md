@@ -272,3 +272,6 @@ repository. Stored plans and receipts of this part exist only in rehearsals.
 
 Refs #71, #72, #73, #74 and #124. The [dependency rehearsal](dependency-rehearsals.md) records canonical ordering,
 exact precondition checks, reverse rollback order, the offline interruption matrix and unresolved production gates.
+
+The [disaster recovery rehearsal](disaster-recovery.md) adds provisioning cuts to dependency-ordered releases and
+documents durable restart checkpoints, delayed health confirmation and the operator recovery checklist.

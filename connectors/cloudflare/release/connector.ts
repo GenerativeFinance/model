@@ -468,9 +468,12 @@ export class ReleaseBook {
     const last = this.#receipts(entry).at(-1);
     if (last?.facts["awaitsHealth"] !== true || last.change !== entry.ref) return this.#confirmed(entry, planDigest) ? "match" : "not_deployed";
     return this.#leased(entry, () => {
-      const report = runJob(entry.plan, [], this.#ports(entry, { ...NOBODY, health: () => body }), () => "next_call");
+      const { inventory } = this.#host;
+      const report = runJob(entry.plan, [], this.#ports(entry, { ...NOBODY, observe: (ref) => inventory.observe(ref), health: () => body }), () => "next_call");
       this.#finished(entry, report);
-      return ["failed", "halted"].includes(report.state) ? report.reason : "match";
+      if (["failed", "halted"].includes(report.state)) return report.reason;
+      if (this.#confirmed(entry, planDigest) || report.waiting === "next_call") return "match";
+      return report.waiting ?? "not_deployed";
     });
   }
 

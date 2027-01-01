@@ -191,8 +191,18 @@ function lastConfirmed(chains: ReadonlyMap<string, readonly Receipt[]>): Map<str
   return found;
 }
 
+type Checkpoint = Omit<HostRecord, "contract" | "integration" | "at" | "previous" | "digest">;
+function recordOf(checkpoint: Checkpoint, at: string, previous: string | null): HostRecord {
+  const body = { contract: HOST_RECORD, integration: "simulated", at, ...checkpoint, previous } as const;
+  return sealed({ ...body, digest: digest(body) });
+}
+
 /** Compares, and decides nothing that is open. The same situation gives the same digest. */
 export function reconcile(now: Situation, noted: HostRecord | null, generation: number): Reconciliation {
+  return compare(now, noted, generation).reconciliation;
+}
+
+function compare(now: Situation, noted: HostRecord | null, generation: number): { reconciliation: Reconciliation; checkpoint: Checkpoint | null } {
   const found = new Map<string, Finding>();
   const add = (code: Code, about: string | null = null): void => void found.set(`${code} ${about ?? ""}`, { code, about });
   const { journal, authority } = now;
@@ -204,17 +214,20 @@ export function reconcile(now: Situation, noted: HostRecord | null, generation: 
   let head: string | null = null;
   let missingOwner = false;
   let holder: string | null = null;
+  let owner: NamedLine | null = null;
   try {
     chains = readJobs(journal);
     jobs = headsOf(chains);
     confirmed = lastConfirmed(chains);
     journal.checkOwners(scopeKey(now));
     holder = journal.holder(scopeKey(now));
+    owner = journal.ownerLine(scopeKey(now));
     head = journalDigest(jobs, holder);
     // The owner may have changed since the last record, but then the line of that record is still there.
     missingOwner = noted !== null && !journal.hasOwnerLine(scopeKey(now), noted.owner);
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
+    head = null;
     add("journal_damaged");
   }
   if (noted === null) add("checkpoint_missing");
@@ -316,7 +329,11 @@ export function reconcile(now: Situation, noted: HostRecord | null, generation: 
     checkpoint: noted?.digest ?? null, journal: head, epoch, approvals: now.approvals, evidence, resources: sights.map(({ ref, state }) => ({ ref, state })),
     verified: jobs.filter((item) => item.state === "verified").map((item) => item.job),
   } as const;
-  return sealed({ ...body, digest: digest(body) });
+  const checkpoint: Checkpoint | null = head === null || owner === null ? null : {
+    ...placeOf(now), generation, epoch, approvals: now.approvals, journal: head, jobs, holder, owner, resources: sights,
+    unexplained: [...origins].filter(([version, origin]) => origin === null && !now.trusted.has(version)).map(([version]) => version),
+  };
+  return { reconciliation: sealed({ ...body, digest: digest(body) }), checkpoint };
 }
 
 // --------------------------------------------------------------------------------------------------------- the gate
@@ -344,6 +361,7 @@ interface Opened {
   readonly at: string;
   readonly by: string | null;
   readonly reconciliation: Reconciliation;
+  readonly checkpoint?: HostRecord;
   readonly digest?: string;
 }
 
@@ -371,9 +389,18 @@ export class RestoreGate implements Fence {
     });
   }
 
-  /** The last record, after the whole chain was checked. Null when there is none. */
+  /** The latest checkpoint from a note or an opening, including when a process stopped before its next note. */
   noted(): HostRecord | null {
-    return this.#notes().last;
+    const { last } = this.#notes();
+    const name = this.#witness.list(`opened/${this.#folder}`).at(-1);
+    if (name === undefined) return last;
+    const generation = Number(name);
+    if (!Number.isSafeInteger(generation) || generation < 1 || name !== key(generation) || generation > this.generation()) {
+      throw new Refusal("witness_damaged", "an opening has no restore generation");
+    }
+    const opening = this.#opened(generation);
+    if (opening === null) throw new Refusal("witness_damaged", "an opening record is missing");
+    return (last?.generation ?? -1) < generation ? opening.checkpoint ?? last : last;
   }
 
   #notes(): { count: number; last: HostRecord | null } {
@@ -395,11 +422,10 @@ export class RestoreGate implements Fence {
     const { last, count } = this.#notes();
     const jobs = headsOf(readJobs(now.journal));
     const holder = now.journal.holder(scopeKey(now));
-    const body = {
-      contract: HOST_RECORD, integration: "simulated", at, ...this.#place, generation, epoch: now.authority.epoch(), approvals: now.approvals,
-      journal: journalDigest(jobs, holder), jobs, holder, owner: now.journal.ownerLine(scopeKey(now)), resources: now.sights, unexplained: unexplained(now), previous: last?.digest ?? null,
-    } as const;
-    const record = sealed({ ...body, digest: digest(body) }) as HostRecord;
+    const record = recordOf({
+      ...this.#place, generation, epoch: now.authority.epoch(), approvals: now.approvals,
+      journal: journalDigest(jobs, holder), jobs, holder, owner: now.journal.ownerLine(scopeKey(now)), resources: now.sights, unexplained: unexplained(now),
+    }, at, last?.digest ?? null);
     if (this.generation() !== generation || this.closed() !== null) throw new Refusal("restore_not_reconciled", "the environment changed while recording");
     if (!this.#witness.putOnce(`notes/${this.#folder}/${key(count + 1)}`, canonical(record))) throw new Refusal("journal_conflict", "another process wrote this record first");
     return record;
@@ -419,14 +445,23 @@ export class RestoreGate implements Fence {
       if (this.#witness.putOnce(`restores/${this.#folder}/${key(generation)}`, canonical({ generation, by, at }))) return generation;
     }
   }
-  /** At the start of a process. A store that lacks what the witness holds was put back, even if nobody said so. */
+  /** At startup, check that the store includes the latest durable checkpoint. */
   watch(journal: Journal, at: string): boolean {
+    const generation = this.generation();
+    const opening = generation === 0 ? null : this.#opened(generation);
+    if (generation !== 0 && opening === null) return true;
     const noted = this.noted();
-    if (noted === null || this.closed() !== null || noted.generation < this.generation()) return this.closed() !== null;
-    const whole = (): boolean => journal.hasOwnerLine(scopeKey(this.#place), noted.owner) &&
-      noted.jobs.every((old) => journal.read(old.job)[old.seq - 1]?.digest === old.head);
+    if (noted === null && opening === null) return false;
+    const scope = scopeKey(this.#place);
+    const whole = (): boolean => {
+      if (noted !== null && noted.generation === generation) {
+        return journal.hasOwnerLine(scope, noted.owner) && noted.jobs.every((old) => journal.read(old.job)[old.seq - 1]?.digest === old.head);
+      }
+      // A legacy opening has only the exact journal digest. Until a new note exists, it cannot prove an extension.
+      return opening !== null && journalDigest(headsOf(readJobs(journal)), journal.holder(scope)) === opening.reconciliation.journal;
+    };
     try {
-      if (whole()) return false;
+      if (whole()) return this.closed() !== null;
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
     }
@@ -452,7 +487,15 @@ export class RestoreGate implements Fence {
     const { digest: expected, ...body } = result;
     if (digest(body) !== expected) throw damaged;
     const { digest: openingDigest, ...record } = opening;
-    if (result.evidence !== undefined && digest(record) !== openingDigest) throw damaged;
+    const { checkpoint } = record;
+    if ((result.evidence !== undefined || checkpoint !== undefined) && digest(record) !== openingDigest) throw damaged;
+    if (checkpoint !== undefined) {
+      if (checkpoint === null || typeof checkpoint !== "object") throw damaged;
+      const { digest: checkpointDigest, ...contents } = checkpoint;
+      if (contents.contract !== HOST_RECORD || contents.generation !== generation || contents.at !== opening.at ||
+        scopeKey(contents) !== scopeKey(this.#place) || contents.journal !== result.journal || contents.epoch !== result.epoch ||
+        contents.approvals !== result.approvals || contents.previous !== result.checkpoint || digest(contents) !== checkpointDigest) throw damaged;
+    }
     this.#lastOpening = { raw: line, record: sealed(opening) };
     return this.#lastOpening.record;
   }
@@ -481,7 +524,7 @@ export class RestoreGate implements Fence {
     if (stopped !== null) return closed(stopped);
     const now = look();
     if (scopeKey(now) !== scopeKey(this.#place)) return closed("restore_other_environment");
-    const result = reconcile(now, this.noted(), generation);
+    const { reconciliation: result, checkpoint } = compare(now, this.noted(), generation);
     const at = clock();
     if (generation !== this.generation()) return closed("restore_superseded", result);
     const halt = authority.halted();
@@ -499,7 +542,8 @@ export class RestoreGate implements Fence {
     if (stoppedBeforeWrite !== null) return closed(stoppedBeforeWrite, result);
     if (result.epoch !== authority.epoch()) return closed("approval_epoch_stale", result);
     if (generation !== this.generation()) return closed("restore_superseded", result);
-    const opening = { at, by, reconciliation: result };
+    if (checkpoint === null) return closed("evidence_insufficient", result);
+    const opening = { at, by, reconciliation: result, checkpoint: recordOf(checkpoint, at, result.checkpoint) };
     this.#witness.putOnce(`opened/${this.#folder}/${key(generation)}`, canonical({ ...opening, digest: digest(opening) }));
     const published = this.#opened(generation);
     // An opening belongs to one generation, even if a newer generation has already opened.

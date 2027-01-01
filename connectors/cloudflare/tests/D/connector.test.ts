@@ -266,6 +266,12 @@ test("answers that leave a question open stop the handler before it sends anythi
       },
     } as unknown as HandlerScope;
     const reason = await s.book.handlers.cf_deploy!({ planDigest: a.planDigest, bundleDigest: a.bundleDigest, approvalRef, ...over.input } as never, scope).then(() => "done", (error: ConnectorError) => error.reason);
+    if (reason === "done") {
+      // The stub answers only gateway reads. Publish that same serving state in the independent host inventory.
+      const deployments = s.collections.get("deployments")!;
+      const previous = deployments.findLast((row) => row.account === ACCOUNT.a && row.parent === "worker-a")!;
+      deployments.push({ ...previous, id: made.id, body: made });
+    }
     assert.equal(await s.healthy(a), reason === "done" ? "match" : "not_deployed");
     return { reason, sent };
   };

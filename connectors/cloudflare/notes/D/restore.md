@@ -109,3 +109,6 @@ The latest results are in the [development rehearsal report](development-rehears
 - When the store was copied right before an answer on health and the witness did not hear of that answer, the restore is
   accepted. The job is then less far than it was, and its plan is over.
 - `inventory_older_than_journal` compares clocks. The host and the scan need the same time.
+
+The [disaster recovery rehearsal](disaster-recovery.md) records the opening's durable checkpoint and the startup check
+for a second restore before the next host note. It also covers refreshed serving evidence before health confirmation.
