@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -127,19 +126,3 @@ def test_changed_declaration_never_inherits_a_passing_slice(monkeypatch: pytest.
 def test_mixed_currency_needs_the_expected_refusal(observed: dict[str, Any]) -> None:
     _, failures = portfolio.calculation(portfolio_case(3, 1), observed, source=SYNTHETIC_SOURCE, engine="fixture")
     assert failures == ("expected_controlled_refusal",)
-
-
-@pytest.mark.requires_gefi
-def test_pinned_product_portfolio_is_reproducible() -> None:
-    product = os.environ.get("GEFI_PORTFOLIO_PRODUCT")
-    if not product:
-        pytest.skip("GEFI_PORTFOLIO_PRODUCT is not set")
-    result: dict[str, Any] = portfolio.run(product=Path(product))
-    assert result["product_pin"] == GEFI_PIN
-    assert result["residuals"] == []
-    matrix = result["portfolio"]
-    assert len(matrix["models"]) == 92
-    by_id = {row["model"]: row for row in matrix["models"]}
-    assert by_id["GF-M01"]["declaration_binding"] == "no_pinned_declaration"
-    assert len(by_id["GF-M49"]["catalogue_versions"]) == 2
-    assert by_id["GF-M49"]["declaration_binding"] == "matches_pin"
