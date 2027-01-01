@@ -35,6 +35,12 @@ from gefi_model.contracts.common import Digest, Model, RepoPath, ShortText, Time
 
 if TYPE_CHECKING:
     from gefi_model.controller.chart_workflow import ChartRequest
+    from gefi_model.controller.platform_read import (
+        PlatformActor,
+        PlatformGrant,
+        PlatformReadRequest,
+        PlatformSourceRead,
+    )
     from gefi_model.controller.specialist_run import SpecialistRun, SpecialistTask
 
 
@@ -482,3 +488,20 @@ class ChartPorts(Protocol):
     def verify(self, question: ChartQuestion, source: ChartInput, plan: ChartPlan, *, deadline: float) -> ChartProof:
         """Produce independently checked claims and receipt subjects. No unverified model prose."""
         ...
+
+
+class PlatformReadPorts(Protocol):
+    """Host adapters for the platform read envelope. Keep credentials and consent outside the request body.
+
+    Authorize the exact actor, project, operation and subject. Advance the revision whenever consent, source
+    bindings or evaluation authority change. An unchanged grant must preserve its expiry. Each operation
+    respects the same monotonic deadline. Reads return scoped, verified, rendering-safe results only.
+    """
+
+    def authorize(
+        self, actor: PlatformActor, request: PlatformReadRequest, *, deadline: float
+    ) -> PlatformGrant | None: ...
+
+    def read(
+        self, grant: PlatformGrant, request: PlatformReadRequest, *, deadline: float
+    ) -> PlatformSourceRead | None: ...

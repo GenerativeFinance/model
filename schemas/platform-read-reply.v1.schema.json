@@ -1,0 +1,1826 @@
+{
+  "$defs": {
+    "AlternativeInterpretation": {
+      "additionalProperties": false,
+      "properties": {
+        "alternative_to": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Alternative To",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "alternative",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "statement": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "support": {
+          "items": {
+            "$ref": "#/$defs/CellCitation"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Support",
+          "type": "array"
+        },
+        "unit": {
+          "$ref": "#/$defs/ChartUnit"
+        }
+      },
+      "required": [
+        "id",
+        "support",
+        "limitations",
+        "kind",
+        "alternative_to",
+        "unit",
+        "statement"
+      ],
+      "title": "AlternativeInterpretation",
+      "type": "object"
+    },
+    "AvailabilityDisplay": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "availability",
+          "default": "availability",
+          "title": "Kind",
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/AvailabilityRow"
+          },
+          "maxItems": 72,
+          "minItems": 1,
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "rows"
+      ],
+      "title": "AvailabilityDisplay",
+      "type": "object"
+    },
+    "AvailabilityRow": {
+      "additionalProperties": false,
+      "properties": {
+        "blockers": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Blockers",
+          "type": "array"
+        },
+        "capability": {
+          "enum": [
+            "structured_chart_reading",
+            "visual_interpretation",
+            "deterministic_calculation",
+            "market_pattern_recognition",
+            "market_regime_classification",
+            "forecasting",
+            "economic_reasoning",
+            "scenario_analysis"
+          ],
+          "title": "Capability",
+          "type": "string"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scope"
+        },
+        "status": {
+          "enum": [
+            "disabled",
+            "owner_review_required"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "valid_until": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valid Until"
+        }
+      },
+      "required": [
+        "capability",
+        "scope",
+        "status",
+        "blockers",
+        "valid_until"
+      ],
+      "title": "AvailabilityRow",
+      "type": "object"
+    },
+    "CategoryAxis": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "category",
+            "ordinal"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "labels": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 400,
+          "minItems": 1,
+          "title": "Labels",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "labels"
+      ],
+      "title": "CategoryAxis",
+      "type": "object"
+    },
+    "CellCitation": {
+      "additionalProperties": false,
+      "properties": {
+        "cell": {
+          "$ref": "#/$defs/ChartCell"
+        },
+        "evidence_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Evidence Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "cell"
+      ],
+      "title": "CellCitation",
+      "type": "object"
+    },
+    "ChartCell": {
+      "additionalProperties": false,
+      "properties": {
+        "row": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Row",
+          "type": "integer"
+        },
+        "series": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Series",
+          "type": "string"
+        }
+      },
+      "required": [
+        "row",
+        "series"
+      ],
+      "title": "ChartCell",
+      "type": "object"
+    },
+    "ChartCitation": {
+      "additionalProperties": false,
+      "properties": {
+        "axis_label": {
+          "title": "Axis Label",
+          "type": "string"
+        },
+        "cell": {
+          "$ref": "#/$defs/ChartCell"
+        },
+        "evidence_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "known_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Known At",
+          "type": "string"
+        },
+        "quantity": {
+          "$ref": "#/$defs/ChartQuantity"
+        },
+        "ref": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Ref",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/PinnedRecord"
+        }
+      },
+      "required": [
+        "ref",
+        "cell",
+        "axis_label",
+        "evidence_id",
+        "source",
+        "known_at",
+        "quantity"
+      ],
+      "title": "ChartCitation",
+      "type": "object"
+    },
+    "ChartDisplay": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "$ref": "#/$defs/PlatformChartReply"
+        },
+        "kind": {
+          "const": "chart",
+          "default": "chart",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "answer"
+      ],
+      "title": "ChartDisplay",
+      "type": "object"
+    },
+    "ChartLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "locator": {
+          "maxLength": 192,
+          "minLength": 1,
+          "pattern": "^[\\x20-\\x7e]+$(?!\\n)",
+          "title": "Locator",
+          "type": "string"
+        },
+        "ref": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "evidence_id",
+        "locator"
+      ],
+      "title": "ChartLocation",
+      "type": "object"
+    },
+    "ChartOrigin": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "recorded_view",
+            "specialist_run"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "digest",
+        "kind"
+      ],
+      "title": "ChartOrigin",
+      "type": "object"
+    },
+    "ChartQuantity": {
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "$ref": "#/$defs/ChartUnit"
+        },
+        "value": {
+          "maxLength": 96,
+          "pattern": "^-?(?:0|[1-9][0-9]*)(?:(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]{1,2})?|/[1-9][0-9]*)$(?!\\n)",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "title": "ChartQuantity",
+      "type": "object"
+    },
+    "ChartReply": {
+      "additionalProperties": false,
+      "properties": {
+        "alternatives": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AlternativeInterpretation"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "axis": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "category": "#/$defs/CategoryAxis",
+                  "date": "#/$defs/DateAxis",
+                  "maturity": "#/$defs/MaturityAxis",
+                  "ordinal": "#/$defs/CategoryAxis"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/DateAxis"
+                },
+                {
+                  "$ref": "#/$defs/MaturityAxis"
+                },
+                {
+                  "$ref": "#/$defs/CategoryAxis"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Axis"
+        },
+        "claims": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "alternative": "#/$defs/AlternativeInterpretation",
+                "calculated": "#/$defs/DeterministicCalculation",
+                "hypothetical": "#/$defs/ScenarioOutcome",
+                "interpretation": "#/$defs/FinancialInterpretation",
+                "observed": "#/$defs/ObservedFact",
+                "probabilistic": "#/$defs/ProbabilisticEstimate"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ObservedFact"
+              },
+              {
+                "$ref": "#/$defs/DeterministicCalculation"
+              },
+              {
+                "$ref": "#/$defs/FinancialInterpretation"
+              },
+              {
+                "$ref": "#/$defs/AlternativeInterpretation"
+              },
+              {
+                "$ref": "#/$defs/ScenarioOutcome"
+              },
+              {
+                "$ref": "#/$defs/ProbabilisticEstimate"
+              }
+            ]
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "contract": {
+          "const": "gefi.model.chart-explain-reply.v1",
+          "default": "gefi.model.chart-explain-reply.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ChartCitation"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "evidence_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Digest"
+        },
+        "follow_ups": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Follow Ups",
+          "type": "array"
+        },
+        "integration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Integration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "limitations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "missing": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Highlight"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "model_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Id"
+        },
+        "model_version": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Version"
+        },
+        "product_sha": {
+          "anyOf": [
+            {
+              "description": "Full Git object ID.",
+              "pattern": "^[0-9a-f]{40}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Product Sha"
+        },
+        "proposal_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proposal Digest"
+        },
+        "qualifies": {
+          "const": "nothing",
+          "default": "nothing",
+          "title": "Qualifies",
+          "type": "string"
+        },
+        "question_digest": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Question Digest"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "request_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChartOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "enum": [
+            "answered",
+            "refused",
+            "clarify"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "view": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PinnedRecord"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "contract",
+        "request_id",
+        "status",
+        "reason",
+        "integration",
+        "model_id",
+        "model_version",
+        "product_sha",
+        "question_digest",
+        "evidence_digest",
+        "proposal_digest",
+        "source",
+        "view",
+        "axis",
+        "summary",
+        "claims",
+        "alternatives",
+        "evidence",
+        "missing",
+        "limitations",
+        "follow_ups",
+        "qualifies"
+      ],
+      "title": "ChartReply",
+      "type": "object"
+    },
+    "ChartUnit": {
+      "additionalProperties": false,
+      "description": "A stable unit code. Currency values explicitly carry their currency and base-ten scale.",
+      "properties": {
+        "code": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Code",
+          "type": "string"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Currency"
+        },
+        "minor_digits": {
+          "anyOf": [
+            {
+              "maximum": 9,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minor Digits"
+        }
+      },
+      "required": [
+        "code",
+        "currency",
+        "minor_digits"
+      ],
+      "title": "ChartUnit",
+      "type": "object"
+    },
+    "DateAxis": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "date",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "DateAxis",
+      "type": "object"
+    },
+    "DeterministicCalculation": {
+      "additionalProperties": false,
+      "properties": {
+        "engine_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Engine Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "calculated",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "operation": {
+          "enum": [
+            "difference",
+            "sum",
+            "ratio"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "quantity": {
+          "$ref": "#/$defs/ChartQuantity"
+        },
+        "receipt_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Receipt Digest",
+          "type": "string"
+        },
+        "support": {
+          "items": {
+            "$ref": "#/$defs/CellCitation"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Support",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "support",
+        "limitations",
+        "kind",
+        "operation",
+        "quantity",
+        "engine_digest",
+        "receipt_digest"
+      ],
+      "title": "DeterministicCalculation",
+      "type": "object"
+    },
+    "EvaluationDisplay": {
+      "additionalProperties": false,
+      "properties": {
+        "blockers": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "title": "Blockers",
+          "type": "array"
+        },
+        "capability": {
+          "enum": [
+            "structured_chart_reading",
+            "visual_interpretation",
+            "deterministic_calculation",
+            "market_pattern_recognition",
+            "market_regime_classification",
+            "forecasting",
+            "economic_reasoning",
+            "scenario_analysis"
+          ],
+          "title": "Capability",
+          "type": "string"
+        },
+        "evidence_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "evaluation",
+          "default": "evaluation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "measurements": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Measurements"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "receipt": {
+          "anyOf": [
+            {
+              "description": "SHA-256, lower-case hex.",
+              "pattern": "^[0-9a-f]{64}$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Receipt"
+        },
+        "scope": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Scope",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "incomplete",
+            "synthetic",
+            "reviewed"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "valid_until": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid Until"
+        }
+      },
+      "required": [
+        "kind",
+        "capability",
+        "scope",
+        "state",
+        "blockers",
+        "evidence_class",
+        "measurements",
+        "receipt",
+        "valid_until"
+      ],
+      "title": "EvaluationDisplay",
+      "type": "object"
+    },
+    "EvidenceClass": {
+      "description": "How strong a result is. Never collapse these; see the programme epic.",
+      "enum": [
+        "production_measured",
+        "reproduced",
+        "synthetic_benchmark",
+        "demo",
+        "research_only",
+        "specification_only",
+        "unavailable",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceClass",
+      "type": "string"
+    },
+    "FinancialInterpretation": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "interpretation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "statement": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "support": {
+          "items": {
+            "$ref": "#/$defs/CellCitation"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Support",
+          "type": "array"
+        },
+        "unit": {
+          "$ref": "#/$defs/ChartUnit"
+        }
+      },
+      "required": [
+        "id",
+        "support",
+        "limitations",
+        "kind",
+        "unit",
+        "statement"
+      ],
+      "title": "FinancialInterpretation",
+      "type": "object"
+    },
+    "ForecastReview": {
+      "additionalProperties": false,
+      "description": "Reference to an independently verified evaluation record for this exact estimate.",
+      "properties": {
+        "evaluation_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Evaluation Digest",
+          "type": "string"
+        },
+        "expires_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "reviewed_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Reviewed At",
+          "type": "string"
+        },
+        "subject_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Subject Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evaluation_digest",
+        "subject_digest",
+        "reviewed_at",
+        "expires_at"
+      ],
+      "title": "ForecastReview",
+      "type": "object"
+    },
+    "Highlight": {
+      "additionalProperties": false,
+      "properties": {
+        "axis_label": {
+          "title": "Axis Label",
+          "type": "string"
+        },
+        "cell": {
+          "$ref": "#/$defs/ChartCell"
+        },
+        "ref": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "cell",
+        "axis_label"
+      ],
+      "title": "Highlight",
+      "type": "object"
+    },
+    "Integration": {
+      "description": "Whether real components produced a result. `mock` can never satisfy a qualification gate.",
+      "enum": [
+        "mock",
+        "integrated"
+      ],
+      "title": "Integration",
+      "type": "string"
+    },
+    "MaturityAxis": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "maturity",
+          "title": "Kind",
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "months",
+            "days"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "unit"
+      ],
+      "title": "MaturityAxis",
+      "type": "object"
+    },
+    "Measurements": {
+      "additionalProperties": false,
+      "properties": {
+        "calibration_error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cost_cases": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Cases"
+        },
+        "interval_bps": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interval Bps"
+        },
+        "latency_cases": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Cases"
+        },
+        "latency_ms_p95": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms P95"
+        },
+        "numeric_errors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "safe_coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "semantic_errors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "total_cost_microusd": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Cost Microusd"
+        },
+        "worst_group": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "safe_coverage",
+        "numeric_errors",
+        "semantic_errors",
+        "calibration_error",
+        "worst_group",
+        "interval_bps",
+        "total_cost_microusd",
+        "cost_cases",
+        "latency_ms_p95",
+        "latency_cases"
+      ],
+      "title": "Measurements",
+      "type": "object"
+    },
+    "Metric": {
+      "additionalProperties": false,
+      "description": "A ratio kept as integers. A zero denominator means not measured, never 100%.",
+      "properties": {
+        "denominator": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Denominator",
+          "type": "integer"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Name",
+          "type": "string"
+        },
+        "numerator": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Numerator",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "numerator",
+        "denominator"
+      ],
+      "title": "Metric",
+      "type": "object"
+    },
+    "ObservedFact": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "observed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "quantity": {
+          "$ref": "#/$defs/ChartQuantity"
+        },
+        "support": {
+          "items": {
+            "$ref": "#/$defs/CellCitation"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Support",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "support",
+        "limitations",
+        "kind",
+        "quantity"
+      ],
+      "title": "ObservedFact",
+      "type": "object"
+    },
+    "PinnedRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "digest"
+      ],
+      "title": "PinnedRecord",
+      "type": "object"
+    },
+    "PlatformChartReply": {
+      "additionalProperties": false,
+      "description": "A chart reply with exact locations for an authenticated platform consumer.",
+      "properties": {
+        "contract": {
+          "const": "gefi.model.chart-platform-reply.v1",
+          "default": "gefi.model.chart-platform-reply.v1",
+          "title": "Contract",
+          "type": "string"
+        },
+        "locations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ChartLocation"
+          },
+          "title": "Locations",
+          "type": "array"
+        },
+        "reply": {
+          "$ref": "#/$defs/ChartReply"
+        }
+      },
+      "required": [
+        "contract",
+        "reply",
+        "locations"
+      ],
+      "title": "PlatformChartReply",
+      "type": "object"
+    },
+    "PlatformSubject": {
+      "additionalProperties": false,
+      "properties": {
+        "configuration": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Configuration",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "model_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Model Version",
+          "type": "string"
+        },
+        "product_revision": {
+          "description": "Full Git object ID.",
+          "pattern": "^[0-9a-f]{40}$(?!\\n)",
+          "title": "Product Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model_id",
+        "model_version",
+        "product_revision",
+        "configuration"
+      ],
+      "title": "PlatformSubject",
+      "type": "object"
+    },
+    "ProbabilisticEstimate": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {
+          "maxLength": 96,
+          "pattern": "^-?(?:0|[1-9][0-9]*)(?:(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]{1,2})?|/[1-9][0-9]*)$(?!\\n)",
+          "title": "Coverage",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "probabilistic",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "lower": {
+          "maxLength": 96,
+          "pattern": "^-?(?:0|[1-9][0-9]*)(?:(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]{1,2})?|/[1-9][0-9]*)$(?!\\n)",
+          "title": "Lower",
+          "type": "string"
+        },
+        "quantity": {
+          "$ref": "#/$defs/ChartQuantity"
+        },
+        "review": {
+          "$ref": "#/$defs/ForecastReview"
+        },
+        "support": {
+          "items": {
+            "$ref": "#/$defs/CellCitation"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Support",
+          "type": "array"
+        },
+        "target_date": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\\n)",
+          "title": "Target Date",
+          "type": "string"
+        },
+        "upper": {
+          "maxLength": 96,
+          "pattern": "^-?(?:0|[1-9][0-9]*)(?:(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]{1,2})?|/[1-9][0-9]*)$(?!\\n)",
+          "title": "Upper",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "support",
+        "limitations",
+        "kind",
+        "target_date",
+        "quantity",
+        "lower",
+        "upper",
+        "coverage",
+        "review"
+      ],
+      "title": "ProbabilisticEstimate",
+      "type": "object"
+    },
+    "ResearchCitation": {
+      "additionalProperties": false,
+      "properties": {
+        "content_digest": {
+          "description": "SHA-256, lower-case hex.",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "title": "Content Digest",
+          "type": "string"
+        },
+        "known_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "Known At",
+          "type": "string"
+        },
+        "line": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Revision",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "support",
+            "counterevidence",
+            "alternative",
+            "background"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "source": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Source",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "revision",
+        "content_digest",
+        "line",
+        "known_at",
+        "summary",
+        "role"
+      ],
+      "title": "ResearchCitation",
+      "type": "object"
+    },
+    "ResearchDisplay": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$(?!\\n)",
+          "title": "As Of",
+          "type": "string"
+        },
+        "findings": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ResearchFinding"
+          },
+          "maxItems": 8,
+          "title": "Findings",
+          "type": "array"
+        },
+        "kind": {
+          "const": "research",
+          "default": "research",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limitations": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$(?!\\n)",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "supported",
+            "disputed",
+            "abstained"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "as_of",
+        "status",
+        "findings",
+        "limitations"
+      ],
+      "title": "ResearchDisplay",
+      "type": "object"
+    },
+    "ResearchFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/ResearchCitation"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Citations",
+          "type": "array"
+        },
+        "level": {
+          "enum": [
+            "description",
+            "association",
+            "interpretation"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "statement": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement",
+        "level",
+        "citations"
+      ],
+      "title": "ResearchFinding",
+      "type": "object"
+    },
+    "ScenarioOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "hypothetical",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "quantity": {
+          "$ref": "#/$defs/ChartQuantity"
+        },
+        "scenario": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+          "title": "Scenario",
+          "type": "string"
+        },
+        "support": {
+          "items": {
+            "$ref": "#/$defs/CellCitation"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Support",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "support",
+        "limitations",
+        "kind",
+        "scenario",
+        "assumptions",
+        "quantity"
+      ],
+      "title": "ScenarioOutcome",
+      "type": "object"
+    }
+  },
+  "$id": "urn:gefi:model:platform-read-reply:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "authorizes": {
+      "const": false,
+      "default": false,
+      "title": "Authorizes",
+      "type": "boolean"
+    },
+    "cache_control": {
+      "const": "private, no-store",
+      "default": "private, no-store",
+      "title": "Cache Control",
+      "type": "string"
+    },
+    "contract": {
+      "const": "gefi.model.platform-read-reply.v1",
+      "default": "gefi.model.platform-read-reply.v1",
+      "title": "Contract",
+      "type": "string"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "enum": [
+            "scope_denied",
+            "unsupported_request",
+            "no_chart",
+            "insufficient_evidence",
+            "source_mismatch",
+            "deadline_exceeded",
+            "source_unavailable"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "integration": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Integration"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "operation": {
+      "enum": [
+        "chart",
+        "research",
+        "availability",
+        "evaluation"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "request_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+#-]{0,127}$(?!\\n)",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "discriminator": {
+            "mapping": {
+              "availability": "#/$defs/AvailabilityDisplay",
+              "chart": "#/$defs/ChartDisplay",
+              "evaluation": "#/$defs/EvaluationDisplay",
+              "research": "#/$defs/ResearchDisplay"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ChartDisplay"
+            },
+            {
+              "$ref": "#/$defs/ResearchDisplay"
+            },
+            {
+              "$ref": "#/$defs/AvailabilityDisplay"
+            },
+            {
+              "$ref": "#/$defs/EvaluationDisplay"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Result"
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "refused",
+        "unavailable"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "subject": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlatformSubject"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "contract",
+    "request_id",
+    "operation",
+    "status",
+    "error",
+    "subject",
+    "integration",
+    "result",
+    "cache_control",
+    "authorizes"
+  ],
+  "title": "PlatformReadReply",
+  "type": "object"
+}

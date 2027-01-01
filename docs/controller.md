@@ -843,3 +843,10 @@ adapters. The #260 adapter must map each supported intent and operation to an in
 verifier's evidence and uncertainty, and issue receipts for the exact published claims. The offline mapping covers only
 an observation and a two-cell difference. Additional pattern conclusions need #264 and independent labels. A
 volatility surface needs approved coordinates and units. Review and capability decisions stay separate under #276.
+
+## Commercial platform read envelopes
+
+The versioned read boundary reuses the chart workflow and current scientific status. It projects cited
+research, capability states and scoped evaluation evidence through host-owned authority and read adapters.
+See the [integration handoff](../pilots/families/platform-read/README.md) for wire examples, exact product
+bindings, display rules and the installed-wheel rehearsal.
