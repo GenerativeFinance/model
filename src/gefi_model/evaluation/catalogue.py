@@ -91,8 +91,10 @@ class ReferenceEngine:
 class PinnedProduct:
     """The product's kernels under the names of this catalogue."""
 
-    def __init__(self, product: Path, edits: tuple[tuple[str, str, str], ...] = ()) -> None:
-        self._engine = ProductEngine(product, edits, KERNELS)
+    def __init__(
+        self, product: Path, edits: tuple[tuple[str, str, str], ...] = (), *, pinned: dict[str, str] | None = None
+    ) -> None:
+        self._engine = ProductEngine(product, edits, KERNELS if pinned is None else pinned)
         self.authority, self.digest = self._engine.authority, self._engine.digest
 
     def batch(self, requests: list[tuple[str, Json]]) -> list[Answer]:
