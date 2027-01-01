@@ -40,6 +40,7 @@ Role = Literal["support", "counterevidence", "alternative", "background"]
 Status = Literal["supported", "disputed", "abstained"]
 Mode = Literal["lexical", "entity", "graph"]
 Entities = Annotated[tuple[Identifier, ...], Field(max_length=16)]
+SourceIdentity = tuple[str, str, str]
 
 
 class EntityScope(Model):
@@ -202,7 +203,7 @@ def _scope_sources(passages: Iterable[Passage]) -> set[str]:
     return {pin.source_id for passage in passages for pin in (passage, *passage.parents)}
 
 
-def _pin(pin: SourcePin) -> tuple[str, str, str]:
+def _pin(pin: SourcePin | Revision) -> SourceIdentity:
     return pin.source_id, pin.revision, pin.sha256
 
 
@@ -269,14 +270,18 @@ class EconomicRetriever:
                 raise ResearchError("economic_passage_ambiguous", "duplicate description of one source line")
             identities.add(key)
             self._passages[passage.series].append(passage)
-        self._links: dict[tuple[str, str, str], dict[tuple[str, str, str], str]] = defaultdict(dict)
-        for edge in links if links is not None else self._legacy_links():
-            left, right = _pin(edge.source), _pin(edge.target)
+        self._links: dict[SourceIdentity, dict[SourceIdentity, str]] = defaultdict(dict)
+        reviewed = (
+            self._legacy_links()
+            if links is None
+            else ((_pin(link.source), _pin(link.target), link.known_at) for link in links)
+        )
+        for left, right, known_at in reviewed:
             for start, end in ((left, right), (right, left)):
-                prior = self._links[start].get(end, edge.known_at)
-                self._links[start][end] = min(prior, edge.known_at)
+                prior = self._links[start].get(end, known_at)
+                self._links[start][end] = min(prior, known_at)
 
-    def _legacy_links(self) -> Iterable[EconomicLink]:
+    def _legacy_links(self) -> Iterable[tuple[SourceIdentity, SourceIdentity, str]]:
         """Only inherit undated links where both document IDs name one unambiguous revision."""
         by_source: dict[str, list[Revision]] = defaultdict(list)
         endpoints = {endpoint for link in self.library.relations for endpoint in (link.source, link.target)}
@@ -287,11 +292,8 @@ class EconomicRetriever:
             left, right = by_source.get(link.source, []), by_source.get(link.target, [])
             if link.kind in ("contradicts", "supports", "extends") and len(left) == len(right) == 1:
                 first, second = left[0], right[0]
-                yield EconomicLink(
-                    source=SourcePin(source_id=first.source_id, revision=first.revision, sha256=first.sha256),
-                    target=SourcePin(source_id=second.source_id, revision=second.revision, sha256=second.sha256),
-                    known_at=max(first.known_at, second.known_at),
-                )
+                known = max(parse_timestamp(first.known_at), parse_timestamp(second.known_at))
+                yield _pin(first), _pin(second), format_timestamp(known)
 
     def retrieve(
         self,

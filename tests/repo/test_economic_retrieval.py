@@ -307,3 +307,12 @@ def test_withdrawal_of_an_unquoted_graph_seed_invalidates_the_result() -> None:
     found = search.retrieve(query, SCOPE, limit=2)
     assert found.evidence == ()
     assert "source_access_changed" in found.reasons
+
+
+def test_unrelated_legacy_document_ids_do_not_break_economic_retrieval() -> None:
+    revision, passage = source("selected", "Inflation increased with stronger demand.")
+    unrelated, _ = source("outside", "An unrelated archived publication.")
+    archive = replace(unrelated, source_id="Archive with spaces")
+    library = Library((revision, archive), (Relation("extends", archive.source_id, revision.source_id),))
+    report = EconomicRetriever(library, (passage,)).retrieve(cases()[0].question, SCOPE)
+    assert citations(report) == ["selected"]

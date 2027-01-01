@@ -323,9 +323,9 @@ zero unsupported causal verdicts.
 
 | Arm | Recall@5 | Exact citations | Complete questions | Counterevidence | Alternative mechanisms | Warm p50 / p95 (ms) | Median quote bytes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Lexical | 14/31 | 14/14 | 1/12 | 2/8 | 0/11 | 0.636 / 1.638 | 50.5 |
-| Entity | 20/31 | 20/20 | 1/12 | 8/8 | 0/11 | 0.893 / 2.575 | 88.5 |
-| Graph | 31/31 | 31/31 | 12/12 | 8/8 | 11/11 | 1.030 / 3.031 | 134.5 |
+| Lexical | 14/31 | 14/14 | 1/12 | 2/8 | 0/11 | 0.654 / 2.605 | 50.5 |
+| Entity | 20/31 | 20/20 | 1/12 | 8/8 | 0/11 | 0.793 / 3.072 | 88.5 |
+| Graph | 31/31 | 31/31 | 12/12 | 8/8 | 11/11 | 1.182 / 3.902 | 134.5 |
 
 Evidence completeness counts questions for which every expected citation was present. Counterevidence and alternative
 mechanisms are checked against separate development labels. Citation correctness checks the exact source digest,
