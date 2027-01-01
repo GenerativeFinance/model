@@ -128,6 +128,9 @@ To withdraw this tool, revert its commit. Nothing else depends on it.
 
 ## Tests
 
+The [independent review](independent-review.md) records the composed consent, recovery and protocol controls, plus
+bounded cohort and journal benchmarks.
+
 ```bash
 uv run pytest tests/isolation/test_study.py tests/isolation/test_assurance.py tests/isolation/test_overlap.py \
   tests/isolation/test_federation_rounds.py
