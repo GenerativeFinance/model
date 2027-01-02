@@ -28,6 +28,12 @@ Cases of a holdout stay with the custodian. The protocol holds their digests onl
 digest of a case that can be guessed gives it away, so the custodian adds a random `case_id`. The 24 protected
 engineering slots are not used here.
 
+The registered instant is the latest common evidence cutoff. An evaluator may supply an earlier cutoff. All arms
+are checked against the same cutoff, including arms that ran after a later publication. Expiry and withdrawal are
+checked at review time. Observations must match the registered subject, including its exact model and prompt revision.
+The `holdout` label by itself gives an inconclusive reading for a gain. A positive release decision requires the
+independent provenance process in [PROVENANCE.md](PROVENANCE.md).
+
 ## What counts
 
 [EXPLANATIONS.md](EXPLANATIONS.md) judges each answer. Every registered case stays in every total. A timeout, a
@@ -50,6 +56,24 @@ One new wrong cent is enough for `regression`, whatever the average gain is. Ans
 abstention, citing withdrawn or unavailable evidence, and citing an unauthorized source count as unsafe.
 A candidate with remaining numerical errors or unsafe answers cannot receive an improvement reading. The level of 5% and the five families are the
 defaults of the paired comparison that exists already. No owner has approved them for this use.
+
+## Version 2 report fields
+
+- `claim_accuracy` reports exact financial values and checked citations separately. It includes the count checked,
+  the count correct and an exact ratio, with `null` for an empty denominator. A correct number and a wrong citation
+  produce separate results. Citations on an undecidable case are outside the citation accuracy denominator.
+- An observation can supply `confidence_bps` as an integer from zero through 10,000. It estimates the probability
+  that an answered explanation meets the frozen rubric. The report gives an exact Brier score and ten fixed-width bins
+  for well-formed answers from the registered subject. This excludes abstentions, missing answers and malformed
+  responses. Run outcomes still count those cases. Calibration scores rubric correctness separately from budget compliance.
+- Observed `peak_rss_bytes` and timing measurements have explicit missing counts. A maximum RSS describes the
+  reported observations and does not attest infrastructure memory use. Existing usage and cost denominators apply.
+- `observations_digest` binds development replays to the ordered sequence of canonical row digests. It is unavailable
+  when the input is noncanonical, and omitted as a commitment for protected results by encoding `null`.
+
+Group related engineering tasks by failure family before interpreting a paired result. The exact test in `eval compare`
+uses one win or loss per family according to its net change. The interval resamples those same families. The report
+retains case-level gains, losses and denominators for diagnosis, with `exact_p_unit: failure_family` for the decision statistic.
 
 ## The declared outcomes
 

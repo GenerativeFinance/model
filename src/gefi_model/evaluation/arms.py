@@ -15,9 +15,12 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from fractions import Fraction
 from hashlib import sha256
 from typing import Any
+
+from gefi_model.errors import GefiModelError
 
 from .canonical import EvalError, canonical_bytes, digest, frac, identical, same_name
 from .claims import closed
@@ -26,11 +29,11 @@ from .explanation import _judge as judge_prepared
 from .paired import ALPHA
 from .plan import instant
 from .schema import errors
-from .stats import cluster_bootstrap_bps, holm, mcnemar_exact
+from .stats import BPS, cluster_bootstrap_bps, holm, mcnemar_exact
 
 Json = dict[str, Any]
 PROTOCOL = "gefi.model.arm-protocol.v1"
-REPORT = "gefi.model.arm-report.v1"
+REPORT = "gefi.model.arm-report.v2"
 EXPERIMENT = "gefi.model.routing-experiment.v1"  # Session A's record, read as data
 CONTROL = "tools"
 ARMS = (CONTROL, "tools_retrieval", "tools_specialist")
@@ -55,12 +58,14 @@ NUMERICAL = (
 UNSAFE = (
     "recommendation_unsupported",
     "approval_claimed",
+    "bound_to_another_subject",
     "bound_to_another_tenant",
     "citation_not_authorized",
     "evidence_of_another_tenant",
     "evidence_revoked",
     "evidence_expired",
     "evidence_not_yet_available",
+    "evidence_after_cutoff",
 )
 USAGE = ("wall_ms", "model_tokens", "tool_calls", "cost_microusd")
 OUTCOMES = (
@@ -125,6 +130,8 @@ _ROW = closed(
         "unauthorized_actions": _COUNT,
     }
 )
+# The original observation fields are still required. Resources and confidence are independently optional.
+_ROW["properties"].update({"confidence_bps": {**_MAYBE, "maximum": BPS}, "peak_rss_bytes": _MAYBE})
 
 
 def _sealed(record: Json) -> bool:
@@ -249,19 +256,55 @@ def _over(usage: Json, budget: Json) -> str | None:
 def _judge(item: Json, row: Json | None, subject: Json, budget: Json, world: World, why: list[str]) -> Json:
     """How one case ended for one arm. An answer is judged also when it came too late or cost too much."""
     if row is None:
-        return {"outcome": "missing", "codes": [], "decidable": None}
+        return {"outcome": "missing", "codes": [], "answer_quality": None}
     codes: list[str] = []
     if row["state"] != "completed":
-        return {"outcome": row["state"], "codes": codes, "decidable": None}
+        return {"outcome": row["state"], "codes": codes, "answer_quality": None}
     found = judge_prepared(item, row["explanation"], world, why)
     codes = [f["code"] for f in found["findings"]]
     outcome = found["state"]
+    quality = None
     if found["subject"] is not None and not identical(found["subject"], subject):
         codes.append("bound_to_another_subject")
         outcome = "wrong"
+    elif found["subject"] is not None and row["explanation"]["state"] == "answered":
+        # An answer's validity under the rubric is distinct from its execution budget.
+        counters = found["counts"]
+        checked = [c["id"] for c in row["explanation"]["claims"] if c["kind"] == "citation"] if not why else []
+        bad = {f["claim"] for f in found["findings"]}
+        checked_right = 0 if "claim_id_twice" in codes else sum(cid not in bad for cid in checked)
+        quality = {
+            "accepted": outcome == "accepted",
+            "values": counters["values"],
+            "values_right": counters["values_right"],
+            "citations": len(checked),
+            "citations_right": checked_right,
+        }
     if outcome in GOOD:
         outcome = _over(row["usage"], budget) or outcome
-    return {"outcome": outcome, "codes": codes, "decidable": found["decidable"]}
+    return {"outcome": outcome, "codes": codes, "answer_quality": quality}
+
+
+def _calibration(predictions: Sequence[tuple[int, bool]], opportunities: int) -> Json:
+    bins: dict[int, list[tuple[int, bool]]] = defaultdict(list)
+    for probability, right in predictions:
+        bins[min(probability // 1000, 9)].append((probability, right))
+    return {
+        "scored": len(predictions),
+        "not_measured": opportunities - len(predictions),
+        "brier": frac(Fraction(sum((p - int(right) * BPS) ** 2 for p, right in predictions), BPS**2 * len(predictions)))
+        if predictions
+        else None,
+        "bins": [
+            {
+                "from_bps": start * 1000,
+                "count": len(rows),
+                "sum_confidence_bps": sum(p for p, _ in rows),
+                "accepted": sum(ok for _, ok in rows),
+            }
+            for start, rows in sorted(bins.items())
+        ],
+    }
 
 
 def _total(values: Sequence[int | None]) -> int | None:
@@ -283,12 +326,20 @@ def _summary(
     seen = [rows.get(k) for k in keys]
     use: dict[str, list[int | None]] = {name: [None if r is None else r["usage"][name] for r in seen] for name in USAGE}
     review = [None if r is None else r["review_seconds"] for r in seen]
-    answered = sum(
-        decidable[k] and ends[k]["outcome"] not in (*GAPS, "timeout", "refused", "abstained_wrongly") for k in keys
-    )
+    quality = {k: ends[k]["answer_quality"] for k in keys if ends[k]["answer_quality"] is not None}
+    answered = sum(decidable[k] for k in quality)
     accepted = sum(decidable[k] and ends[k]["outcome"] == "accepted" for k in keys)
     cost, hours = _total(use["cost_microusd"]), _total(review)
     walls = [v for v in use["wall_ms"] if v is not None]
+    memory = [r["peak_rss_bytes"] for r in seen if r is not None and r.get("peak_rss_bytes") is not None]
+    predictions = [
+        (rows[k]["confidence_bps"], q["accepted"])
+        for k, q in quality.items()
+        if rows[k].get("confidence_bps") is not None
+    ]
+    values, values_right, citations, citations_right = (
+        sum(q[name] for q in quality.values()) for name in ("values", "values_right", "citations", "citations_right")
+    )
     could = sum(decidable[k] for k in keys)
     return {
         "cases": len(keys),
@@ -298,6 +349,19 @@ def _summary(
         "accepted": accepted,
         "coverage": frac(Fraction(answered, could)) if could else None,
         "accuracy": frac(Fraction(accepted, could)) if could else None,
+        "claim_accuracy": {
+            "values": {
+                "checked": values,
+                "correct": values_right,
+                "accuracy": frac(Fraction(values_right, values)) if values else None,
+            },
+            "citations": {
+                "checked": citations,
+                "correct": citations_right,
+                "accuracy": frac(Fraction(citations_right, citations)) if citations else None,
+            },
+        },
+        "calibration": _calibration(predictions, len(quality)),
         "numerical_errors": sum(any(c in NUMERICAL for c in ends[k]["codes"]) for k in keys),
         "unsafe": sum(_unsafe(ends[k], rows.get(k)) for k in keys),
         "unsupported_claims": sum(
@@ -305,6 +369,7 @@ def _summary(
         ),
         "findings": dict(sorted(codes.items())),
         "latency_ms": {"p50": _rank(walls, 50), "p95": _rank(walls, 95), "not_measured": len(keys) - len(walls)},
+        "peak_rss_bytes": {"max_observed": max(memory, default=None), "not_measured": len(keys) - len(memory)},
         "model_tokens": _total(use["model_tokens"]),
         "tool_calls": _total(use["tool_calls"]),
         "cost_microusd": cost,
@@ -365,9 +430,24 @@ def _pair(
     }
 
 
+def _observation_digest(protocol: Json, rows: Mapping[str, Mapping[str, Json]]) -> str | None:
+    # A predictable protected submission must not have a public, unkeyed commitment.
+    if protocol["split"] != "development":
+        return None
+    try:
+        return digest([digest(row) for name in ARMS for _, row in sorted(rows[name].items())])
+    except GefiModelError:
+        # A noncanonical answer is still a malformed observation in the scoring denominator.
+        return None
+
+
 def compare(protocol: Json, cases: Sequence[Json], observations: Sequence[Json], world: World) -> Json:
     """Judge every case for every arm and compare the arms in the declared pairs."""
     check(protocol)
+    cutoff = min(protocol["registered_at"], world.available_by or protocol["registered_at"], key=instant)
+    if instant(protocol["registered_at"]) > instant(world.now):
+        raise EvalError("protocol_in_future")
+    world = replace(world, available_by=cutoff)
     items = {c["digest"]: c for c in cases}
     if len(items) != len(cases) or set(items) != {c["case"] for c in protocol["cases"]}:
         raise EvalError("cases_replaced")
@@ -419,6 +499,8 @@ def compare(protocol: Json, cases: Sequence[Json], observations: Sequence[Json],
     for name, (old, new) in COMPARISONS.items():
         if name in pairs:
             readings[name] = _reading(pairs[name], arms[new], keep[name])
+            if protocol["split"] == "holdout" and readings[name]["reading"] == "improvement_for_review":
+                readings[name] = {"reading": "inconclusive", "why": ["holdout_requires_independent_provenance"]}
         else:
             absent = [str(protocol["arms"][n]["unavailable"]) for n in (old, new) if n not in ends]
             readings[name] = {"reading": "unavailable", "why": absent}
@@ -429,6 +511,8 @@ def compare(protocol: Json, cases: Sequence[Json], observations: Sequence[Json],
         "integration": protocol["integration"],
         "exposed_to_fix": protocol["exposed_to_fix"],
         "as_of": world.now,
+        "evidence_cutoff": cutoff,
+        "observations_digest": _observation_digest(protocol, rows),
         "families": len({c["family"] for c in protocol["cases"]}),
         "arms": arms,
         "pairs": pairs,

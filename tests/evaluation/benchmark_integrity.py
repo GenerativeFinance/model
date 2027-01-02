@@ -117,10 +117,18 @@ def measure(mode: str, size: int) -> Json:
             "failures": dict(Counter(reason for row in score["verdicts"] for reason in row["reasons"])),
             "simulated_cost": score["usage_per_accepted"]["cost_microusd"],
         }
-    elif mode == "arms":
+    elif mode in ("arms", "diagnostics"):
         cases, origins, world, whole = arms_examples.material(variants=size // 100, families=100)
         plan = arms_examples.protocol(cases, origins)
         rows = arms_examples.observe(cases, whole)
+        if mode == "diagnostics":
+            for index, row in enumerate(arms_examples.of(rows, "tools_specialist")):
+                # The invented confidence estimates exercise calibration, including its missing denominator.
+                if index % 5:
+                    row["confidence_bps"] = 7500
+                if index % 10 == 1:
+                    quote = next(claim for claim in row["explanation"]["claims"] if claim["kind"] == "citation")
+                    quote["quote"] = "An unrelated sentence."
         before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         started = time.perf_counter()
         compared = arms.compare(plan, cases, rows, world)

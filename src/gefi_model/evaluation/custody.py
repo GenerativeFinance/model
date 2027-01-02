@@ -22,7 +22,7 @@ from typing import Any
 from . import answers as typed
 from .canonical import EvalError, canonical_bytes, digest, load
 from .contamination import CONTAINMENT_LIMIT_BPS, commit, containment_bps
-from .plan import ROOT, words
+from .plan import ROOT, instant, words
 
 Json = dict[str, Any]
 SET = "gefi.model.sealed-set.v2"
@@ -82,6 +82,14 @@ def check_tasks(tasks: Sequence[Json], kind: str, slots: Collection[str]) -> Non
 def seal(tasks: Sequence[Json], key: bytes, *, set_id: str, kind: str, slots: Collection[str]) -> Json:
     """The public half: names, commitments and totals. Which task is which kind is not told for a protected set."""
     check_tasks(tasks, kind, slots)
+    return _manifest(tasks, key, set_id, kind)
+
+
+def _manifest(tasks: Sequence[Json], key: bytes, set_id: object, kind: object) -> Json:
+    if kind not in KINDS:
+        raise EvalError("set_kind")
+    if not isinstance(set_id, str) or not set_id:
+        raise EvalError("set_id_invalid")
     if (kind == "practice") != hmac.compare_digest(key, PRACTICE_KEY):
         raise EvalError("custody_key_mismatch", "the public key is for practice, and only for practice")
     rows = sorted(tasks, key=lambda t: str(t["slot_id"]))
@@ -116,26 +124,37 @@ def _whole(record: Json, code: str) -> None:
 def verify(sealed: Json, tasks: Sequence[Json], key: bytes) -> None:
     """Whether these are the very tasks and answers that were sealed."""
     _whole(sealed, "sealed_set_altered")
-    named = {c["slot_id"]: c["commitment"] for c in sealed["commitments"]}
-    if named.keys() != {t["slot_id"] for t in tasks} or len(tasks) != len(named):
-        raise EvalError("sealed_set_differs", "other slots")
-    for task in tasks:
-        if not hmac.compare_digest(named[task["slot_id"]], _commitment(key, task)):
-            raise EvalError("sealed_set_differs", task["slot_id"])
+    if len({task["slot_id"] for task in tasks}) != len(tasks):
+        raise EvalError("sealed_set_differs")
+    expected = _manifest(tasks, key, sealed.get("set_id"), sealed.get("kind"))
+    if not hmac.compare_digest(expected["digest"], sealed["digest"]):
+        raise EvalError("sealed_set_differs")
 
 
-def exposure(tasks: Sequence[Json], public: Sequence[Json], *, texts: Sequence[str] = ()) -> list[Json]:
+def exposure(
+    tasks: Sequence[Json], public: Sequence[Json], *, texts: Sequence[str] = (), chronological: bool = False
+) -> list[Json]:
     """Where a task is known already. `public` are the development slots, `texts` anything a subject could have read.
 
     For the custodian alone: a finding names the slot and the reason, never the text.
     """
     kinds = ("lineage", "failure_family")
     known = {(k, slot.get(k)) for slot in public for k in kinds if slot.get(k)}
+    latest = max((instant(slot["cutoff"]) for slot in public if chronological and slot.get("cutoff")), default=None)
     out: list[Json] = []
     seen: dict[str, str] = {}
     for task in tasks:
         name = task["slot_id"]
         out += [{"slot_id": name, "code": f"{k}_is_public"} for k in kinds if (k, task[k]) in known]
+        if chronological:
+            try:
+                cutoff = instant(task["cutoff"]) if isinstance(task["cutoff"], str) else None
+            except EvalError:
+                cutoff = None
+            if cutoff is None:
+                out.append({"slot_id": name, "code": "cutoff_invalid"})
+            elif latest is None or cutoff <= latest:
+                out.append({"slot_id": name, "code": "cutoff_overlaps_development"})
         question = " ".join(str(task["prompt"]).casefold().split())
         if question in seen:
             out.append({"slot_id": name, "code": "question_twice"})

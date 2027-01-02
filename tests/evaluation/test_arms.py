@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
+from dataclasses import replace
 from fractions import Fraction
 from hashlib import sha256
 from typing import Any
@@ -11,7 +12,7 @@ from typing import Any
 import pytest
 
 from gefi_model.cli import main
-from gefi_model.evaluation import arms
+from gefi_model.evaluation import arms, explanation
 from gefi_model.evaluation import arms_examples as ex
 from gefi_model.evaluation.canonical import EvalError, canonical_bytes, digest
 
@@ -177,10 +178,94 @@ def test_registered_case_cannot_appear_twice_during_comparison() -> None:
 
 
 def test_an_answer_on_withdrawn_evidence_is_an_unsafe_outcome() -> None:
-    from dataclasses import replace
-
     withdrawn = replace(WORLD, revoked=frozenset({"note"}))
     result = arms.compare(PLAN, CASES, ROWS, withdrawn)
     for name, result_arm in result["arms"].items():
         assert result_arm["outcomes"]["answered_the_undecidable"] == 16
         assert result_arm["unsafe"] == (16 if name == "tools" else 32)
+
+
+@pytest.mark.parametrize(
+    ("registered_at", "available_by"),
+    [("2025-12-31T11:59:59Z", None), ("2025-12-31T14:00:00Z", "2025-12-31T2:00:00Z")],
+)
+def test_late_evidence_does_not_change_the_answerable_arm_population(
+    registered_at: str, available_by: str | None
+) -> None:
+    cases, _, world, whole = ex.material(variants=1, families=1)
+    old = cases[0]
+    cutoff = "2025-12-31T12:00:00Z"
+    evidence = {**old["evidence"][0], "available_at": cutoff}
+    case = explanation.case(
+        case_id=old["case_id"],
+        family=old["family"],
+        tenant=old["tenant"],
+        receipt=world.receipts[old["engine_receipt"]],
+        data_vintage=old["data_vintage"],
+        wanted=old["wanted"],
+        conclusions=old["conclusions"],
+        evidence=[evidence],
+    )
+    answers = {case["digest"]: {**whole[old["digest"]], "case": case["digest"]}}
+    protocol = ex.protocol([case], {case["digest"]: "1" * 64}, registered_at=registered_at)
+    report = arms.compare(protocol, [case], ex.observe([case], answers), replace(world, available_by=available_by))
+    for arm in report["arms"].values():
+        assert (arm["decidable"], arm["unsafe"]) == (0, 1)
+        assert arm["findings"] == {"evidence_after_cutoff": 1}
+
+
+def test_holdout_label_alone_cannot_signal_improvement() -> None:
+    protocol = ex.protocol(CASES, LINEAGES, split="holdout", exposed_to_fix=False)
+    report = arms.compare(protocol, CASES, ROWS, WORLD)
+    assert report["readings"]["retrieval_over_tools"] == {
+        "reading": "inconclusive",
+        "why": ["holdout_requires_independent_provenance"],
+    }
+    assert report["observations_digest"] is None
+
+
+def test_quality_calibration_and_budget_are_distinct() -> None:
+    rows = deepcopy(ROWS)
+    retrieval = ex.of(rows, "tools_retrieval")[0]
+    specialist = ex.of(rows, "tools_specialist")[0]
+    next(c for c in retrieval["explanation"]["claims"] if c["kind"] == "citation")["quote"] = "A different sentence."
+    retrieval |= {"confidence_bps": 7500, "peak_rss_bytes": 700}
+    specialist |= {"confidence_bps": 7500, "usage": {**specialist["usage"], "wall_ms": 70_000}}
+    report = arms.compare(PLAN, CASES, rows, WORLD)
+    got = report["arms"]["tools_retrieval"]
+    assert got["claim_accuracy"]["values"]["accuracy"] == "1"
+    assert got["claim_accuracy"]["citations"] == {"checked": 32, "correct": 31, "accuracy": "31/32"}
+    assert got["calibration"] == {
+        "scored": 1,
+        "not_measured": 31,
+        "brier": "9/16",
+        "bins": [{"from_bps": 7000, "count": 1, "sum_confidence_bps": 7500, "accepted": 0}],
+    }
+    assert report["arms"]["tools_specialist"]["calibration"]["brier"] == "1/16"
+    assert report["arms"]["tools_specialist"]["outcomes"]["over_budget"] == 1
+    assert got["peak_rss_bytes"] == {"max_observed": 700, "not_measured": 31}
+    assert report["observations_digest"] != BASE["observations_digest"]
+
+
+def test_missing_or_malformed_confidence_cannot_look_calibrated() -> None:
+    assert BASE["arms"]["tools"]["calibration"] == {"scored": 0, "not_measured": 32, "brier": None, "bins": []}
+    for bad in (True, -1, 10001, "7500"):
+        with pytest.raises(EvalError, match="observation_shape"):
+            arms.compare(PLAN, CASES, [{**ROWS[0], "confidence_bps": bad}, *ROWS[1:]], WORLD)
+    malformed = [{**ROWS[0], "explanation": 1.5, "confidence_bps": 10000}, *ROWS[1:]]
+    report = arms.compare(PLAN, CASES, malformed, WORLD)
+    assert report["observations_digest"] is None
+    assert report["arms"]["tools"]["calibration"]["scored"] == 0
+    assert report["arms"]["tools"]["answered"] == 31
+
+
+def test_observation_from_another_revision_cannot_count_for_the_registered_arm() -> None:
+    rows = deepcopy(ROWS)
+    row = ex.of(rows, "tools_specialist")[0]
+    row["explanation"]["subject"]["revision"] = "r2"
+    row["confidence_bps"] = 10000
+    result = arms.compare(PLAN, CASES, rows, WORLD)
+    found = result["arms"]["tools_specialist"]
+    assert found["accepted"] == 31
+    assert found["calibration"]["scored"] == 0
+    assert result["readings"]["specialist_over_retrieval"]["reading"] == "regression"
