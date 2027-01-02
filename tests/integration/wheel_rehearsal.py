@@ -99,6 +99,9 @@ def check_evidence(answer: dict[str, Any], task: dict[str, Any], run: dict[str, 
         and citation["digest"] == digest(note["text"]) == task["evidence"][0]["digest"]
         and citation["quote"] == note["text"][citation["start"]:citation["end"]]
         and receipt["input_digest"] == digest(runway_input(fixture)) == steps["calculation"]["input"]
+        and steps["rights"]["request"] == receipt["input_digest"]
+        and len(steps["calculation"]["calculation_oracle"]) == 64
+        and len(steps["calculation"]["verified_financial_output"]) == 64
         and explanation["tenant"] == task["scope"]["tenant"] == note["tenant"]
         and receipt["version"] == explanation["engine_version"] == "runway-1.0.0"
         and receipt["operation"] == explanation["operation"] == "GF-M38/runway"
@@ -165,6 +168,7 @@ def adverse(program: str, config: Path, fixture: dict[str, Any], receipt: str) -
 def once(program: str, folder: Path, fixture: dict[str, Any], *, with_adverse: bool) -> dict[str, Any]:
     config, task, answer = folder / "c.toml", folder / "task.json", folder / "answer.json"
     times, subject = folder / "times.json", folder / "subject.json"
+    summary = folder / "runway.txt"
     config.write_text(f'state_dir = "{folder / "state"}"\noperators = ["operator-1"]\n')
     requested = call(program, config, "specialist-rehearsal", "example", "run-1")
     task.write_text(json.dumps(requested))
@@ -190,7 +194,7 @@ def once(program: str, folder: Path, fixture: dict[str, Any], *, with_adverse: b
     grant = call(program, config, "specialist-rehearsal", "authorize", str(task), "--operator", "operator-1")["grant"]
     began = time.perf_counter()
     done = call(program, config, *run, "--backend", "fixture", "--grant", grant,
-                "--answer", str(answer), "--timings", str(times))  # fmt: skip
+                "--answer", str(answer), "--timings", str(times), "--summary", str(summary))  # fmt: skip
     fresh_ms = round((time.perf_counter() - began) * 1000)
     began = time.perf_counter()
     again = call(program, config, *run, "--backend", "fixture")
@@ -200,6 +204,8 @@ def once(program: str, folder: Path, fixture: dict[str, Any], *, with_adverse: b
         and again["repeated"]
         and again["record_digest"] == done["record_digest"]
         and not again["answer_written"]
+        and done["summary_written"]
+        and not again["summary_written"]
         and again["starts"] == done["starts"] == 1
         and not again["measured"]["stage_ms"]
         and done["run"]["outcome"] == "explained"
@@ -219,6 +225,11 @@ def once(program: str, folder: Path, fixture: dict[str, Any], *, with_adverse: b
     check_amount(private["calculation"]["answer"]["projection"])
     check_evidence(private, requested, done["run"], fixture)
     receipt = private["calculation"]["digest"]
+    note = summary.read_text()
+    verify(
+        summary.stat().st_mode & 0o777 == 0o600 and receipt in note and "USD -2200.00" in note,
+        "the private analyst summary lost its permissions, receipt or verified closing amount",
+    )
     negative = adverse(program, config, fixture, receipt) if with_adverse else {}
     began = time.perf_counter()
     # These are the wheel's own synthetic candidates. The pilot sandbox is a separate host prerequisite.
