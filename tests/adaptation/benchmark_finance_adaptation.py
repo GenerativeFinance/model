@@ -90,6 +90,25 @@ def handoff(paths: list[Path]) -> dict[str, Any]:
     assert regimes["qualifies"] == "nothing"
     assert forecasts["qualification"] == "unavailable"
     assert patterns["qualifies"] == "nothing"
+    regime_report = regimes["report"]
+    regime_receipt = regime_report["research_receipt"]
+    if (
+        digest(regime_report) != regimes["evidence_sha256"]
+        or regime_receipt["format"] != "gefi.model.regime-research-receipt.v1"
+        or regime_receipt["enabled"] is not False
+        or regime_receipt["registry_status"] != "unavailable"
+        or any(
+            regime_receipt[field] != regime_report[field]
+            for field in ("dataset_sha256", "study_sha256", "predictions_sha256", "label_sources")
+        )
+    ):
+        raise ValueError("regime research receipt does not match the disabled study")
+    trials = regime_receipt["trials"]
+    if not trials or any(
+        digest({key: value for key, value in trial.items() if key != "artifact_sha256"}) != trial["artifact_sha256"]
+        for trial in trials
+    ):
+        raise ValueError("regime fold artifact digest mismatch")
     cells = forecasts["evaluation"]["cells"]
     late = [row for row in cells if row["horizon"] == "late" and row["vintage"] == "first_release"]
     scopes = {(c["economy"], c["cycle"], c["target"]) for c in late}
@@ -111,7 +130,11 @@ def handoff(paths: list[Path]) -> dict[str, Any]:
             "shifted_brier_improvements": shifted["forecast_status"]["positive_fixture_interval"],
             "shifted_economic_improvements": shifted["economic_status"].get("positive_fixture_interval", 0),
         },
-        "regimes": {"evidence": regimes["evidence_sha256"], "disposition": regimes["report"]["disposition"]},
+        "regimes": {
+            "evidence": regimes["evidence_sha256"],
+            "disposition": regime_report["disposition"],
+            "verified_fold_artifacts": len(trials),
+        },
         "forecasts": {
             "report": digest(forecasts),
             "late_groups": len(scopes),

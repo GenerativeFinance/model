@@ -66,6 +66,8 @@ to propose that experiment. No adapter was fitted and no runtime capability is q
 The read-only GF-M71 product evaluator has the same blob `8f752e0f36287c570d6ec2fa98bac5bff3c0d125` at
 `cc38353703a7134e98afc50ff41cb3a9e31203db` and product main `f12a5ee394c9de6ccee896e7d6b2ba2d35013789`.
 It distinguishes training-fit and outer-fold results. [Product evaluator](https://github.com/GenerativeFinance/gefi/blob/f12a5ee394c9de6ccee896e7d6b2ba2d35013789/platform/services/quant-engine/gefi_quant/boosted_alpha_evaluation.py#L1-L45)
+The 23 product alpha and outer-evaluation tests passed at the model repository's pinned GeFi revision
+`a81d26931d59006789e1157a0260df00c39da205`, whose evaluator has the same blob.
 
 ## Replay
 
@@ -91,6 +93,8 @@ These are costs of the local diagnostics and registry rehearsal.
 
 The 1,000-case development replay ran independently at Session 05 head
 `69d8f0aec7a6f96bb5f166da857b4fa6f89de5ce`. Sessions 10 and 11 supplied their recorded merged replays.
+The handoff rehashed both Session 11 fold artifacts and rejected an altered training boundary even with an updated
+outer report hash.
 Session 14 supplied the v2 panel from its draft head. The evidence register distinguishes all four source
 revisions and their mock results. [Session 05](https://github.com/GenerativeFinance/model/pull/350) ·
 [Session 10](https://github.com/GenerativeFinance/model/pull/355) ·

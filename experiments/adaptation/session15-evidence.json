@@ -31,7 +31,8 @@
     },
     "regimes": {
       "evidence": "3e275f0c74440b9281788e4173c938e43ca8001938c11a26f5ed5178cdb6cc06",
-      "disposition": "keep_control_candidate_disabled"
+      "disposition": "keep_control_candidate_disabled",
+      "verified_fold_artifacts": 2
     },
     "forecasts": {
       "report": "cbcf508e6c189ed9471e29557fc6c4aee93cf813f2d97376b2bfa556ea641440",
