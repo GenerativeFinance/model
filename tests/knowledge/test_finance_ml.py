@@ -305,3 +305,96 @@ def test_changed_methodology_and_substituted_limits_hold_identical_data() -> Non
         )  # fmt: skip
         assert {"methodology_changed", "portfolio_limits_not_registered"} <= set(refusal.reasons)
         assert all(domain.proposed == "deterministic_lookup" for domain in refusal.portfolio.domains)
+
+
+@pytest.mark.parametrize(
+    ("case", "reason"),
+    [
+        ("ok", None),
+        ("substituted", "review_artifact_digest_mismatch"),
+        ("truncated", "review_artifact_size_mismatch"),
+        ("appended", "review_artifact_size_mismatch"),
+        ("missing", "review_artifact_unavailable"),
+        ("read_error", "review_artifact_unavailable"),
+        ("oversized_reference", "review_artifact_limit"),
+        ("wrong_review", "review_artifact_mismatch"),
+        ("withdrawn", "training_rights_denied"),
+    ],
+)
+def test_review_reopens_only_bound_artifacts_and_rechecks_rights(case: str, reason: str | None) -> None:
+    from io import BytesIO
+
+    from gefi_model.adaptation.finance_registry import MAX_REVIEW_ARTIFACT_BYTES
+    from gefi_model.canonical import canonical_bytes
+
+    dataset, guard, values = corpus()
+    clock = Clock()
+    reader = Owner(clock)
+    base_blob, model_blob = canonical_bytes("control-artifact"), canonical_bytes("threshold:5")
+    blobs = {H("control-artifact"): base_blob, H("threshold:5"): model_blob}
+    seen: list[str] = []
+    design = trial(dataset)
+    outcomes = tuple(
+        item.model_copy(
+            update={
+                "artifact_bytes": (
+                    MAX_REVIEW_ARTIFACT_BYTES + 1
+                    if case == "oversized_reference" and item.artifact == H("threshold:5")
+                    else len(blobs[item.artifact])
+                )
+            }
+        )
+        if item.artifact
+        else item
+        for item in attempts(dataset, values)
+    )
+    contender = candidate("small_classifier")
+    assert dataset.custody_commitment is not None
+
+    with FinanceRegistry(":memory:", clock=clock) as book:
+        name = book.register(ACCESS, dataset, design)
+        finish(book, name, guard, reader, outcomes)
+        review = Review(
+            dataset=design.dataset, plan=name, custody=dataset.custody_commitment,
+            control_artifact=H("control-artifact"),
+            candidate_artifact=H("other") if case == "wrong_review" else H("threshold:5"),
+            baseline=digest(BASELINE.to_wire()), candidate=digest(contender.to_wire()),
+            attempts=digest([row.to_wire() for row in sorted(outcomes, key=lambda row: row.configuration)]),
+            reviewer="outsider", evaluated_at=NOW, expires_at="2026-03-20T00:00:00Z",
+        )  # fmt: skip
+
+        def open_artifact(access: Access, trial_id: str, artifact: str) -> BytesIO | None:
+            assert (access, trial_id) == (ACCESS, name)
+            seen.append(artifact)
+            content = blobs[artifact]
+            if artifact == H("threshold:5"):
+                if case == "substituted":
+                    content = b"x" * len(content)
+                elif case == "truncated":
+                    content = content[:-1]
+                elif case == "appended":
+                    content += b"x"
+                elif case == "missing":
+                    return None
+                elif case == "read_error":
+                    raise OSError("private provider failure")
+                elif case == "withdrawn":
+                    reader.revoked.add("plain-raw")
+            return BytesIO(content)
+
+        decision = book.decide(
+            ACCESS, name, read=reader, guard=guard, baseline=BASELINE, candidate=contender, limits=LIMITS,
+            read_review=lambda _: review, read_artifact=open_artifact,
+        )  # fmt: skip
+        assert decision.outcome == "no_go"
+        assert not decision.effective
+        if reason is None:
+            assert not any(code.startswith("review_artifact_") for code in decision.reasons)
+        else:
+            assert reason in decision.reasons
+        if case == "wrong_review":
+            assert seen == []
+        elif case == "oversized_reference":
+            assert seen == [H("control-artifact")]
+        else:
+            assert set(seen) == set(blobs)

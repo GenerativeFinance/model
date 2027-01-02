@@ -108,7 +108,10 @@ def _complete(plan: ExperimentPlan, results: tuple[PairedResult, ...]) -> bool:
 
 def _explained(plan: ExperimentPlan, residuals: tuple[ResidualFamily, ...] | None) -> bool:
     """Every family of the plan, with every task accounted for."""
-    if residuals is None or any(r.unmeasured or r.unavailable or r.plan_digest != plan.digest() for r in residuals):
+    if residuals is None:
+        return False
+    identity = plan.digest()
+    if any(r.unmeasured or r.unavailable or r.plan_digest != identity for r in residuals):
         return False
     return sorted((r.family, r.tasks) for r in residuals) == sorted(Counter(t.family for t in plan.tasks).items())
 

@@ -28,7 +28,7 @@ MAX_RESAMPLES = 100_000
 Outcome = Literal["passed", "failed", "unavailable"]
 _COMPONENTS = (
     *("model", "tokenizer_digest", "code_sha", "prompt_digest", "repository_index_digest", "knowledge_digest"),
-    *("trained_weights_digest", "adapter_digest"),
+    *("trained_weights_digest", "adapter_digest", "calibration_digest"),
 )
 
 
@@ -219,6 +219,7 @@ def residuals(
     families: dict[str, list[TaskRef]] = defaultdict(list)
     for task in plan.tasks:
         families[task.family].append(task)
+    plan_digest = plan.digest()
     out = []
     for family, tasks in sorted(families.items()):
         count: Counter[str] = Counter()
@@ -227,7 +228,7 @@ def residuals(
         failures = len(tasks) - count["passed"] - count["unavailable"]
         out.append(
             ResidualFamily(
-                plan_digest=plan.digest(),
+                plan_digest=plan_digest,
                 family=family,
                 tasks=len(tasks),
                 failures=failures,

@@ -181,3 +181,11 @@ retired all 92 packages in both runs. These are elapsed times on a shared host r
 To undo the package changes, revert the implementation. Packages remain process-local and require no storage migration.
 
 When a model is chosen, this card must also state its intended use, languages, known failures, licence and data sources.
+
+## Session 15 financial adaptation
+
+No finance adapter artifact is registered for release. Intended research use is supervised comparison against a frozen
+deterministic control after independently verified residual errors. Trial records require pinned inputs, explicit training
+rights, separate custody, finite resource ceilings and verification of the private artifact bytes. Prompt, retrieval,
+classification, numerical interpretation and tool-use failures have different review paths. The current mock studies
+keep all learned candidates disabled. [Decision register and replay](../src/gefi_model/adaptation/finance-adaptation.md)
