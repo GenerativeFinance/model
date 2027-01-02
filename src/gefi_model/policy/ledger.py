@@ -374,6 +374,24 @@ class Ledger:
             finally:
                 conn.execute("COMMIT")
 
+    @contextmanager
+    def finalizing_run(self, grant_digest: str, not_after: int | None) -> Iterator[Callable[[], None]]:
+        """Hold authority stable while the run journal seals a result, and check time before it commits."""
+        with _naming_damage(), self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            tx = Transaction(conn, "finish_run", None)
+            try:
+                if self._tick(conn, tx, False):
+                    raise Denied("clock_moved_backwards")
+                if conn.execute("SELECT halted FROM control").fetchone()[0]:
+                    raise Denied("emergency_halt")
+                tx.live_grant(grant_digest, record=False)
+                if not_after is not None:
+                    tx.limit_until(not_after, "grant_expired")
+                yield lambda: self._finish_decision(tx)
+            finally:
+                conn.execute("COMMIT")
+
     def _poll(self, grant_digests: tuple[str, ...]) -> tuple[str | None, bool]:
         """The reason to stop, and whether the file does not know yet how late it is."""
         with self.connect() as conn:

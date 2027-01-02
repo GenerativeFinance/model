@@ -70,7 +70,7 @@ class IsolatedExecutor:
 
         None if there is none: the run was refused or stopped, or the supervisor does not look. That is no independence.
         """
-        receipt = self._supervisor.journal.receipt_of(request.digest())
+        receipt = self._witness_receipt(request)
         found = None if receipt is None else RunIndependence.of(receipt)
         return None if found is None else found.to_wire()
 
@@ -81,14 +81,14 @@ class IsolatedExecutor:
         it does not say what this result says. It is valid as long as the grant that the run used. A positive setup
         verdict alone leaves outcome independence undetermined.
         """
-        receipt = self._supervisor.journal.receipt_of(request.digest())
+        receipt = self._witness_receipt(request)
         found = None if receipt is None else RunIndependence.of(receipt)
         if receipt is None or found is None:
             return None
-        if found.base_sha != request.base_sha or receipt.get("grant_digest") != self._grant.digest():
+        if found.base_sha != request.base_sha:
             return None
-        known = self._from_record(request, seconds(result.started_at), RunRecord(receipt)).to_wire()
-        if known | {"finished_at": result.finished_at} != result.to_wire():
+        known = self._from_record(request, RunRecord(receipt)).to_wire()
+        if known != result.to_wire():
             return None  # Somebody changed the result, or it belongs to another run.
         if result.finished_at >= self._grant.expires_at:
             return None
@@ -123,8 +123,8 @@ class IsolatedExecutor:
         output: dict[str, Any] = {}
         try:
             patch, manifest = self._inputs(request, blobs)
-            if earlier := self._supervisor.journal.receipt_of(request.digest()):
-                return self._from_record(request, started, RunRecord(earlier))  # Delivered twice, run once.
+            if earlier := self._current_receipt(request):
+                return self._from_record(request, RunRecord(earlier))  # Delivered twice, run once.
             self._supervisor.check_boundary()
             files = files_of_patch(self._repository, self._grant.base_sha, patch)
             grant_digest, manifest_digest = self._grant.digest(), sha256_hex(manifest)
@@ -146,18 +146,35 @@ class IsolatedExecutor:
             }
             ticket = self._broker.invoke(self._caller, grant_digest, canonical_bytes(body))
             key = RunKey(request.request_id, request.digest(), request.task_id, request.fencing_token)
-            record = self._supervisor.run(key, ticket["ticket_id"], manifest, request.budget)
+            record = self._supervisor.run(
+                key, ticket["ticket_id"], manifest, request.budget, not_after=seconds(request.expires_at)
+            )
         except Denied as error:
             return self._result(request, started, _status(error.code), error.code, output=output)
-        return self._from_record(request, started, record)
+        return self._from_record(request, record)
 
-    def _inputs(self, request: ToolRequest, blobs: Blobs) -> tuple[bytes, bytes]:
+    def _current_receipt(self, request: ToolRequest) -> dict[str, Any] | None:
+        return self._supervisor.current_receipt(
+            request.digest(), grant_digest=self._grant.digest(), command=self._command
+        )
+
+    def _witness_receipt(self, request: ToolRequest) -> dict[str, Any] | None:
+        try:
+            self._check_request(request)
+            return self._current_receipt(request)
+        except Denied:
+            return None
+
+    def _check_request(self, request: ToolRequest) -> None:
         grant = self._grant
         if (request.tool, request.tool_version, request.capability) != (TOOL, TOOL_VERSION, Capability.TEST_EXECUTE):
             raise Denied("tool_unsupported")
         if set(request.arguments) != _ARGUMENTS:
             raise Denied("tool_unsupported")
-        if request.principal != self._caller.principal:
+        if request.principal != self._caller.principal or (self._caller.principal, self._caller.session) != (
+            grant.principal,
+            grant.session,
+        ):
             raise Denied("principal_mismatch")
         if (request.task_id, request.task_digest, request.base_sha) != (
             grant.task_id,
@@ -169,6 +186,9 @@ class IsolatedExecutor:
             raise Denied("count_out_of_range")
         if self._clock() < seconds(request.issued_at) or self._supervisor.now() >= seconds(request.expires_at):
             raise Denied("grant_expired")
+
+    def _inputs(self, request: ToolRequest, blobs: Blobs) -> tuple[bytes, bytes]:
+        self._check_request(request)
         found = []
         for name in ("patch_digest", "test_manifest_digest"):
             wanted = request.arguments[name]
@@ -178,20 +198,19 @@ class IsolatedExecutor:
             found.append(data)
         return found[0], found[1]
 
-    def _from_record(self, request: ToolRequest, started: int, record: RunRecord) -> ToolResult:
+    def _from_record(self, request: ToolRequest, record: RunRecord) -> ToolResult:
         receipt = record.receipt
+        started = seconds(receipt["started_at"] or receipt["finished_at"])
         state, reason = receipt["state"], receipt["reason"]
         if state != "exited":
             code = reason or state
-            return self._result(
-                request, started, _status(code), code, output={"run_receipt": receipt}, usage=_usage(receipt)
-            )
+            return self._result(request, started, _status(code), code, output={"run_receipt": receipt}, receipt=receipt)
         proven = "no_network" in receipt["guarantees_proven"]
         report = TestReport(
             tests=record.tests,
             toolchain=(ToolchainEntry(name="guest-image", version="1", digest=receipt["image_digest"]),),
             isolation=Isolation(
-                profile=self._supervisor.backend_name,
+                profile=receipt["backend"],
                 network="denied" if proven else "unknown",
                 enforced=proven,
             ),
@@ -206,7 +225,7 @@ class IsolatedExecutor:
             output=report.to_wire(),
             exit_code=receipt["exit_code"],
             truncated=receipt["log"]["truncated"],
-            usage=_usage(receipt),
+            receipt=receipt,
         )
 
     def _result(
@@ -219,10 +238,18 @@ class IsolatedExecutor:
         output: dict[str, Any],
         exit_code: int | None = None,
         truncated: bool = False,
-        usage: ResourceUsage | None = None,
+        receipt: dict[str, Any] | None = None,
     ) -> ToolResult:
         message = REASONS.get(code or "", "The run did not end with every test passed.")
         failure = None if code is None else FailureReason(code=code, message=message)
+        if receipt is None:
+            finished_at = format_timestamp(datetime.fromtimestamp(max(started, self._clock()), UTC))
+            integration = self.integration
+            usage = ResourceUsage()
+        else:
+            finished_at = receipt["finished_at"]
+            integration = Integration.INTEGRATED if receipt["boundary"] == "certified_vm" else Integration.MOCK
+            usage = _usage(receipt)
         return ToolResult(
             request_id=request.request_id,
             request_digest=request.digest(),
@@ -231,10 +258,10 @@ class IsolatedExecutor:
             exit_code=exit_code,
             output=output,
             truncated=truncated,
-            usage=usage or ResourceUsage(),
-            integration=self.integration,
+            usage=usage,
+            integration=integration,
             started_at=format_timestamp(datetime.fromtimestamp(started, UTC)),
-            finished_at=format_timestamp(datetime.fromtimestamp(self._clock(), UTC)),
+            finished_at=finished_at,
         )
 
 

@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from isolation.bench import FIXED, SKIPPED_ID, SOURCE, TEST_ID, TESTS, Bench, git
+from isolation.world import stamp
 
 from gefi_model.canonical import sha256_hex
 from gefi_model.contracts import Capability, Integration, Principal
@@ -323,6 +324,66 @@ def test_revocation_after_the_last_guest_poll_withholds_the_result(
     assert bench.left_behind() == []
 
 
+@pytest.mark.parametrize("reason", ["grant_revoked", "grant_expired", "run_cancelled", "clock_moved_backwards"])
+def test_result_publication_checks_authority_after_cleanup(
+    bench: Bench, script: Script, monkeypatch: pytest.MonkeyPatch, reason: str
+) -> None:
+    discard = bench.supervisor._discard
+
+    def finish_cleanup(run_id: str, owned: os.stat_result | None) -> None:
+        discard(run_id, owned)
+        if reason == "run_cancelled":
+            bench.supervisor.cancel("request-1")
+        elif reason == "grant_expired":
+            bench.world.now += 3600
+        elif reason == "clock_moved_backwards":
+            bench.world.now -= 1
+        else:
+            with bench.world.ledger.connect() as conn:
+                identity = conn.execute("SELECT digest FROM grants").fetchone()[0]
+            bench.world.revoke(identity)
+
+    monkeypatch.setattr(bench.supervisor, "_discard", finish_cleanup)
+    record = bench.run()
+    assert script.calls == 1
+    assert (record.receipt["state"], record.receipt["reason"]) == ("refused", reason)
+    assert record.tests == ()
+    assert record.artifacts == {}
+    assert record.log == b""
+    assert bench.supervisor.journal.receipts() == [record.receipt]
+    assert bench.left_behind() == []
+
+
+def test_deadline_is_checked_at_journal_commit(bench: Bench, script: Script, monkeypatch: pytest.MonkeyPatch) -> None:
+    executor, request, blobs = approved(bench, {"app/calc.py": FIXED}, expires_at=stamp(bench.world.now + 5))
+    finish = bench.supervisor.journal.finish
+
+    def finish_late(
+        run_id: str,
+        receipt: dict[str, Any],
+        *,
+        unless_cancelled: bool = False,
+        recheck: Callable[[], None] | None = None,
+    ) -> bool:
+        if recheck is None:
+            return finish(run_id, receipt)
+
+        def recheck_late() -> None:
+            bench.world.now = seconds(request.expires_at)
+            recheck()
+
+        return finish(run_id, receipt, unless_cancelled=unless_cancelled, recheck=recheck_late)
+
+    monkeypatch.setattr(bench.supervisor.journal, "finish", finish_late)
+    result = executor.execute(request, blobs)
+    assert (result.status, result.failure and result.failure.code) == ("refused", "authority_expired_during_decision")
+    assert script.calls == 1
+    journal = bench.supervisor.journal
+    assert journal.verify(journal.head()) == journal.head()
+    assert journal.receipts() == [result.output["run_receipt"]]
+    assert journal.receipts()[0]["tests"] == []
+
+
 @pytest.mark.parametrize(
     ("base_outcome", "outcome"),
     [("failed", "passed"), ("failed", "failed"), ("failed", "skipped"), ("skipped", "not_run")],
@@ -365,7 +426,8 @@ def test_independence_checks_that_the_base_test_still_runs(
     expected = "not_independent" if outcome in ("skipped", "not_run") else "independent"
     assert receipt["independence"]["verdict"] == expected
     assert receipt["independence"]["integration"] == "mock"
-    said = executor.statement(request, result, Principal(kind="service", id="independent-runner"))
+    reviewer = Principal(kind="service", id="independent-runner")
+    said = executor.statement(request, result, reviewer)
     assert said is not None
     expected_handoff = (
         ("not_independent", ["discovery_changed"])
@@ -373,6 +435,11 @@ def test_independence_checks_that_the_base_test_still_runs(
         else ("undetermined", ["outcome_not_independently_verified"])
     )
     assert (said["verdict"], said["reasons"]) == expected_handoff
+    bench.world.now += 5
+    assert executor.statement(request, result, reviewer) == said
+    for field, offset in (("started_at", -1), ("finished_at", 1)):
+        changed = result.model_copy(update={field: stamp(seconds(getattr(result, field)) + offset)})
+        assert executor.statement(request, changed, reviewer) is None
 
 
 def test_a_cancel_that_arrives_before_the_start_prevents_it(
@@ -436,6 +503,30 @@ def test_a_restart_closes_orphans_and_keeps_their_tickets_spent(bench: Bench, sc
     assert refusal(bench, script, record) == "run_interrupted"
     assert restarted.run(bench.key("request-2"), ticket, manifest).receipt["reason"] == "ticket_consumed"
     assert bench.restart().recovered == []
+
+
+def test_a_failed_result_commit_is_recovered_without_another_guest(
+    bench: Bench, script: Script, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest = bench.manifest()
+    ticket = bench.ticket({"app/calc.py": FIXED}, manifest)
+    key = bench.key()
+
+    def failed(*args: Any, **kwargs: Any) -> bool:
+        raise OSError("synthetic journal write failure")
+
+    monkeypatch.setattr(bench.supervisor.journal, "finish", failed)
+    refused("containment_unproven", bench.supervisor.run, key, ticket, manifest)
+    assert script.calls == 1
+    assert bench.left_behind() == []
+    assert bench.supervisor.journal.receipt_of(key.request_digest) is None
+
+    restarted = bench.restart()
+    assert len(restarted.recovered) == 1
+    receipt = restarted.run(key, ticket, manifest).receipt
+    assert (receipt["state"], receipt["reason"], receipt["tests"]) == ("refused", "run_interrupted", [])
+    assert restarted.run(bench.key("another"), ticket, manifest).receipt["reason"] == "ticket_consumed"
+    assert script.calls == 1
 
 
 def test_two_supervisors_cannot_share_a_journal(bench: Bench) -> None:
@@ -627,12 +718,12 @@ def test_an_approval_dies_with_the_command_it_named(bench: Bench) -> None:
 # Executor port
 
 
-def approved(bench: Bench, files: dict[str, str]) -> tuple[Any, Any, dict[str, bytes]]:
+def approved(bench: Bench, files: dict[str, str], **request_fields: Any) -> tuple[Any, Any, dict[str, bytes]]:
     """An executor and a request whose exact run a reviewer has approved, found by asking once without approval."""
     executor, grant = bench.executor()
     patch, manifest = bench.patch(files), bench.manifest()
     blobs = {sha256_hex(patch): patch, sha256_hex(manifest): manifest}
-    request = bench.request(grant, patch, manifest)
+    request = bench.request(grant, patch, manifest, **request_fields)
     first = executor.execute(request, blobs)
     assert (first.status, first.failure and first.failure.code) == ("refused", "approval_required")
     bench.approve(grant.digest(), first.output["subject_digest"])
@@ -647,7 +738,51 @@ def test_executor_runs_an_approved_patch_and_reports_a_mock(bench: Bench, script
     assert (result.status, result.exit_code, result.integration) == ("succeeded", 0, Integration.MOCK)
     assert result.output["isolation"] == {"profile": "test-double", "network": "unknown", "enforced": False}
     assert script.files["app/calc.py"] == FIXED
-    assert executor.execute(request, blobs).output == result.output, "a second delivery returns the first result"
+    bench.world.now += 5
+    assert executor.execute(request, blobs) == result, "a second delivery returns the first result and timestamps"
+    assert script.calls == 1
+
+
+def test_a_revoked_result_stays_in_history_but_cannot_be_reused(bench: Bench, script: Script) -> None:
+    executor, request, blobs = approved(bench, {"app/calc.py": FIXED})
+    assert executor.execute(request, blobs).status == "succeeded"
+    with bench.world.ledger.connect() as conn:
+        identity = conn.execute("SELECT digest FROM grants").fetchone()[0]
+    history = bench.supervisor.journal.head()
+    bench.world.revoke(identity)
+    result = executor.execute(request, blobs)
+    assert (result.status, result.failure and result.failure.code) == ("refused", "grant_revoked")
+    assert result.output == {}
+    assert script.calls == 1
+    assert bench.supervisor.journal.verify(history) == history
+    assert bench.supervisor.journal.receipts()[0]["state"] == "exited"
+
+
+def test_a_newer_lease_withholds_an_earlier_result(bench: Bench, script: Script) -> None:
+    executor, request, blobs = approved(bench, {"app/calc.py": FIXED})
+    assert executor.execute(request, blobs).status == "succeeded"
+    key = replace(bench.key("newer"), task_id=request.task_id, fencing_token=request.fencing_token + 1)
+    bench.supervisor.run(key, "0" * 64, b"")
+    result = executor.execute(request, blobs)
+    assert (result.status, result.failure and result.failure.code) == ("refused", "fencing_token_stale")
+    assert result.output == {}
+    assert script.calls == 1
+    held = bench.supervisor.journal.receipt_of(request.digest())
+    assert held is not None
+    assert held["state"] == "exited"
+
+
+def test_replay_remains_bound_to_the_original_grant_and_session(bench: Bench, script: Script) -> None:
+    executor, request, blobs = approved(bench, {"app/calc.py": FIXED})
+    assert executor.execute(request, blobs).status == "succeeded"
+    other, _ = bench.executor()
+    result = other.execute(request, blobs)
+    assert (result.status, result.failure and result.failure.code) == ("refused", "operation_denied")
+    assert result.output == {}
+    executor._caller = replace(executor._caller, session="other-session")
+    result = executor.execute(request, blobs)
+    assert (result.status, result.failure and result.failure.code) == ("refused", "principal_mismatch")
+    assert result.output == {}
     assert script.calls == 1
 
 

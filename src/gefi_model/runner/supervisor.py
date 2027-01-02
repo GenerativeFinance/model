@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sqlite3
 import stat
 import threading
 from collections import Counter
@@ -203,16 +204,54 @@ class Supervisor:
             raise Denied("containment_unproven")
         return self._proven
 
-    def run(self, key: RunKey, ticket_id: str, manifest: bytes, budget: ResourceBudget | None = None) -> RunRecord:
+    def current_receipt(self, request_digest: str, *, grant_digest: str, command: str) -> dict[str, Any] | None:
+        """A usable result is distinct from the original receipt retained for audit."""
+        receipt = self.journal.receipt_of(request_digest, require_current=True)
+        if receipt is not None and "grant_digest" in receipt:
+            if receipt["grant_digest"] != grant_digest:
+                raise Denied("operation_denied")
+            if receipt["command"] != command:
+                raise Denied("command_policy_changed")
+            self._check_receipt_authority(receipt)
+        return receipt
+
+    def _check_receipt_authority(self, receipt: dict[str, Any]) -> None:
+        if "grant_digest" not in receipt:
+            return
+        if reason := self._ledger.still_authorized(receipt["grant_digest"]):
+            raise Denied(reason)
+        candidate = receipt["candidate"]
+        if (self._source.repo, self._source.base_sha) != (candidate["repo"], candidate["base_sha"]):
+            raise Denied("revision_mismatch")
+        if self._catalogue.digest(receipt["command"]) != receipt["command_digest"]:
+            raise Denied("command_policy_changed")
+
+    def run(
+        self,
+        key: RunKey,
+        ticket_id: str,
+        manifest: bytes,
+        budget: ResourceBudget | None = None,
+        *,
+        not_after: int | None = None,
+    ) -> RunRecord:
         """One attempt. Always returns a receipt; a refusal before the start is a receipt too."""
         with _at_work(key.request_digest):
-            return self._run(key, ticket_id, manifest, budget)
+            return self._run(key, ticket_id, manifest, budget, not_after)
 
-    def _run(self, key: RunKey, ticket_id: str, manifest: bytes, budget: ResourceBudget | None) -> RunRecord:
+    def _run(
+        self, key: RunKey, ticket_id: str, manifest: bytes, budget: ResourceBudget | None, not_after: int | None
+    ) -> RunRecord:
         if self._needs_recovery:
             raise CleanupIncomplete()
         run_id, earlier = self.journal.begin(key)
         if earlier is not None:
+            try:
+                if not_after is not None and self.now() >= not_after:
+                    raise Denied("grant_expired")
+                self._check_receipt_authority(earlier)
+            except Denied as error:
+                return RunRecord(self._receipt(run_id, key.request_digest, "refused", error.code))
             return RunRecord(earlier)
         started = self._clock()
         record: RunRecord | None = None
@@ -222,6 +261,8 @@ class Supervisor:
             try:
                 if self.journal.cancelled(run_id):  # before a ticket is spent
                     raise Denied("run_cancelled")
+                if not_after is not None and self.now() >= not_after:
+                    raise Denied("grant_expired")
                 proven = self.check_boundary()
                 run = self._ledger.redeem_ticket(ticket_id, command_digest=self._catalogue.digest)
                 checked = self._check(run, manifest)
@@ -232,7 +273,7 @@ class Supervisor:
                     raise Denied("containment_unproven") from None
                 owned = folder.lstat()
                 folder.chmod(0o711)
-                result, verdict = self._execute(run_id, checked, budget or run.grant.budget)
+                result, verdict = self._execute(run_id, checked, budget or run.grant.budget, not_after)
                 if fingerprint(checked.root) != checked.seen:
                     raise Denied("image_not_approved")  # Nobody knows which bytes the guest had.
                 record = self._record(run_id, key, checked, result, proven, started, verdict)
@@ -256,7 +297,34 @@ class Supervisor:
                     record = RunRecord(
                         self._receipt(run_id, key.request_digest, "refused", "run_interrupted", started=started)
                     )
-                self.journal.finish(run_id, record.receipt)
+                try:
+                    record = self._publish(run_id, key, record, started, not_after)
+                except (OSError, sqlite3.Error) as error:
+                    self._needs_recovery = True
+                    raise CleanupIncomplete() from error
+        return record
+
+    def _publish(self, run_id: str, key: RunKey, record: RunRecord, started: int, not_after: int | None) -> RunRecord:
+        if record.receipt["state"] == "exited":
+            record.receipt["finished_at"] = _stamp(max(started, self._clock()))
+            try:
+                with self._ledger.finalizing_run(record.receipt["grant_digest"], not_after) as recheck:
+                    if self.journal.finish(run_id, record.receipt, unless_cancelled=True, recheck=recheck):
+                        return record
+                if not self.journal.cancelled(run_id):
+                    raise CleanupIncomplete()
+                raise Denied("run_cancelled")
+            except CleanupIncomplete:
+                self._needs_recovery = True
+                raise
+            except Denied as error:
+                if error.code == "ledger_integrity_failed":
+                    self._needs_recovery = True
+                    raise
+                record = RunRecord(self._receipt(run_id, key.request_digest, "refused", error.code, started=started))
+        if not self.journal.finish(run_id, record.receipt):
+            self._needs_recovery = True
+            raise CleanupIncomplete()
         return record
 
     def _check(self, run: RedeemedRun, manifest: bytes) -> Checked:
@@ -301,7 +369,7 @@ class Supervisor:
             raise Denied("dependency_mismatch")
 
     def _execute(
-        self, run_id: str, checked: Checked, budget: ResourceBudget
+        self, run_id: str, checked: Checked, budget: ResourceBudget, not_after: int | None
     ) -> tuple[GuestResult, RunIndependence | None]:
         run, granted = checked.run, checked.run.grant.budget
         folder = self._folder(run_id)
@@ -335,7 +403,8 @@ class Supervisor:
             if now < newest:
                 return "clock_moved_backwards"  # The end of the grant would otherwise move away.
             newest = now
-            return self._stop_reason(run_id, run.grant_digest)
+            reason = self._stop_reason(run_id, run.grant_digest)
+            return reason or ("grant_expired" if not_after is not None and now >= not_after else None)
 
         if reason := stop():
             raise Denied(reason)
@@ -532,6 +601,7 @@ class Supervisor:
     def _receipt(
         self, run_id: str, request_digest: str, state: str, reason: str | None, *, started: int | None = None
     ) -> dict[str, Any]:
+        now = self._clock()
         return {
             "contract": RECEIPT,
             "run_id": run_id,
@@ -542,7 +612,7 @@ class Supervisor:
             "boundary": self._backend.boundary.name.lower(),
             "synthetic": self._synthetic,
             "started_at": None if started is None else _stamp(started),
-            "finished_at": _stamp(self._clock()),
+            "finished_at": _stamp(now if started is None else max(started, now)),
             "tests": [],
         }
 

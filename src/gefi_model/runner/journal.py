@@ -11,7 +11,7 @@ import fcntl
 import os
 import secrets
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, request_id TEXT NOT NU
   receipt_digest TEXT, receipt BLOB)
 """
 _EARLY = "CREATE TABLE IF NOT EXISTS cancelled_early (request_id TEXT PRIMARY KEY)"
+_FENCES = "CREATE INDEX IF NOT EXISTS runs_task_fence ON runs (task_id, fencing_token)"
 _CHAIN = (
     "CREATE TABLE chain (seq INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, run_id TEXT NOT NULL,"
     " body BLOB NOT NULL)",
@@ -80,6 +81,7 @@ class Journal:
         with self._transaction() as conn:
             conn.execute(_SCHEMA)
             conn.execute(_EARLY)
+            conn.execute(_FENCES)
             if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'chain'").fetchone() is None:
                 for statement in _CHAIN:
                     conn.execute(statement)
@@ -159,15 +161,16 @@ class Journal:
     def begin(self, key: RunKey) -> tuple[str, dict[str, Any] | None]:
         """Open a run and return its id, or return the receipt of the same request if it already ended."""
         with self._transaction() as conn:
-            row = conn.execute("SELECT run_id FROM runs WHERE request_digest = ?", (key.request_digest,)).fetchone()
+            row = conn.execute(
+                "SELECT run_id, task_id, fencing_token FROM runs WHERE request_digest = ?", (key.request_digest,)
+            ).fetchone()
             if row is not None:
+                _require_current(conn, row[1], row[2])
                 earlier = _checked(conn, row[0])
                 if earlier is None:
                     raise Denied("supervisor_busy")
                 return row[0], earlier
-            newest = conn.execute("SELECT max(fencing_token) FROM runs WHERE task_id = ?", (key.task_id,)).fetchone()[0]
-            if newest is not None and key.fencing_token < newest:
-                raise Denied("fencing_token_stale")
+            _require_current(conn, key.task_id, key.fencing_token)
             run_id = secrets.token_hex(12)
             early = conn.execute("DELETE FROM cancelled_early WHERE request_id = ?", (key.request_id,)).rowcount
             conn.execute(
@@ -179,15 +182,33 @@ class Journal:
             _link(conn, "opened", run_id, owner=None if owner is None else str(owner))
         return run_id, None
 
-    def receipt_of(self, request_digest: str) -> dict[str, Any] | None:
+    def receipt_of(self, request_digest: str, *, require_current: bool = False) -> dict[str, Any] | None:
         with self._connect() as conn:
             conn.execute("BEGIN")  # One moment for all reads, or a run that ends in between would look like an edit.
-            row = conn.execute("SELECT run_id FROM runs WHERE request_digest = ?", (request_digest,)).fetchone()
-            return None if row is None else _checked(conn, row[0])
+            row = conn.execute(
+                "SELECT run_id, task_id, fencing_token FROM runs WHERE request_digest = ?", (request_digest,)
+            ).fetchone()
+            if row is None:
+                return None
+            if require_current:
+                _require_current(conn, row[1], row[2])
+            return _checked(conn, row[0])
 
-    def finish(self, run_id: str, receipt: dict[str, Any], *, unless_cancelled: bool = False) -> bool:
-        """Record one terminal receipt, optionally letting an already committed cancellation win."""
+    def finish(
+        self,
+        run_id: str,
+        receipt: dict[str, Any],
+        *,
+        unless_cancelled: bool = False,
+        recheck: Callable[[], None] | None = None,
+    ) -> bool:
+        """Record one terminal receipt. A caller sealing a result can require current authority and lease."""
         with self._transaction() as conn:
+            if recheck is not None:
+                task, token = conn.execute(
+                    "SELECT task_id, fencing_token FROM runs WHERE run_id = ?", (run_id,)
+                ).fetchone()
+                _require_current(conn, task, token)
             closed = conn.execute(
                 "UPDATE runs SET receipt = ?, receipt_digest = ? WHERE run_id = ? AND receipt IS NULL"
                 " AND (NOT ? OR cancelled = 0)",
@@ -195,6 +216,8 @@ class Journal:
             )
             if closed.rowcount == 1:
                 _link(conn, "closed", run_id)
+                if recheck is not None:
+                    recheck()
             return closed.rowcount == 1
 
     def cancel(self, request_id: str) -> None:
@@ -230,6 +253,12 @@ class Journal:
             conn.execute("BEGIN")
             rows = conn.execute("SELECT run_id FROM runs WHERE receipt IS NOT NULL ORDER BY rowid").fetchall()
             return [receipt for (run_id,) in rows if (receipt := _checked(conn, run_id)) is not None]
+
+
+def _require_current(conn: sqlite3.Connection, task_id: str, fencing_token: int) -> None:
+    newest = conn.execute("SELECT max(fencing_token) FROM runs WHERE task_id = ?", (task_id,)).fetchone()[0]
+    if newest is not None and fencing_token < newest:
+        raise Denied("fencing_token_stale")
 
 
 def _last(conn: sqlite3.Connection) -> tuple[int, str | None]:
