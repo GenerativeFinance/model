@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
@@ -39,8 +39,10 @@ from .features import (
     Trailing,
 )
 from .metrics import Case, metrics, paired
+from .research import PRICE_FEATURES, TreeScorer, fit_tree, price_candidates, price_row, shift_features
 
 ARMS = ("threshold", "persistence", "pooled", "filtered", "local", "permuted_labels", "constant")
+RESEARCH_ARMS = ("price_pooled", "price_filtered", "price_tree")
 Score = Callable[[FeatureRow], Prediction]
 
 
@@ -81,6 +83,12 @@ class Fold(Model):
         return self
 
 
+class TransferPlan(Model):
+    embargo_slots: Annotated[int, Field(ge=4, le=128)]
+    held_asset: Literal["equity", "fx", "commodity", "rate"] | None = None
+    stress_start: int | None = None
+
+
 class Study(Model):
     format: Literal["gefi.model.regime-study.v1"] = "gefi.model.regime-study.v1"
     integration: Literal[Integration.MOCK] = Integration.MOCK
@@ -92,6 +100,15 @@ class Study(Model):
     dataset_sha256: Digest
     seed: Annotated[int, Field(ge=0, le=2**31 - 1)]
 
+    research: TransferPlan | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        wire: dict[str, Any] = handler(self)
+        if self.research is None:
+            wire.pop("research", None)
+        return wire
+
     @model_validator(mode="after")
     def _split(self) -> Self:
         require_unique((f.id for f in self.folds), "fold")
@@ -101,7 +118,25 @@ class Study(Model):
             or any(a.test_stop != b.test_start for a, b in pairwise(self.folds))
         ):
             raise inconsistent("chronological complete test windows must end with a held-out period")
+        research = self.research
+        if research is not None:
+            gap = research.embargo_slots
+            if gap < self.features.window or any(
+                gap >= min(f.calibration_start - f.learn_start, f.test_start - f.calibration_start) for f in self.folds
+            ):
+                raise inconsistent("embargo must separate trailing inputs and leave nonempty fitting windows")
+            if research.stress_start is not None and not (
+                self.folds[-1].test_start < research.stress_start < self.folds[-1].test_stop
+            ):
+                raise inconsistent("stress boundary must lie within the final evaluation window")
         return self
+
+    def holds(self, market: Market) -> bool:
+        return (
+            market.id == self.held_market
+            or market.venue == self.held_venue
+            or (self.research is not None and market.asset == self.research.held_asset)
+        )
 
 
 def dataset_identity(tapes: Sequence[Tape]) -> str:
@@ -141,6 +176,21 @@ def _sample(
     ]
 
 
+def _fit_samples(
+    study: Study, fold: Fold, data: Sequence[Tape], observed: dict[str, dict[int, FeatureRow]]
+) -> dict[str, tuple[list[ScoredInput], list[ScoredInput]]]:
+    gap = study.research.embargo_slots if study.research is not None else 0
+    delay = study.features.decision_delay_seconds
+    return {
+        tape.market.id: (
+            _sample(tape, observed[tape.market.id], fold.learn_start, fold.calibration_start - gap, delay),
+            _sample(tape, observed[tape.market.id], fold.calibration_start, fold.test_start - gap, delay),
+        )
+        for tape in data
+        if not study.holds(tape.market)
+    }
+
+
 def _identity(rows: list[ScoredInput]) -> str:
     return digest([[x.row.market, x.row.slot, x.row.input_sha256, x.label] for x in rows])
 
@@ -155,6 +205,8 @@ class Work:
     guesses: dict[str, list[Prediction]]
     artifacts: list[Candidate]
     fold_reports: list[dict[str, Any]]
+    shifts: list[tuple[int, ...]]
+    trials: list[dict[str, Any]]
 
 
 def _learn(
@@ -223,7 +275,12 @@ def _validated(study: Study, data: Sequence[Tape]) -> list[Tape]:
         or len(clocks) != 1
         or study.held_market not in {x.market.id for x in ordered}
         or study.held_venue not in {x.market.venue for x in ordered if x.market.id != study.held_market}
-        or not any(x.market.id != study.held_market and x.market.venue != study.held_venue for x in ordered)
+        or not any(not study.holds(x.market) for x in ordered)
+        or (
+            study.research is not None
+            and study.research.held_asset is not None
+            and study.research.held_asset not in {x.market.asset for x in ordered}
+        )
         or dataset_identity(data) != study.dataset_sha256
     ):
         raise RegimeError("regime_study_identity_mismatch")
@@ -235,7 +292,7 @@ def _validated(study: Study, data: Sequence[Tape]) -> list[Tape]:
     return ordered
 
 
-def _grouped(work: Work, seed: int, held_fold: str) -> list[dict[str, Any]]:
+def _grouped(work: Work, study: Study) -> list[dict[str, Any]]:
     groups: dict[tuple[str, str], list[int]] = defaultdict(list)
     for i, row in enumerate(work.cases):
         for kind, name in (
@@ -247,8 +304,11 @@ def _grouped(work: Work, seed: int, held_fold: str) -> list[dict[str, Any]]:
             groups[kind, name].append(i)
         if row.truth is not None:
             groups["regime", row.truth].append(i)
-        if row.fold == held_fold:
+        if row.fold == study.folds[-1].id:
             groups["held_asset", row.asset].append(i)
+            if study.research is not None and study.research.stress_start is not None:
+                phase = "pre_stress" if row.slot < study.research.stress_start else "stress"
+                groups[phase, row.market].append(i)
             if row.truth is not None:
                 groups["held_regime", row.truth].append(i)
     groups["all", "all"] = list(range(len(work.cases)))
@@ -257,26 +317,44 @@ def _grouped(work: Work, seed: int, held_fold: str) -> list[dict[str, Any]]:
         selected = [work.cases[i] for i in ids]
         baseline = [work.guesses["threshold"][i] for i in ids]
         arms = {}
-        for arm in ARMS:
+        for arm in work.guesses:
             guesses = [work.guesses[arm][i] for i in ids]
-            report = metrics(selected, guesses)
+            report = metrics(selected, guesses, research=study.research is not None)
             if arm != "threshold":
-                report["paired_vs_threshold"] = paired(selected, guesses, baseline, seed)
+                report["paired_vs_threshold"] = paired(selected, guesses, baseline, study.seed)
+            if study.research is not None and arm in RESEARCH_ARMS:
+                report["paired_vs_pooled"] = paired(
+                    selected, guesses, [work.guesses["pooled"][i] for i in ids], study.seed
+                )
             arms[arm] = report
-        result.append({"group": group, "value": value, "arms": arms})
+        item = {"group": group, "value": value, "arms": arms}
+        if study.research is not None:
+            features = EXTENDED_FEATURES if study.features.extended else FEATURES
+            reasons: Counter[str] = Counter()
+            offenders: Counter[str] = Counter()
+            for i in ids:
+                shifts = work.shifts[i]
+                if shifts:
+                    core = any(j < len(PRICE_FEATURES) for j in shifts)
+                    auxiliary = any(j >= len(PRICE_FEATURES) for j in shifts)
+                    reasons["joint" if core and auxiliary else "price_only" if core else "auxiliary_only"] += 1
+                    offenders.update(features[j] for j in shifts)
+            item["pooled_distribution_shift"] = {"by_scope": dict(reasons), "by_feature": dict(offenders)}
+        result.append(item)
     return result
 
 
 def _transfer(study: Study, tapes: Sequence[Tape], groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    held = [
-        ("market", tape.market.id)
-        for tape in tapes
-        if tape.market.id == study.held_market or tape.market.venue == study.held_venue
-    ]
+    held = [("market", tape.market.id) for tape in tapes if study.holds(tape.market)]
+    if study.research is not None and study.research.stress_start is not None:
+        held.extend(("stress", tape.market.id) for tape in tapes if study.holds(tape.market))
     held.append(("venue", study.held_venue))
+    if study.research is not None and study.research.held_asset is not None:
+        held.append(("held_asset", study.research.held_asset))
     indexed = {(row["group"], row["value"]): row["arms"] for row in groups}
     checks = []
-    for arm in ("pooled", "filtered"):
+    candidates = ("pooled", "filtered", *RESEARCH_ARMS) if study.research is not None else ("pooled", "filtered")
+    for arm in candidates:
         evidence = []
         for kind, name in held:
             cohort = indexed[kind, name]
@@ -326,29 +404,51 @@ def _transfer(study: Study, tapes: Sequence[Tape], groups: list[dict[str, Any]])
     return checks
 
 
+def _research_scores(price: Learner | None, tree: TreeScorer | None) -> dict[str, Score]:
+    if price is None:
+        return {"price_pooled": _abstain, "price_filtered": _abstain, "price_tree": tree.push if tree else _abstain}
+    filtered = ForwardFilter(price)
+    return {
+        "price_pooled": lambda row: price.push(price_row(row)),
+        "price_filtered": lambda row: filtered.push(price_row(row)),
+        "price_tree": tree.push if tree is not None else _abstain,
+    }
+
+
 def evaluate(study: Study, tapes: Sequence[Tape]) -> dict[str, Any]:
     data = _validated(study, tapes)
     observed = {t.market.id: history(t, study.features) for t in data}
-    work = Work([], {arm: [] for arm in ARMS}, [], [])
-    delay = study.features.decision_delay_seconds
+    research = study.research
+    arms = (*ARMS, *RESEARCH_ARMS) if research is not None else ARMS
+    work = Work([], {arm: [] for arm in arms}, [], [], [], [])
+    gap = research.embargo_slots if research is not None else 0
     for fold in study.folds:
-        pools = {}
-        for tape in data:
-            if tape.market.id == study.held_market or tape.market.venue == study.held_venue:
-                continue
-            rows = observed[tape.market.id]
-            pools[tape.market.id] = (
-                _sample(tape, rows, fold.learn_start, fold.calibration_start, delay),
-                _sample(tape, rows, fold.calibration_start, fold.test_start, delay),
-            )
+        pools = _fit_samples(study, fold, data, observed)
         learn = [row for first, _ in pools.values() for row in first]
         cal = [row for _, second in pools.values() for row in second]
         scores, artifacts, learner = _learn(study, fold, learn, cal)
         work.artifacts.extend(artifacts)
+        price, tree = None, None
+        if research is not None:
+            price, price_trial = price_candidates(learn, cal, study.settings)
+            tree, tree_trial = fit_tree(learn, cal, study.settings)
+            receipt = {
+                "fold": fold.to_wire(),
+                "training_markets": list(pools),
+                "training_sha256": _identity(learn),
+                "validation_sha256": _identity(cal),
+                "training_stop_exclusive": fold.calibration_start - gap,
+                "validation_stop_exclusive": fold.test_start - gap,
+                "settings": study.settings.to_wire(),
+                "lineage": study.features.lineage,
+                "price_softmax": price_trial,
+                "price_tree": tree_trial,
+            }
+            work.trials.append({**receipt, "artifact_sha256": digest(receipt)})
         before = len(work.cases)
         for tape in data:
             market = tape.market
-            held = market.id == study.held_market or market.venue == study.held_venue
+            held = study.holds(market)
             if held and not fold.held_time:
                 continue
             rows = observed[market.id]
@@ -360,6 +460,8 @@ def evaluate(study: Study, tapes: Sequence[Tape]) -> dict[str, Any]:
             }
             actions["filtered"] = ForwardFilter(learner).push if learner is not None else _abstain
             actions["local"] = Learner.from_fit(local, study.settings).push if local is not None else _abstain
+            if research is not None:
+                actions.update(_research_scores(price, tree))
             selected = sorted(
                 (label for label in tape.labels if fold.test_start <= label.slot < fold.test_stop),
                 key=lambda label: label.slot,
@@ -373,6 +475,8 @@ def evaluate(study: Study, tapes: Sequence[Tape]) -> dict[str, Any]:
                     )
                 )
                 row = rows.get(label.slot)
+                if research is not None:
+                    work.shifts.append(shift_features(row, learner) if row is not None and learner is not None else ())
                 for arm, action in actions.items():
                     work.guesses[arm].append(action(row) if row is not None else Prediction(None, None, "missing"))
         work.fold_reports.append(
@@ -396,15 +500,15 @@ def evaluate(study: Study, tapes: Sequence[Tape]) -> dict[str, Any]:
                         list(work.guesses[arm][i].probabilities or ()),
                         work.guesses[arm][i].reason,
                     ]
-                    for arm in ARMS
+                    for arm in arms
                 ],
             ]
             for i, case in enumerate(work.cases)
         ]
     )
-    groups = _grouped(work, study.seed, study.folds[-1].id)
-    return {
-        "format": "gefi.model.regime-study-report.v1",
+    groups = _grouped(work, study)
+    report: dict[str, Any] = {
+        "format": "gefi.model.regime-study-report.v2" if research is not None else "gefi.model.regime-study-report.v1",
         "integration": "mock",
         "qualifies": "nothing",
         "study_sha256": digest(study.to_wire()),
@@ -423,3 +527,17 @@ def evaluate(study: Study, tapes: Sequence[Tape]) -> dict[str, Any]:
         },
         "disposition": "keep_control_candidate_disabled",
     }
+
+    if research is not None:
+        report["research_receipt"] = {
+            "format": "gefi.model.regime-research-receipt.v1",
+            "enabled": False,
+            "registry_status": "unavailable",
+            "registry_blockers": ["synthetic_labels", "approved_dataset_required", "independent_review_required"],
+            "dataset_sha256": study.dataset_sha256,
+            "study_sha256": report["study_sha256"],
+            "predictions_sha256": digest_predictions,
+            "label_sources": report["label_sources"],
+            "trials": work.trials,
+        }
+    return report

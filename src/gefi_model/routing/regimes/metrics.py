@@ -47,7 +47,7 @@ def _brier(truth: Regime, probabilities: tuple[int, ...]) -> int:
     return sum((p - (PPM if truth == label else 0)) ** 2 for label, p in zip(CLASSES, probabilities, strict=True))
 
 
-def metrics(cases: list[Case], guesses: list[Prediction]) -> dict[str, Any]:
+def metrics(cases: list[Case], guesses: list[Prediction], *, research: bool = False) -> dict[str, Any]:
     support = {label: sum(c.truth == label for c in cases) for label in CLASSES}
     hits = {label: sum(c.truth == p.state == label for c, p in zip(cases, guesses, strict=True)) for label in CLASSES}
     recall = {label: _ppm(hits[label], support[label]) for label in CLASSES}
@@ -92,7 +92,7 @@ def metrics(cases: list[Case], guesses: list[Prediction]) -> dict[str, Any]:
                 delays.append(new.slot - pending[0])
                 pending = None
         missed += pending is not None
-    return {
+    report = {
         "eligible": len(cases),
         "covered": covered,
         "coverage_ppm": _ppm(covered, len(cases)),
@@ -111,6 +111,21 @@ def metrics(cases: list[Case], guesses: list[Prediction]) -> dict[str, Any]:
         "missed_transitions": missed,
         "detection_delay_bars": sorted(delays),
     }
+
+    if research:
+        predicted = Counter(p.state for c, p in zip(cases, guesses, strict=True) if c.truth is not None)
+        f1 = {
+            label: _ppm(2 * hits[label], support[label] + predicted[label]) if support[label] else None
+            for label in CLASSES
+        }
+        report.update(
+            macro_f1_ppm=round(sum(x for x in f1.values() if x is not None) / len(CLASSES))
+            if all(support.values())
+            else None,
+            per_class_f1_ppm=f1,
+            trusted_coverage_ppm=_ppm(scored, sum(support.values())),
+        )
+    return report
 
 
 def paired(
