@@ -89,7 +89,15 @@ def decompose(task: Task, tests_by_role: dict[str, tuple[AcceptanceCriterion, ..
         )
     share = len(groups)
     limits = task.budget.to_wire()
-    for name in ("wall_seconds", "cpu_seconds", "output_bytes", "tool_calls", "model_tokens", "cost_microusd"):
+    for name in (
+        "wall_seconds",
+        "cpu_seconds",
+        "output_bytes",
+        "tool_calls",
+        "model_tokens",
+        "cost_microusd",
+        "max_attempts",
+    ):
         limits[name] //= share
         if limits[name] == 0 and getattr(task.budget, name):
             raise PolicyError(ReasonCode.BUDGET_EXCEEDED, "budget is too small to split", detail={"fields": [name]})

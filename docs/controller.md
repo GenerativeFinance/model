@@ -621,8 +621,76 @@ other sessions, and are available through the Python API. Use `task export`, `ta
 
 Once a mock takes part, the task is marked `mock` for good, and its packet lists that as a qualification blocker.
 
-The journal has schema version 3, see [the journal and its history](#the-journal-and-its-history). An older program refuses
-it. Opening a journal of version 1 or 2 takes it over and ends every permission in it.
+## Multi-task repair workflows
+
+Session 18 owns the controller schedule, journal and role changes under `src/gefi_model/controller`, the associated
+workspace tests and the local engineering rehearsal. It follows up on
+[#12](https://github.com/GenerativeFinance/model/issues/12),
+[#14](https://github.com/GenerativeFinance/model/issues/14) and
+[#190](https://github.com/GenerativeFinance/model/issues/190). Runner containment and publication verification
+remain separate interfaces. The rehearsal uses the existing executor and evaluator ports.
+
+An operator can submit a tuple of `WorkItem(task, after=..., snapshot=...)` through
+`Controller.submit_workflow(items, total_budget, operator)` and inspect the resulting digest with
+`Controller.workflow(digest)`. A workflow reserves up to sixteen existing repair tasks on one exact repository
+commit. Each task carries the approved acceptance criteria, risk and write scopes. The schedule shows the assigned
+specialist, scope and check counts, and pending or terminally blocked dependencies. When an intake snapshot is
+present, it must match the issue citation, repository and commit. A closed issue or active linked pull request
+withholds the proposed task. A compatible resubmission returns the existing schedule.
+
+Admission rejects cyclic or missing dependencies, mixed source revisions, duplicate task identities, overlapping
+write scopes, conflicts with active issue or path reservations, and sums above the workflow budget. These are
+reservations of declared task limits, including bounded attempts, alongside the existing per-plan checks and
+operating gate. They carry no real billing measurement. The original task splitter reserved two attempts for
+each child of a two-attempt parent. Splits now reserve at most the parent limit and reject splits with fewer
+attempts than children.
+
+The schedule can release a task for scoping only after each prerequisite has an exact accepted packet and
+decision in the journal. Its scope event references those decisions. A mock prerequisite makes its dependent
+mock. Each task still needs its own operator authorization, worktree execution, separate evaluation, and
+operator decision. A dependency orders review work against the frozen base. If a task needs files from an earlier
+patch, first pin the reviewed commit that contains those files and submit a new workflow. GitHub context should
+be refreshed through the intake port before work, then passed to `Controller.observe` to supersede stale work.
+The workflow has no forge access.
+
+Each initial task event binds the immutable schedule digest. Journal verification checks the digest's event
+projection, task identities and membership. Submission commits all tasks together. Recovery uses the same
+controller and privately retained journal head. Restore an older copy only with its matching checkpoint and
+revoke old authority before retrying. Schema version 4 keeps version 3 history and checkpoints intact. A version
+3 binary refuses to open it and an already-open version 3 writer cannot append the new event row. Stop older
+workers before upgrading. Keep the pre-upgrade backup and its exact head for an independently reviewed rollback.
+Opening a journal of version 1 or 2 still reconstructs a baseline and ends every permission in it.
+
+### Offline evidence
+
+```bash
+uv run pytest -q tests/integration/test_engineering_workflow.py tests/integration/test_controller_recovery.py
+PYTHONPATH=tests uv run python tests/engineering_workflow_rehearsal.py --replays 5
+```
+
+The local Git fixture first reproduces two rounding assertions and two documentation assertions. It proposes
+the first rounding candidate in a disposable tree and observes its failure on the negative case. It then
+spends the second reserved attempt, runs the frozen tests again, requests a separate mock replay, and exports
+the exact packet. The documentation task remains blocked until the simulated operator accepts that packet.
+The documentation task is repaired independently on the same base. Neither task changes the fixture's base
+branch. The source pin, plan, candidate, test and decision digests are recorded in the JSON report.
+
+Five runs on Linux x86-64 with Python 3.12.14 and Node 22 completed 10 of 10 synthetic tasks. All 10 had
+simulated operator authorization and acceptance. Each two-task run recorded five operator actions including
+workflow registration, 24 fixture GETs and zero forge writes. Median duration was 4.50 s per workflow
+(3.79–4.85 s). The final mock execution receipts recorded zero microdollars and no model was invoked.
+These observations measure the scripted workflow and local tests. Live effectiveness, staffing and
+model cost remain unmeasured.
+
+The historical GeFi runway repair pair remains read-only. The offending source and its fix are pinned
+at [the failing commit](https://github.com/GenerativeFinance/gefi/blob/4a7e14802f5c04113ff79eb0e55de62fc6fdaa50/platform/apps/web/src/lib/site/runway-inputs.ts)
+and [its direct child](https://github.com/GenerativeFinance/gefi/blob/d124618df10a87d877117f3bab369952c1ee447d/platform/apps/web/src/lib/site/runway-inputs.ts).
+This host could not start the pilot's required user namespace, so this run used the trusted local rehearsal
+fixtures. The separate GeFi worker lease and supervisor checks are visible at the
+[repository pin](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/platform/apps/api/src/durable-jobs.ts#L107-L127)
+and [inspected product main](https://github.com/GenerativeFinance/gefi/blob/f12a5ee394c9de6ccee896e7d6b2ba2d35013789/platform/apps/api/src/durable-jobs.ts#L87-L95).
+An approved model and execution host, authenticated operator, an independent evaluator and test custodian,
+and authorization for any external repository writes are still required for a live pilot.
 
 ## Financial chart contracts
 
