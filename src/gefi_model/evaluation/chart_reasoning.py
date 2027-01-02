@@ -20,6 +20,7 @@ ConclusionKind = Literal[
     "recorded_forecast",
     "forecast_comparison",
     "implied_volatility",
+    "distribution_summary",
     "causal_explanation",
     "directional_prediction",
 ]
@@ -29,6 +30,7 @@ _SUPPORTED: dict[UseKind, ConclusionKind] = {
     "forecast": "recorded_forecast",
     "forecast_comparison": "forecast_comparison",
     "implied_volatility": "implied_volatility",
+    "distribution": "distribution_summary",
 }
 
 

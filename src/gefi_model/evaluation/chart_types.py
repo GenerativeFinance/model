@@ -21,9 +21,12 @@ from gefi_model.contracts.chart import (
 from gefi_model.contracts.chart_explanation import CellCitation
 from gefi_model.contracts.common import Digest, Identifier, Model, Timestamp, require_unique
 
-ViewKind = Literal["time_series", "maturity_curve", "categories", "implied_volatility_surface", "scenarios"]
-SeriesKind = Literal["cash", "yield", "price", "implied_volatility", "other"]
-UseKind = Literal["recorded", "scenario", "forecast", "forecast_comparison", "implied_volatility"]
+ViewKind = Literal[
+    "time_series", "maturity_curve", "categories", "implied_volatility_surface", "scenarios",
+    "cash_flow_projection", "distribution", "sensitivity",
+]  # fmt: skip
+SeriesKind = Literal["cash", "yield", "price", "implied_volatility", "rate", "probability", "other"]
+UseKind = Literal["recorded", "scenario", "forecast", "forecast_comparison", "implied_volatility", "distribution"]
 Note = Literal[
     "exact_records",
     "selected_window",
@@ -33,10 +36,14 @@ Note = Literal[
     "implied_volatility_is_not_price_direction",
     "sampled_crossing",
     "sampled_turning_points",
+    "sampled_curvature_change",
     "endpoint_slope",
     "endpoint_comparison",
     "sampled_drawdown",
     "sample_return_volatility",
+    "discrete_probability_mass",
+    "sampled_rate_sensitivity",
+    "symmetric_repricing_duration",
     "rounded_half_even",
 ]
 Reason = Literal[
@@ -50,6 +57,9 @@ Reason = Literal[
     "irregular_spacing",
     "nonpositive_denominator",
     "unsupported_selection",
+    "invalid_probability_mass",
+    "invalid_rate_shock",
+    "forecast_evidence_missing",
 ]
 Operation = Literal[
     "observation",
@@ -57,6 +67,7 @@ Operation = Literal[
     "maximum",
     "difference",
     "spread_bp",
+    "rate_change_pp",
     "growth",
     "percent_change",
     "max_drawdown",
@@ -64,10 +75,14 @@ Operation = Literal[
     "threshold_crossing",
     "slope",
     "turning_points",
+    "sampled_inflections",
     "compare",
     "cash_trend",
     "price_trend",
     "curve_inversion",
+    "expected_value",
+    "rate_sensitivity",
+    "effective_duration",
 ]
 
 
@@ -88,7 +103,7 @@ class Crossing(Task):
 
 
 class TurningPoints(Task):
-    operation: Literal["turning_points"]
+    operation: Literal["turning_points", "sampled_inflections"]
     series: Identifier
 
 
@@ -96,6 +111,7 @@ class Pair(Task):
     operation: Literal[
         "difference",
         "spread_bp",
+        "rate_change_pp",
         "growth",
         "percent_change",
         "slope",
@@ -131,8 +147,22 @@ class RiskWindow(Task):
     decimal_places: Annotated[int, Field(ge=0, le=12)]
 
 
+class StructuredWindow(Task):
+    operation: Literal["expected_value", "rate_sensitivity", "effective_duration"]
+    outcome: Identifier
+    coordinate: Identifier
+    decimal_places: Annotated[int, Field(ge=0, le=12)] | None = None
+
+    @model_validator(mode="after")
+    def _distinct(self) -> Self:
+        if self.outcome == self.coordinate:
+            raise ValueError("a chart outcome and its coordinate require separate series")
+        return self
+
+
 ChartTask = Annotated[
-    Extremum | Crossing | TurningPoints | Pair | Observation | RiskWindow, Field(discriminator="operation")
+    Extremum | Crossing | TurningPoints | Pair | Observation | RiskWindow | StructuredWindow,
+    Field(discriminator="operation"),
 ]
 
 
@@ -209,14 +239,14 @@ class Meaning(Model):
 
 
 class Turn(Model):
-    kind: Literal["peak", "trough"]
+    kind: Literal["peak", "trough", "toward_convex", "toward_concave"]
     first: ChartCell
     last: ChartCell
 
 
 class Result(Model):
     quantity: ChartQuantity | None = None
-    per: Literal["days", "months"] | None = None
+    per: Literal["days", "months", "percentage_points"] | None = None
     relation: (
         Literal["less", "equal", "greater", "falling", "rising", "flat", "inverted", "not_inverted", "no_crossing"]
         | None
@@ -230,7 +260,7 @@ class Statement(Model):
     id: Identifier
     result: Result
     meaning: Meaning
-    evidence: Annotated[tuple[CellCitation, ...], Field(max_length=MAX_ROWS)]
+    evidence: Annotated[tuple[CellCitation, ...], Field(max_length=2 * MAX_ROWS)]
     uncertainty: Annotated[tuple[Note, ...], Field(max_length=10)]
 
 

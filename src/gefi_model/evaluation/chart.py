@@ -36,6 +36,7 @@ from .chart_types import (
     RiskWindow,
     SeriesKind,
     Statement,
+    StructuredWindow,
     Turn,
     UseKind,
     Verdict,
@@ -43,11 +44,15 @@ from .chart_types import (
 
 RULE = "gefi.model.independent-chart-score.v1"
 RISK_RULE = "gefi.model.independent-chart-score.v2"
+STRUCTURED_RULE = "gefi.model.independent-chart-score.v3"
 Cell = tuple[int, str]
 BASIS_POINTS = ChartUnit(code="basis_points", currency=None, minor_digits=None)
 PERCENT = ChartUnit(code="percent", currency=None, minor_digits=None)
+PERCENTAGE_POINTS = ChartUnit(code="percentage_points", currency=None, minor_digits=None)
+YEARS = ChartUnit(code="years", currency=None, minor_digits=None)
 RATIO = ChartUnit(code="ratio", currency=None, minor_digits=None)
 _RATE_SCALE = {"basis_points": 1, "percent": 100, "ratio": 10_000}
+_STRUCTURED_VIEWS = {"distribution", "sensitivity", "cash_flow_projection"}
 
 
 @dataclass(frozen=True)
@@ -129,10 +134,18 @@ class _Selected:
             "categories": {"category", "ordinal"},
             "implied_volatility_surface": {"category", "ordinal"},
             "scenarios": {"date", "category", "ordinal", "maturity"},
+            "cash_flow_projection": {"date"},
+            "distribution": {"category", "ordinal"},
+            "sensitivity": {"category", "ordinal"},
         }
         if self.view.axis.kind not in required[self.plan.kind]:
             raise EvalError("chart_semantics_invalid")
         if self.plan.kind == "scenarios" and not any(self.series[name][1].role == "scenario" for name in self.kinds):
+            raise EvalError("chart_semantics_invalid")
+        if self.plan.kind == "cash_flow_projection" and (
+            set(self.kinds.values()) != {"cash"}
+            or not any(self.series[name][1].role in ("scenario", "forecast") for name in self.kinds)
+        ):
             raise EvalError("chart_semantics_invalid")
         if self.plan.surface is not None:
             rows = {point.row for point in self.plan.surface.coordinates}
@@ -204,6 +217,10 @@ class _Selected:
             result = self._crossing(task, points)
         elif isinstance(task, RiskWindow):
             result = _risk(task, points)
+        elif isinstance(task, StructuredWindow):
+            result = _structured(task, points)
+        elif task.operation == "sampled_inflections":
+            result = self._inflections(points)
         else:
             result = self._turning(points)
         return Expected(result, meanings, frozenset(point.cell.key() for point in points), _notes(task, meanings))
@@ -215,6 +232,12 @@ class _Selected:
             if task.first == task.second:
                 raise _Unavailable("unsupported_selection")
             return [self._point(task.first), self._point(task.second)]
+        if isinstance(task, StructuredWindow):
+            required = {"rate_sensitivity": 2, "effective_duration": 3}.get(task.operation)
+            if required is not None and self.stop - self.start != required:
+                raise _Unavailable("unsupported_selection")
+            return [self._point(ChartCell(row=row, series=name)) for name in (task.outcome, task.coordinate)
+                    for row in range(self.start, self.stop)]  # fmt: skip
         return [self._point(ChartCell(row=row, series=task.series)) for row in range(self.start, self.stop)]
 
     def _meaning(self, task: ChartTask, points: list[Point]) -> Meaning:
@@ -224,6 +247,10 @@ class _Selected:
         operation = task.operation
         if self.question.intent == "other":
             raise _Unavailable("unsupported_semantics")
+        if self.question.intent == "forecast" and "forecast" not in roles:
+            raise _Unavailable("forecast_evidence_missing")
+        if isinstance(task, StructuredWindow):
+            return self._structured_meaning(task, points)
         if isinstance(task, RiskWindow) and (
             self.view.axis.kind != "date" or kinds != ("price",) or roles != ("actual",)
         ):
@@ -259,6 +286,36 @@ class _Selected:
             raise _Unavailable("unsupported_semantics")
         return Meaning(view=self.plan.kind, operation=operation, use=use, roles=roles, kinds=kinds)
 
+    def _structured_meaning(self, task: StructuredWindow, points: list[Point]) -> Meaning:
+        outcome, coordinate = points[0], points[-1]
+        use: UseKind
+        if task.operation == "expected_value":
+            if (
+                self.plan.kind != "distribution"
+                or coordinate.kind != "probability"
+                or coordinate.series.role != "input"
+                or outcome.series.role not in ("actual", "result")
+            ):
+                raise _Unavailable("unsupported_semantics")
+            use = "distribution"
+        else:
+            if (
+                self.plan.kind != "sensitivity"
+                or coordinate.kind not in ("rate", "yield")
+                or coordinate.series.role != "input"
+                or outcome.series.role != "scenario"
+                or (task.operation == "effective_duration" and outcome.kind != "price")
+            ):
+                raise _Unavailable("unsupported_semantics")
+            use = "scenario"
+        return Meaning(
+            view=self.plan.kind,
+            operation=task.operation,
+            use=use,
+            roles=(outcome.series.role, coordinate.series.role),
+            kinds=(outcome.kind, coordinate.kind),
+        )
+
     def _distance(self, first: Point, second: Point) -> tuple[int, str]:
         if self.view.axis.kind == "date":
             return (date.fromisoformat(second.axis) - date.fromisoformat(first.axis)).days, "days"
@@ -271,6 +328,15 @@ class _Selected:
         a, b = first.value, second.value
         if operation == "spread_bp":
             return Result(quantity=_quantity(_bps(first) - _bps(second), BASIS_POINTS, task.decimal_places))
+        if operation == "rate_change_pp":
+            if (
+                self.view.axis.kind != "date"
+                or first.series.id != second.series.id
+                or self._distance(first, second)[0] <= 0
+            ):
+                raise _Unavailable("unsupported_selection")
+            value = (_rate_basis_points(second) - _rate_basis_points(first)) / 100
+            return Result(quantity=_quantity(value, PERCENTAGE_POINTS, task.decimal_places))
         if first.unit != second.unit:
             raise _Unavailable("incompatible_units")
         if operation == "compare":
@@ -338,10 +404,34 @@ class _Selected:
                 found.append(Turn(kind="trough", first=middle[1], last=middle[2]))
         return Result(turns=tuple(found))
 
+    def _inflections(self, points: list[Point]) -> Result:
+        if self.view.axis.kind not in ("date", "maturity"):
+            raise _Unavailable("unsupported_semantics")
+        if len(points) < 4:
+            raise _Unavailable("insufficient_points")
+        distances = [self._distance(a, b)[0] for a, b in pairwise(points)]
+        if min(distances) <= 0:
+            raise _Unavailable("unsupported_selection")
+        slopes = [(b.value - a.value) / span for (a, b), span in zip(pairwise(points), distances, strict=True)]
+        signs = [(center.cell, b > a) for center, (a, b) in zip(points[1:-1], pairwise(slopes), strict=True) if a != b]
+        return Result(
+            turns=tuple(
+                Turn(kind="toward_convex" if convex else "toward_concave", first=before, last=after)
+                for (before, was_convex), (after, convex) in pairwise(signs)
+                if was_convex != convex
+            )
+        )
+
 
 def _bps(point: Point) -> Fraction:
+    if point.kind != "yield":
+        raise _Unavailable("incompatible_units")
+    return _rate_basis_points(point)
+
+
+def _rate_basis_points(point: Point) -> Fraction:
     scale = _RATE_SCALE.get(point.unit.code)
-    if point.kind != "yield" or scale is None:
+    if point.kind not in ("rate", "yield") or scale is None:
         raise _Unavailable("incompatible_units")
     return point.value * scale
 
@@ -405,6 +495,39 @@ def _risk(task: RiskWindow, points: list[Point]) -> Result:
     return Result(quantity=_quantity(maximum * 100, PERCENT, task.decimal_places), locations=locations)
 
 
+def _structured(task: StructuredWindow, points: list[Point]) -> Result:
+    middle = len(points) // 2
+    outcomes, coordinates = points[:middle], points[middle:]
+    unit = outcomes[0].unit
+    values = tuple(point.value for point in outcomes)
+    if task.operation == "expected_value":
+        scale = {"ratio": 1, "percent": 100}.get(coordinates[0].unit.code)
+        if scale is None:
+            raise _Unavailable("incompatible_units")
+        masses = tuple(point.value / scale for point in coordinates)
+        if any(mass < 0 for mass in masses) or sum(masses) != 1:
+            raise _Unavailable("invalid_probability_mass")
+        value = sum((x * mass for x, mass in zip(values, masses, strict=True)), Fraction())
+        return Result(quantity=_quantity(value, unit, task.decimal_places))
+    shifts = tuple(_rate_basis_points(point) for point in coordinates)
+    if task.operation == "rate_sensitivity":
+        lo, hi = shifts
+        if lo >= hi:
+            raise _Unavailable("invalid_rate_shock")
+        return Result(
+            quantity=_quantity(100 * (values[1] - values[0]) / (hi - lo), unit, task.decimal_places),
+            per="percentage_points",
+        )
+    down, base, up = shifts
+    if down >= 0 or base != 0 or up != -down:
+        raise _Unavailable("invalid_rate_shock")
+    if min(values) <= 0:
+        raise _Unavailable("nonpositive_denominator")
+    # The reviewed task interprets the input column as an annual parallel yield shift.
+    duration = 10_000 * (values[0] - values[2]) / (2 * values[1] * up)
+    return Result(quantity=_quantity(duration, YEARS, task.decimal_places))
+
+
 def _extremum(task: Extremum, points: list[Point]) -> Result:
     values = tuple(point.value for point in points)
     chosen = min(values) if task.operation == "minimum" else max(values)
@@ -422,19 +545,27 @@ def _notes(task: ChartTask, meaning: Meaning) -> frozenset[Note]:
         notes.add("forecast_compared_with_actual")
     elif meaning.use == "implied_volatility":
         notes.add("implied_volatility_is_not_price_direction")
+    elif meaning.use == "distribution":
+        notes.add("discrete_probability_mass")
     else:
         notes.add("exact_records")
     if task.operation == "threshold_crossing":
         notes.add("sampled_crossing")
     if task.operation == "turning_points":
         notes.add("sampled_turning_points")
+    if task.operation == "sampled_inflections":
+        notes.add("sampled_curvature_change")
     if task.operation == "slope":
         notes.add("endpoint_slope")
     if task.operation in ("cash_trend", "price_trend", "curve_inversion"):
         notes.add("endpoint_comparison")
     if isinstance(task, RiskWindow):
         notes.add("sampled_drawdown" if task.operation == "max_drawdown" else "sample_return_volatility")
-    if isinstance(task, Pair | RiskWindow) and task.decimal_places is not None:
+    if task.operation == "rate_sensitivity":
+        notes.add("sampled_rate_sensitivity")
+    if task.operation == "effective_duration":
+        notes.add("symmetric_repricing_duration")
+    if isinstance(task, Pair | RiskWindow | StructuredWindow) and task.decimal_places is not None:
         notes.add("rounded_half_even")
     return frozenset(notes)
 
@@ -446,7 +577,9 @@ def _numeric(task: ChartTask, given: Result, expected: Result) -> bool:
         return given.quantity is expected.quantity
     if given.quantity.unit != expected.quantity.unit:
         return False
-    if isinstance(task, Observation) or (isinstance(task, Pair | RiskWindow) and task.decimal_places is not None):
+    if isinstance(task, Observation) or (
+        isinstance(task, Pair | RiskWindow | StructuredWindow) and task.decimal_places is not None
+    ):
         return given.quantity.value == expected.quantity.value
     return number(given.quantity.value) == number(expected.quantity.value)
 
@@ -525,8 +658,18 @@ def score(reference: Reference, authority: ChartAuthority, response: Response, *
     accepted = states["accepted"]
     all_right = accepted + states["abstained_rightly"] == len(rows)
     state = ("passed" if answerable else "abstained") if all_right else "failed"
+    rule = RISK_RULE if any(isinstance(task, RiskWindow) for task in selected.plan.tasks) else RULE
+    if (
+        selected.plan.kind in _STRUCTURED_VIEWS
+        or selected.question.intent == "forecast"
+        or any(
+            isinstance(task, StructuredWindow) or task.operation in ("rate_change_pp", "sampled_inflections")
+            for task in selected.plan.tasks
+        )
+    ):
+        rule = STRUCTURED_RULE
     return {
-        "rule": RISK_RULE if any(isinstance(task, RiskWindow) for task in selected.plan.tasks) else RULE,
+        "rule": rule,
         "state": state,
         "integration": selected.view.scope.integration.value,
         "qualifies": "nothing",
