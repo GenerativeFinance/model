@@ -8,7 +8,6 @@ import subprocess
 import sys
 import tempfile
 import textwrap
-import threading
 import time
 import unittest
 from array import array
@@ -195,8 +194,10 @@ class LlamaCpp(unittest.TestCase):
     def test_cancel_closes_the_socket(self) -> None:
         session = self.session()
         session.load()
-        threading.Timer(0.2, session.cancel).start()
-        self.refuses("cancelled", session.generate, s.ask("hang"))
+        with contextlib.closing(session.stream(s.ask("hang_after_text"), request_id="stop-wire")) as events:
+            assert next(events) == {"provisional": "pending"}
+            session.cancel("stop-wire")
+            self.refuses("cancelled", next, events)
         assert session.generate(s.ask("hi"))["result"]["text"] == "Hello there"
         session.unload()
 

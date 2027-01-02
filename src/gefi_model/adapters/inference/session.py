@@ -500,24 +500,29 @@ class InferenceSession:
                     except Refusal:
                         unload = True
                 end = reply.end()
-                peak, peak_source = self._peak()
                 usage = {
                     "prompt_tokens": end["prompt_tokens"],
                     "completion_tokens": end["completion_tokens"],
                     "counted_prompt_tokens": prompt,
                     # None: the runtime never said when it generated something.
                     "first_token_us": None if reply.first_token_us is None else reply.first_token_us - sent,
-                    "latency_us": self.clock_us() - sent,
-                    "peak_memory_bytes": peak,
-                    "peak_memory_source": peak_source,
+                    "peak_memory_bytes": None,
+                    "peak_memory_source": None,
                 }
                 # A runtime that reports fewer prompt tokens than it was given does not make the request cheaper.
                 used = max(prompt, usage["prompt_tokens"]) + usage["completion_tokens"]
-                self.budget.charge(used, usage["latency_us"])
+                try:
+                    usage["peak_memory_bytes"], usage["peak_memory_source"] = self._peak()
+                finally:
+                    # The complete stream has usable counts even if final host validation refuses it.
+                    usage["latency_us"] = self.clock_us() - sent
+                    self.budget.charge(used, usage["latency_us"])
                 if usage["completion_tokens"] > req["max_output_tokens"] or used > limits["context_tokens"]:
                     raise Refusal("runtime_exceeded_limits")
                 if max_total_tokens is not None and used > max_total_tokens:
                     raise Refusal("budget_exceeded:model_tokens")
+                if self.budget.spent["tokens"] > self.budget.limits["tokens"]:
+                    raise Refusal("budget_exhausted:tokens")
                 self._go_on()  # a stop that came with the last event still counts
                 result = interpret(req, text=reply.text, calls=reply.calls, finish_reason=end["finish_reason"])
                 self._complete(finished, deadline)

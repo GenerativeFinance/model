@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-import threading
 import time
+from contextlib import closing
 from pathlib import Path
 
 from inference import support as s
@@ -27,21 +27,18 @@ def distribution(values: list[int]) -> Record:
 
 
 def cancel(session: InferenceSession) -> int:
-    def stop_after_start() -> None:
+    with closing(session.stream(s.ask("hang_after_text"), request_id="cancel")) as events:
+        # A timer can fire during prompt counting on a slow host. Wait for a real generation event.
+        if next(events) != {"provisional": "pending"}:
+            raise RuntimeError("the scripted cancellation case did not reach generation")
         session.cancel(request_id="cancel")
-
-    stop = threading.Timer(0.1, stop_after_start)
-    stop.start()
-    try:
-        session.generate(s.ask("hang"), request_id="cancel")
-    except Refusal as refusal:
-        if refusal.reason != "cancelled":
-            raise
-    else:
-        raise AssertionError("the cancellation returned a response")
-    finally:
-        stop.cancel()
-        stop.join()
+        try:
+            next(events)
+        except Refusal as refusal:
+            if refusal.reason != "cancelled":
+                raise
+        else:
+            raise RuntimeError("the cancellation returned another event")
     seen = json.loads(session.log.path.read_text().splitlines()[-1])
     delay: int = seen["stream"]["stop_us"]
     return delay

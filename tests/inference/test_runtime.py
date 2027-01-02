@@ -333,6 +333,33 @@ def test_all_attempts_share_one_allowance(tmp_path: Path) -> None:
     assert not world.sessions["second"].backend.requests
 
 
+def test_retry_refits_whole_optional_sources_against_remaining_tokens(tmp_path: Path) -> None:
+    class CountSources(MockBackend):
+        def count_prompt(self, req: Record, tools: Any, timeout: float) -> int:
+            texts = [message["content"] for message in req["messages"]]
+            return 6 + sum(
+                cost
+                for name, cost in (("primary.ts", 8), ("other.ts", 4))
+                if any(text.startswith(f'<source id="{name}">') for text in texts)
+            )
+
+    backend = CountSources([{"text": "partial", "refuse": "transport_interrupted"}, {"text": "ok"}])
+    world = World(tmp_path, backend, retries=1)
+    limited = {**TS, "limits": {**TS["limits"], "max_output_tokens": 2, "max_total_tokens": 36}}
+    world.runtime.bindings = {(TS["specialist_id"], TS["version"]): limited}
+    sources = [code(), code("primary.ts", priority=2), code("other.ts", priority=1)]
+    result = world.run(ask(sources=sources))
+    assert world.opened == ["first", "first"]
+    assert [a["outcome"] for a in result["attempts"]] == ["transport_interrupted", "completed"]
+    assert [a["model_tokens"] for a in result["attempts"]] == [20, 15]
+    assert len({a["session_request_id"] for a in result["attempts"]}) == 2
+    assert result["context"]["kept"] == ["instruction", "app.ts", "primary.ts", "task"]
+    assert result["context"]["dropped"] == ["other.ts"]
+    assert result["usage"]["model_tokens"] == 35
+    assert [len(req["messages"]) for req in backend.requests] == [5, 4]
+    assert result["state"] == "completed"
+
+
 def test_time_is_limited_over_all_attempts(tmp_path: Path) -> None:
     short = {**TS, "limits": {**TS["limits"], "max_wall_ms": 60}}
     world = World(tmp_path, [{"text": "one two three four five"}])
