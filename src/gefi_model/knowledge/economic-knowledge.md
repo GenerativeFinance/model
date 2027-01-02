@@ -6,7 +6,7 @@ The installed Python package exposes two versioned, mock-only contracts. Parse J
 
 | Contract or field | Meaning |
 | --- | --- |
-| `EconomyAccounts` | One economy, currency and period. Households, firms, banks, central bank, government and the external sector each report gross positions. |
+| `EconomyAccounts` | One economy, currency and period. Households, firms, banks, central bank, government and the external sector each report gross positions. An optional investor sector reports its own positions when present. |
 | `Flow` | Directed payment for production, consumption, investment, imports, exports, wages, taxes, subsidy, transfer or interest. Production is recorded separately as sector output, intermediate consumption and operating surplus. |
 | `Balance` | Opening and closing assets or liabilities, transactions, valuation and other volume changes, by sector and matched instrument. |
 | `CreditEvent` | Loan principal origination or repayment with mirrored loan and deposit positions for borrower and lender. Interest remains a separate income flow. |
@@ -31,7 +31,9 @@ changes affect stocks. Differences remain in the returned `residuals` by identit
 
 Reclassifying a 5-unit Island transfer as consumption produces expenditure GDP of 85 and a 5-unit
 residual against the other two bases. Removing the Island firm's valuation without changing its closing
-stock produces a 2-unit bridge residual. The workbook is a simplified sector and settlement ledger.
+stock produces a 2-unit bridge residual. Substituting 2 units of other volume change for valuation on one side of a
+matched instrument leaves the closing stock unchanged. It now reports separate counterparty valuation and
+volume residuals. Matched instruments use one reconciled valuation convention. The workbook is a simplified sector and settlement ledger.
 Production, transactions and counterparties require supplied evidence in a real implementation, and the
 ledger omits a full sequence of SNA accounts, domestic subsectors, in-kind payments and external valuation detail.
 
@@ -57,10 +59,93 @@ and the conditions actually asserted for that scenario to `trace`.
 
 The trace retains the relationship type and its supporting references. A missing, mismatched, expired
 or unreviewed source, or an unmet condition, makes the relationship unknown. Several supported
-relationships do not establish causal identification. Tracing is bounded by hop, edge and path budgets
+relationships leave causal identification unverified. Tracing is bounded by hop, edge and path budgets
 and reports truncation. Accounting identities and definitions cannot enter a transmission path.
 `validate_profiles` records synthetic identity bindings for GF-M01, GF-M04, GF-M49 and GF-M55.
 Production revisions, inference and policy recommendations require their own evidence and authorization.
+
+## Shock scenarios and competing evidence
+
+The graph fixtures add fiscal, trade and exchange-rate, energy and bank-credit hypotheses to the
+monetary path. They attach conditions to each relationship. For example, a weaker domestic currency can
+increase import costs on unhedged foreign-currency invoices. Cash margins may fall if selling prices
+are fixed. A separate hedging study in the fixture is counterevidence for the first step. Both
+references and their roles appear in the report. An expired edge provides no source hints.
+
+| Hypothesis in the fixture | Target | Cumulative lag envelope | Evidence status with the declared conditions |
+| --- | --- | ---: | --- |
+| Policy rate via bank funding, credit standards and demand | Inflation | 98–600 days | Documented |
+| Income tax and liquidity-constrained spending | Demand | 20–90 days | Documented |
+| Exchange rate via unhedged import costs and fixed selling prices | Cash margin | 5–150 days | Contested |
+| Fuel prices and marginal energy costs | Inflation | 10–100 days | Documented |
+| Bank credit supply and credit-constrained spending | Demand | 20–180 days | Documented |
+
+Supply-side responses, hedges, pricing responses and saving are alternatives in the fixture.
+`horizon_days` filters paths whose summed minimum lag is too long. The upper endpoint remains visible.
+The interval describes the declared assumptions and carries no probability estimate.
+A mechanism or hypothesis cycle must include a positive minimum lag. Traversal returns simple paths
+through lagged feedback structures. It does not evaluate recurrence or assign causal identification.
+
+`path_sha256` binds the visited indicator and relationship revisions, validity, missing conditions
+and source identities admitted on each side. Withdrawing one publication suppresses that source
+on the next trace. A path that depended on it gets a different digest. Paths independent of the
+withdrawal keep their identities. The graph accepts the reviewed identity map supplied for each
+query. A caller must obtain that map from current authority before tracing.
+
+### Retrieval handoff
+
+For Session 13, `trace_evidence_hints(report)` projects the source reference and stance for each
+applicable relationship. `source_id`, `revision` and `sha256` match the retrieval
+`SourcePin` field names. `locator` and `known_at` preserve the evidence anchor and cutoff.
+`relationship` identifies the graph claim. `stance` is `supports` or `opposes`.
+A result can include opposition even when supporting evidence is missing. The same pinned passage cannot appear twice on one relationship under different IDs. Paths with unmet conditions
+do not submit hints for the corresponding links. The consumer must apply its own scope, as-of, source
+authority and passage checks when it opens a pin. Use the role as a retrieval hint and retain qualifying
+language even for a documented path. The current retrieval workflow has its own admission step and is
+unchanged by this interface. [Retrieval issue #269](https://github.com/GenerativeFinance/model/issues/269)
+
+The same five synthetic questions compare a term-overlap ranking and these graph hints, with a
+five-reference cap on each arm. The graph receives explicit start and end IDs. This benchmark measures
+evidence selection after those IDs have been supplied, including contested references. It does not
+evaluate entity resolution, final prose, real sources or causal accuracy. Use the existing repository
+benchmark for the separate production-shaped retrieval modes.
+
+```bash
+PYTHONPATH=tests uv run python tests/knowledge/benchmark_economic.py --traversal --comparison --repeat 400
+PYTHONPATH=tests uv run python tests/repo/bench_economic.py --padding 0 --repeat 12
+```
+
+The traversal benchmark compares one four-link route with up to 480 irrelevant branches from the same
+source. It records `reachability_edges` for the reverse structural search and `edges_examined` for
+path expansion. Authority is consulted for viable path expansions. Forward adjacency still has to be
+filtered at the nodes reached by the query. The memory measurement covers allocations during the call
+and excludes the graph and its retained index. The test covers fan-out and leaves dense overlapping
+paths bounded by the existing hop, edge and path limits.
+
+### Synthetic measurements
+
+Four hundred warm replays per configuration used Linux x86-64 and CPython 3.12.14 on the shared runner.
+The before and after runs consumed the same mock graph digests. The 485-indicator graph contains
+484 relationships, including the 480 dead ends. A 32-edge path-expansion budget finds the full
+route with target pruning. The baseline stopped before reaching the target.
+
+| Indicators | Baseline / candidate expansions | Baseline / candidate p50 | Baseline / candidate p95 |
+| --- | ---: | ---: | ---: |
+| 5 | 4 / 4 | 0.104 / 0.076 ms | 0.470 / 3.108 ms |
+| 35 | 34 / 4 | 0.793 / 0.076 ms | 1.496 / 0.267 ms |
+| 485 | 484 / 4 | 16.541 / 0.104 ms | 65.925 / 3.116 ms |
+
+The 485-node query used 477,093 and 6,651 bytes of peak traced per-call memory on the baseline and
+candidate. The candidate performed four reverse reachability reads in each configuration.
+The small graph showed a p95 regression during shared-runner load. The size of the gain depends on
+how many branches can lead to the target.
+
+On five matched questions, the graph arm found 10 of 10 judged references, including the one
+opposing passage. The term-overlap arm found 8 of 10 and missed that passage. The graph returned
+all judged references for five questions and term overlap for three. Of nine fixture relationships,
+eight were documented and one contested under the supplied synthetic authority. The graph arm took
+0.314 ms p50 per five-question batch and term overlap took 0.028 ms. The synthetic shock graph's
+SHA-256 is `09cdf10c0a9823a34127ec9a6310581ca280d67b43611c4837372498c6fe8416`.
 
 ## Evidence register
 

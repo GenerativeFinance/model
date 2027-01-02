@@ -264,3 +264,172 @@ def policy_path() -> EconomicGraph:
             for indicator, model in model_links
         ),
     )
+
+
+def economic_shocks() -> EconomicGraph:
+    """Five scenario families with distinct transmission assumptions and synthetic evidence."""
+    graph = policy_path()
+    fiscal = Indicator(
+        id="income-tax",
+        metric="taxation",
+        sector="government",
+        geography="island",
+        unit="USD",
+        basis="nominal",
+        time_basis="flow",
+    )
+    exchange = Indicator(
+        id="dollar-quote",
+        metric="exchange_rate",
+        sector="external",
+        geography="island",
+        unit="USD/EUR",
+        basis="not_applicable",
+        time_basis="level",
+    )
+    imports = Indicator(
+        id="import-cost",
+        metric="import_cost",
+        sector="firms",
+        geography="island",
+        unit="USD",
+        basis="nominal",
+        time_basis="flow",
+    )
+    margin = Indicator(
+        id="cash-margin",
+        metric="cash_margin",
+        sector="firms",
+        geography="island",
+        unit="USD",
+        basis="nominal",
+        time_basis="flow",
+    )
+    energy = Indicator(
+        id="fuel-price",
+        metric="energy_price",
+        sector="external",
+        geography="island",
+        unit="USD/barrel",
+        basis="nominal",
+        time_basis="level",
+    )
+    credit = Indicator(
+        id="credit-supply",
+        metric="credit_supply",
+        sector="banks",
+        geography="island",
+        unit="USD",
+        basis="nominal",
+        time_basis="flow",
+    )
+    indicators = (*graph.indicators, fiscal, exchange, imports, margin, energy, credit)
+    known = {indicator.id: indicator for indicator in indicators}
+    specs: tuple[tuple[str, str, str, str, Sign, tuple[Lag, Lag], str], ...] = (
+        (
+            "fiscal-demand",
+            fiscal.id,
+            "demand",
+            "liquidity-constrained",
+            "negative",
+            (20, 90),
+            "Households can smooth spending from accumulated savings.",
+        ),
+        (
+            "fx-import",
+            exchange.id,
+            imports.id,
+            "unhedged-eur-invoices",
+            "positive",
+            (0, 60),
+            "Currency hedges or dollar invoices can defer pass-through.",
+        ),
+        (
+            "imports-margin",
+            imports.id,
+            margin.id,
+            "fixed-selling-price",
+            "negative",
+            (5, 90),
+            "A seller with pricing power can pass costs to customers.",
+        ),
+        (
+            "energy-inflation",
+            energy.id,
+            "inflation",
+            "fuel-marginal",
+            "positive",
+            (10, 100),
+            "Regulated energy tariffs can defer household price changes.",
+        ),
+        (
+            "credit-demand",
+            credit.id,
+            "demand",
+            "credit-constrained",
+            "positive",
+            (20, 180),
+            "Borrowers may build liquid reserves instead of spending.",
+        ),
+    )
+    edges = list(graph.relationships)
+    sources = list(graph.sources)
+    for name, origin, destination, condition, sign, lag, alternative in specs:
+        source, target = known[origin], known[destination]
+        sources.append(
+            Evidence(
+                id=f"study-{name}",
+                source=f"note-{name}",
+                revision="r1",
+                digest=digest(["scenario", name]),
+                geography=graph.geography,
+                known_at=START,
+                valid_until=END,
+                locator=f"scenario/{name}",
+                kind="synthetic",
+            )
+        )
+        edges.append(
+            Relationship(
+                id=name,
+                source=origin,
+                target=destination,
+                kind="hypothesis",
+                geography=graph.geography,
+                source_unit=source.unit,
+                target_unit=target.unit,
+                source_time=source.time_basis,
+                target_time=target.time_basis,
+                revision="r1",
+                valid_from=START,
+                valid_until=END,
+                evidence=(sources[-1].id,),
+                conditions=(condition,),
+                signs=(sign, "zero"),
+                lag_days=lag,
+                alternatives=(alternative,),
+                counterexamples=(alternative,),
+            )
+        )
+    opposed = Evidence(
+        id="study-hedged-imports",
+        source="note-hedged-imports",
+        revision="r1",
+        digest=digest("hedged-invoices"),
+        geography=graph.geography,
+        known_at=START,
+        valid_until=END,
+        locator="scenario/hedges",
+        kind="synthetic",
+    )
+    for index, edge in enumerate(edges):
+        if edge.id == "fx-import":
+            edges[index] = edge.model_copy(update={"counterevidence": (opposed.id,)})
+    return EconomicGraph(
+        revision="synthetic-shocks-1",
+        geography=graph.geography,
+        indicators=indicators,
+        relationships=tuple(edges),
+        sources=(*sources, opposed),
+        profiles=graph.profiles,
+    )

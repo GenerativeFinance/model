@@ -15,7 +15,7 @@ from gefi_model.knowledge.market import MarketStore
 from gefi_model.knowledge.market_records import Amount, Currency, Day, MarketReceipt, MarketValue, MarketWindow
 from gefi_model.knowledge.policy import Refused, require
 
-Sector = Literal["households", "firms", "banks", "central_bank", "government", "external"]
+Sector = Literal["households", "firms", "banks", "central_bank", "government", "external", "investors"]
 SECTORS: tuple[Sector, ...] = ("households", "firms", "banks", "central_bank", "government", "external")
 FlowKind = Literal[
     "consumption",
@@ -298,7 +298,7 @@ class EconomyAccounts(Model):
     economy: Identifier
     currency: Currency
     period: Period
-    production: Annotated[tuple[Production, ...], Field(min_length=1, max_length=5)]
+    production: Annotated[tuple[Production, ...], Field(min_length=1, max_length=6)]
     flows: Annotated[tuple[Flow, ...], Field(min_length=1, max_length=10_000)]
     balances: Annotated[tuple[Balance, ...], Field(min_length=1, max_length=10_000)]
     credit: Annotated[tuple[CreditEvent, ...], Field(max_length=10_000)] = ()
@@ -309,8 +309,14 @@ class EconomyAccounts(Model):
         require_unique([line.id for line in self.flows], "flow")
         require_unique([event.id for event in self.credit], "credit event")
         require_unique([f"{b.sector}/{b.side}/{b.instrument}" for b in self.balances], "sector position")
-        if {b.sector for b in self.balances} != set(SECTORS):
-            raise inconsistent("all six sectors must report positions")
+        positioned = {b.sector for b in self.balances}
+        participants = (
+            {entry.sector for entry in self.production}
+            | {sector for flow in self.flows for sector in (flow.payer, flow.payee)}
+            | {event.borrower for event in self.credit}
+        )
+        if not (set(SECTORS) | participants) <= positioned:
+            raise inconsistent("all core sectors and every participating sector must report positions")
         return self
 
 
@@ -352,8 +358,9 @@ class AccountReport(TypedDict):
 def reconcile(accounts: EconomyAccounts) -> AccountReport:
     """Report differences on each side of the accounts without adding a balancing entry."""
     totals: defaultdict[str, Fraction] = defaultdict(Fraction)
-    lending = dict.fromkeys(SECTORS, Fraction(0))
-    saving = dict.fromkeys(SECTORS, Fraction(0))
+    sectors = (*SECTORS, "investors") if any(stock.sector == "investors" for stock in accounts.balances) else SECTORS
+    lending = dict.fromkeys(sectors, Fraction(0))
+    saving = dict.fromkeys(sectors, Fraction(0))
     domestic_wages = Fraction(0)
     for flow in accounts.flows:
         amount = Fraction(flow.amount)
@@ -378,7 +385,7 @@ def reconcile(accounts: EconomyAccounts) -> AccountReport:
         "expenditure_minus_output": expenditure - output,
         "expenditure_minus_income": expenditure - income,
     }
-    financing = dict.fromkeys(SECTORS, Fraction(0))
+    financing = dict.fromkeys(sectors, Fraction(0))
     instruments: dict[tuple[str, str], Fraction] = {}
     for stock in accounts.balances:
         opening, transactions, valuation, other, closing = map(
@@ -389,11 +396,17 @@ def reconcile(accounts: EconomyAccounts) -> AccountReport:
         )
         sign = 1 if stock.side == "asset" else -1
         financing[stock.sector] += sign * transactions
-        for label, amount in (("opening", opening), ("transactions", transactions), ("closing", closing)):
+        for label, amount in (
+            ("opening", opening),
+            ("transactions", transactions),
+            ("valuation", valuation),
+            ("other_volume", other),
+            ("closing", closing),
+        ):
             key = stock.instrument, label
             instruments[key] = instruments.get(key, Fraction(0)) + sign * amount
     residuals.update(_credit_residuals(accounts))
-    residuals.update({f"financing/{sector}": lending[sector] - financing[sector] for sector in SECTORS})
+    residuals.update({f"financing/{sector}": lending[sector] - financing[sector] for sector in sectors})
     residuals.update(
         {f"counterparty/{instrument}/{label}": amount for (instrument, label), amount in instruments.items()}
     )
