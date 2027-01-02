@@ -45,6 +45,22 @@ class Source(Model):
         return self
 
 
+class RunTelemetry(Model):
+    """Host-observed call results. A missing review is distinct from a reviewed clean answer."""
+
+    outcome: Literal["answered", "abstained", "failed"]
+    elapsed_ms: Annotated[int, Field(ge=0, le=86_400_000)]
+    peak_memory_kib: Annotated[int, Field(ge=0, le=2**31 - 1)]
+    unsupported_claim: bool | None
+    evidence: Source
+
+    @model_validator(mode="after")
+    def _review(self) -> Self:
+        if self.outcome != "answered" and self.unsupported_claim is not None:
+            raise inconsistent("only returned answers can have claim reviews")
+        return self
+
+
 class Forecast(Model):
     format: Literal["gefi.model.monitor-forecast.v1"] = "gefi.model.monitor-forecast.v1"
     feed_sha256: Digest
@@ -58,6 +74,7 @@ class Forecast(Model):
     feature_bin: Bin | None
     cost_microusd: Cost | None
     features: Source
+    telemetry: RunTelemetry | None = None
 
     @model_validator(mode="after")
     def _time(self) -> Self:
@@ -66,7 +83,18 @@ class Forecast(Model):
             or not self.features.available_at <= self.predicted_at < self.features.expires_at
         ):
             raise inconsistent("forecast requires a future maturity and current feature evidence")
+        if self.telemetry is not None and (
+            self.telemetry.evidence.available_at < self.predicted_at
+            or (self.telemetry.outcome == "answered") != (self.probability_bps is not None)
+        ):
+            raise inconsistent("call telemetry requires a matching outcome and receipt time")
         return self
+
+    def to_wire(self) -> dict[str, Any]:
+        wire = super().to_wire()
+        if self.telemetry is None:
+            del wire["telemetry"]
+        return wire
 
 
 class Outcome(Model):
@@ -116,6 +144,18 @@ class ReliabilityLimits(Model):
     regime_transition_bps: Bps
 
 
+class OperationalLimits(Model):
+    telemetry_shortfall_bps: Bps
+    latency_ms: Annotated[int, Field(ge=0, le=86_400_000)]
+    slow_calls_bps: Bps
+    peak_memory_kib: Annotated[int, Field(ge=0, le=2**31 - 1)]
+    failed_calls_bps: Bps
+    abstained_calls_bps: Bps
+    unsupported_claims_bps: Bps
+    review_shortfall_bps: Bps
+    minimum_reviewed: Annotated[int, Field(ge=1, le=MAX_WINDOW_ROWS)]
+
+
 class Cohort(Model):
     name: Identifier
     asset: Identifier | None = None
@@ -128,6 +168,7 @@ class Cohort(Model):
     regime_reference: Annotated[tuple[RegimeWeight, ...], Field(min_length=1, max_length=32)]
     limits: Thresholds
     reliability: ReliabilityLimits | None = None
+    operational: OperationalLimits | None = None
 
     @model_validator(mode="after")
     def _distribution(self) -> Self:
@@ -150,6 +191,7 @@ class MonitorPolicy(Model):
     cooldown_seconds: Annotated[int, Field(ge=1, le=30 * 86400)]
     classifier_cutoff_bps: Bps
     cohorts: Annotated[tuple[Cohort, ...], Field(min_length=1, max_length=16)]
+    qualification: Source | None = None
 
     @model_validator(mode="after")
     def _policy(self) -> Self:
@@ -164,6 +206,10 @@ class MonitorPolicy(Model):
         selectors = tuple((cohort.asset, cohort.region, cohort.regime) for cohort in self.cohorts)
         if len(set(selectors)) != len(selectors):
             raise inconsistent("cohort selectors must be distinct")
+        if (self.qualification is None and any(c.operational is not None for c in self.cohorts)) or (
+            self.qualification is not None and aggregate.operational is None
+        ):
+            raise inconsistent("the aggregate operational policy and qualification pin must be supplied together")
         return self
 
     def identity(self) -> str:
@@ -172,9 +218,13 @@ class MonitorPolicy(Model):
     def to_wire(self) -> dict[str, Any]:
         wire = super().to_wire()
         # Preserve the signature and grant identity of policies issued without this opt-in.
+        if self.qualification is None:
+            del wire["qualification"]
         for cohort in wire["cohorts"]:
             if cohort["reliability"] is None:
                 del cohort["reliability"]
+            if cohort["operational"] is None:
+                del cohort["operational"]
         return wire
 
 
@@ -211,6 +261,22 @@ class CohortReport(Model):
     reliability: ForecastReliability | None = None
 
 
+QualificationStatus = Literal["current", "unavailable", "expired", "withdrawn"]
+
+
+class AffectedCohort(Model):
+    cohort: Identifier
+    breached: tuple[Identifier, ...]
+    unknown: tuple[Identifier, ...]
+
+
+class Investigation(Model):
+    status: Literal["suspended", "review_required"]
+    affected: tuple[AffectedCohort, ...]
+    task: Literal["investigate_evidence_and_operations", "request_independent_reinstatement_review"]
+    requires_independent_review: Literal[True] = True
+
+
 class MonitorReport(Model):
     """Aggregates and identities only. A successful shadow report has no power to change routing."""
 
@@ -229,9 +295,15 @@ class MonitorReport(Model):
     alert: bool
     alert_at: Time | None
     qualifies: Literal["nothing"] = "nothing"
+    qualification: QualificationStatus | None = None
+    investigation: Investigation | None = None
 
     def to_wire(self) -> dict[str, Any]:
         wire = super().to_wire()
+        if self.qualification is None:
+            del wire["qualification"]
+        if self.investigation is None:
+            del wire["investigation"]
         for cohort in wire["cohorts"]:
             if cohort["reliability"] is None:
                 del cohort["reliability"]

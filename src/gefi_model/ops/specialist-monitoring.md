@@ -81,6 +81,78 @@ outage or regime break can still produce a degraded overall verdict. A source ri
 receipt, including on replay. A late release or admitted correction can change the next receipt for a closed
 window. All earlier receipts retain the scores and timestamps published at their original evidence cutoff.
 
+### Operational health and qualification hold
+
+Session 17 owns the monitoring modules and runbook under `src/gefi_model/ops` and the specialist monitoring
+tests and benchmark under `tests/isolation`. The follow-up addresses [#273](https://github.com/GenerativeFinance/model/issues/273)
+and uses the existing receipt and cooldown design associated with [#126](https://github.com/GenerativeFinance/model/issues/126).
+
+Opt in with `MonitorPolicy.qualification` (an exact `Source` pin) and `Cohort.operational` on at least the
+aggregate cohort. Sign the new policy and bind the broker grant to its digest. Legacy observations, policies,
+and report bodies retain their original canonical representation, and historical decision rows stay immutable.
+
+Attach `RunTelemetry` to an attempt with the existing forecast identifier and separate host-attested evidence.
+A failed call or deliberate abstention has no probability. A reviewed answer records whether it contained
+unsupported claims, while an unreviewed answer leaves that field null. Costs continue to include paid
+unsuccessful calls. Features, outcome releases, and telemetry each require current source rights; telemetry
+that expires contributes to missing coverage. The atomic ingest still requires a prediction to precede its
+outcome. This interface covers the existing binary forecast feed and measurements present when the attempt
+is admitted. Delayed claim reviews are outside this telemetry contract.
+
+| Signal | Denominator or boundary |
+| --- | --- |
+| Telemetry shortfall | Forecast attempts without fresh call telemetry, divided by received attempts |
+| Slow calls | Fresh calls over the approved latency boundary, divided by fresh calls |
+| Peak memory | Largest reported KiB across fresh calls after the sample floor |
+| Failed calls and call abstentions | Each outcome's count divided by fresh calls |
+| Review shortfall | Unreviewed answers divided by fresh answered calls |
+| Unsupported claims | Independently flagged answers divided by fresh reviewed answers |
+
+Supply a trusted `qualification_current(policy, now)` adapter. It resolves the exact approved feed and policy,
+the pinned qualification source and the current validity of its independently approved evidence. Withholding,
+revocation, expiry, an unavailable adapter, or a negative lookup suspends the proposed route even when
+statistical scores remain healthy. The monitor separately checks the source rights for the qualification pin.
+The signed policy, broker grant, source and fallback validity deadlines constrain publication. A deadline that
+passes during publication rolls back the decision. A denied observation source withholds the entire result.
+
+An investigation contains a status, affected cohorts and their breached or unknown signals, and a proposed
+investigation or review task. The report's policy and input digests preserve the audit link. For example, an
+operational incident may report `qualification="current"`, `verdict="degraded"`, `proposal="abstain"` and
+`investigation.status="suspended"` with a minority cohort's slow calls and unsupported claims as breaches.
+Every report is still mock evidence. After any committed degradation, replaying an earlier healthy window
+returns a current reinstatement review requirement while retaining the original receipt. Use
+`Decision.newly_recorded` with the receipt digest when consuming alert records. The monitor emits no notification
+or change request on its own and has no promotion, retraining, financial execution, or reinstatement interface.
+
+Reproduce the operational comparison in separate processes to measure peak memory independently.
+
+```bash
+uv run pytest -q tests/isolation/test_specialist_health.py tests/isolation/test_specialist_monitoring.py
+PYTHONPATH=tests uv run python tests/isolation/benchmark_specialist_health.py --legacy
+PYTHONPATH=tests uv run python tests/isolation/benchmark_specialist_health.py
+```
+
+Each arm appends 50,000 binary attempts and 50,000 outcomes over five windows and reopens against an
+independently retained head. The operational arm exercises slower calls, failed calls, assessed unsupported
+claims, withheld qualification evidence, and recovery. The legacy arm provides an observation-count and
+storage comparison. The following measurements come from two separate processes on a shared Linux x86-64
+host with Python 3.12.14. Median and maximum use five decisions per arm.
+
+| Measure | Legacy | Operational |
+| --- | ---: | ---: |
+| Median / maximum decision | 460.22 / 936.53 ms | 540.45 / 740.71 ms |
+| Verified reopen / receipt replay | 1,626.27 / 533.51 ms | 1,944.57 / 1,033.79 ms |
+| Peak process RSS | 33.77 MiB | 34.78 MiB |
+| Store on disk | 64.00 MiB | 90.04 MiB |
+| Repeated alerts after reopen | 0 | 0 |
+
+The operational incident triggered one alert 59 fixture seconds after the first affected attempt, with
+zero false alerts across three healthy fixture windows. A later qualification suspension was recorded during
+cooldown and emitted no new alert. The shared-host timing samples do not establish a throughput gain.
+Synthetic alarms and costs describe only the fixtures. Before a live pilot, obtain a
+reviewed adapter for the existing qualification and rights registers, an approved telemetry producer and
+claim reviewer, and independent approval of coverage and alert thresholds.
+
 ## Shadow operator drill
 
 Use a private working directory outside the Git tree. Run these synthetic checks from the model checkout.
@@ -178,3 +250,6 @@ scans at most 100,000 predictions and checks at most 4,096 distinct evidence des
 
 The product's public evidence register describes model provenance and evidence coverage at the pinned revision.
 It supplies neither runtime outcomes nor approved monitoring thresholds. [Pinned GeFi evidence register](https://github.com/GenerativeFinance/gefi/blob/cc38353703a7134e98afc50ff41cb3a9e31203db/platform/docs/financial/model-evidence-register.json#L1-L37)
+
+The register also exists at inspected product main `f12a5ee394c9de6ccee896e7d6b2ba2d35013789`, with blob
+`76b2e91c45775ccc983fa3ec2230d7b9bf8af3e4`. Its existence establishes catalogue provenance only. [Inspected GeFi evidence register](https://github.com/GenerativeFinance/gefi/blob/f12a5ee394c9de6ccee896e7d6b2ba2d35013789/platform/docs/financial/model-evidence-register.json#L1-L37)

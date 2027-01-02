@@ -6,11 +6,12 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
+from typing import Literal
 
 from isolation.world import KEYS, NOW, World
 
 from gefi_model.canonical import digest
-from gefi_model.ops.monitoring import SCOPE_PATH, ShadowMonitor
+from gefi_model.ops.monitoring import SCOPE_PATH, QualificationAccess, ShadowMonitor
 from gefi_model.ops.monitoring_records import (
     Cohort,
     Fallback,
@@ -18,9 +19,11 @@ from gefi_model.ops.monitoring_records import (
     Forecast,
     MonitorPolicy,
     Observation,
+    OperationalLimits,
     Outcome,
     RegimeWeight,
     ReliabilityLimits,
+    RunTelemetry,
     Source,
     Thresholds,
 )
@@ -128,6 +131,7 @@ class Harness:
         store: MonitorStore | None = None,
         allowed: Callable[[Source], bool] = lambda _: True,
         checkpoint: AuditCheckpoint | None = None,
+        qualification_current: QualificationAccess | None = None,
     ) -> ShadowMonitor:
         fallback = Fallback(
             feed_sha256=self.policy.feed.identity(),
@@ -145,6 +149,7 @@ class Harness:
             keyring=Keyring(KEYS),
             evidence_allowed=allowed,
             fallback=self.world.signed("k-reviewer", fallback.to_wire()) if self.fallback else None,
+            qualification_current=qualification_current,
         )
 
     def head(self) -> str:
@@ -205,6 +210,55 @@ def batch(monitor: ShadowMonitor, observations: Iterable[Observation]) -> int:
     while part := tuple(islice(remaining, MAX_BATCH)):
         written += monitor.append(part)
     return written
+
+
+def operational_policy(*, until: int = NOW + 1000, minority: bool = False) -> MonitorPolicy:
+    policy = template(minority=minority)
+    limits = OperationalLimits(
+        telemetry_shortfall_bps=1000,
+        latency_ms=300,
+        slow_calls_bps=2000,
+        peak_memory_kib=4096,
+        failed_calls_bps=1000,
+        abstained_calls_bps=1000,
+        unsupported_claims_bps=2000,
+        review_shortfall_bps=2000,
+        minimum_reviewed=4,
+    )
+    return policy.model_copy(
+        update={
+            "qualification": source("qualification-evidence", until=until),
+            "cohorts": tuple(cohort.model_copy(update={"operational": limits}) for cohort in policy.cohorts),
+        }
+    )
+
+
+def reported_calls(
+    feed: str, index: int, *, count: int = 20, damaged: bool = False, minority: int = 0
+) -> Iterator[tuple[Forecast, Outcome]]:
+    measured = source(f"telemetry-{index}", at=NOW + index * WINDOW + 2)
+    for i, (row, label) in enumerate(rows(feed, index, count=count, minority=minority)):
+        stressed = damaged and (not minority or row.region == "other")
+        # Failed and abstained calls spend resources and carry no forecast probability.
+        outcome: Literal["answered", "abstained", "failed"] = (
+            "failed" if stressed and i % 4 == 0 else "abstained" if stressed and i % 4 == 1 else "answered"
+        )
+        telemetry = RunTelemetry(
+            outcome=outcome,
+            elapsed_ms=850 if stressed else 100,
+            peak_memory_kib=8192 if stressed else 2048,
+            unsupported_claim=stressed if outcome == "answered" else None,
+            evidence=measured,
+        )
+        yield (
+            row.model_copy(
+                update={
+                    "telemetry": telemetry,
+                    "probability_bps": row.probability_bps if outcome == "answered" else None,
+                }
+            ),
+            label,
+        )
 
 
 def reliability_policy(*, expected: int = 100, minority: int = 0) -> MonitorPolicy:

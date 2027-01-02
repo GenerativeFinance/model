@@ -11,8 +11,10 @@ from gefi_model.ops.monitoring_records import (
     Finding,
     Forecast,
     ForecastReliability,
+    OperationalLimits,
     Outcome,
     ReliabilityLimits,
+    RunTelemetry,
 )
 
 
@@ -27,6 +29,70 @@ def _finding(name: str, numerator: int, samples: int, minimum: int, limit: int, 
     return Finding(
         name=name, value=value, limit=limit, samples=samples, status="breach" if value > limit else "within_limit"
     )
+
+
+@dataclass
+class OperationalMetrics:
+    limits: OperationalLimits
+    measured: int = 0
+    slow: int = 0
+    peak_memory: int = 0
+    failed: int = 0
+    abstained: int = 0
+    answered: int = 0
+    reviewed: int = 0
+    unsupported: int = 0
+
+    def add(self, call: RunTelemetry) -> None:
+        self.measured += 1
+        self.slow += call.elapsed_ms > self.limits.latency_ms
+        self.peak_memory = max(self.peak_memory, call.peak_memory_kib)
+        self.failed += call.outcome == "failed"
+        self.abstained += call.outcome == "abstained"
+        self.answered += call.outcome == "answered"
+        self.reviewed += call.unsupported_claim is not None
+        self.unsupported += call.unsupported_claim is True
+
+    def findings(self, forecasts: int, minimum: int) -> tuple[Finding, ...]:
+        limits = self.limits
+        peak_memory = self.peak_memory if self.measured >= minimum else None
+        return (
+            _finding(
+                "telemetry_shortfall",
+                10_000 * (forecasts - self.measured),
+                forecasts,
+                minimum,
+                limits.telemetry_shortfall_bps,
+            ),
+            _finding("slow_calls", 10_000 * self.slow, self.measured, minimum, limits.slow_calls_bps),
+            Finding(
+                name="peak_memory_kib",
+                value=peak_memory,
+                samples=self.measured,
+                limit=limits.peak_memory_kib,
+                status="unknown"
+                if peak_memory is None
+                else "breach"
+                if peak_memory > limits.peak_memory_kib
+                else "within_limit",
+            ),
+            _finding("failed_calls", 10_000 * self.failed, self.measured, minimum, limits.failed_calls_bps),
+            _finding("abstained_calls", 10_000 * self.abstained, self.measured, minimum, limits.abstained_calls_bps),
+            _finding(
+                "review_shortfall",
+                10_000 * (self.answered - self.reviewed),
+                self.answered,
+                limits.minimum_reviewed,
+                limits.review_shortfall_bps,
+            ),
+            _finding(
+                "unsupported_claims",
+                10_000 * self.unsupported,
+                self.reviewed,
+                limits.minimum_reviewed,
+                limits.unsupported_claims_bps,
+            ),
+        )
 
 
 @dataclass
@@ -50,6 +116,10 @@ class Metrics:
     early_regimes: Counter[str] = field(default_factory=Counter)
     late_regimes: Counter[str] = field(default_factory=Counter)
     calibration: list[int] = field(default_factory=lambda: [0] * 10)
+    operational: OperationalMetrics | None = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.operational = OperationalMetrics(self.cohort.operational) if self.cohort.operational is not None else None
 
     def includes(self, row: Forecast) -> bool:
         scope = self.cohort
@@ -69,6 +139,7 @@ class Metrics:
         label_stale: bool,
         classifier_cutoff: int,
         latter_half: bool,
+        telemetry_stale: bool = False,
     ) -> None:
         enhanced = self.cohort.reliability is not None
         probability = row.probability_bps
@@ -78,6 +149,8 @@ class Metrics:
         self.eligible += eligible
         self.missing += row.feature_bin is None or (not enhanced and probability is None)
         self.stale += feature_stale or label_stale
+        if self.operational is not None and row.telemetry is not None and not telemetry_stale:
+            self.operational.add(row.telemetry)
         if not enhanced or not feature_stale:
             self.regimes[row.regime] += 1
         if enhanced:
@@ -159,6 +232,8 @@ class Metrics:
                 else "healthy",
             )
             findings += controls
+        if self.operational is not None:
+            findings += self.operational.findings(self.forecasts, fm)
         return CohortReport(
             name=cohort.name,
             forecasts=self.forecasts,
