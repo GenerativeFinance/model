@@ -27,7 +27,7 @@ from gefi_model.controller.readiness import Local, ReadinessEvidence, RunTimings
 from gefi_model.errors import GefiModelError
 from gefi_model.evaluation.corporate import reference
 from gefi_model.plugins import Command, Plugin
-from gefi_model.plugins.specialist_rehearsal import SCHEMA, fixture
+from gefi_model.plugins.specialist_rehearsal import SCHEMA, fixture, independent_runway
 
 STORE = "specialist-runs.sqlite3"
 
@@ -53,7 +53,13 @@ def _engine() -> str | None:
     }  # fmt: skip
     answer = reference.answer("runway", whole).get("value", {})
     points = answer.get("projection", {}).get("points", [])
-    return None if points and points[-1]["closingMinor"] == "150" else "reference_engine_wrong"
+    if not points or points[-1]["closingMinor"] != "150":
+        return "reference_engine_wrong"
+    try:
+        independent_runway(whole, answer)
+    except GefiModelError as error:
+        return error.code
+    return None
 
 
 def _state(folder: Path) -> str | None:
@@ -105,6 +111,13 @@ def local(settings: Settings, mode: readiness.Mode) -> list[Local]:
                 "explanation_check",
                 None if there else "validator_missing",
                 "Install a version that has the independent check of explanations.",
+            )
+        )
+        checks.append(
+            Local(
+                "approved_local_backend",
+                "specialist_backend_unavailable",
+                "Connect the approved runtime, pinned calculation and rights-checked evidence ports.",
             )
         )
     return checks

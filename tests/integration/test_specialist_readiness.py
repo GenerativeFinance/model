@@ -246,6 +246,7 @@ def test_a_clean_checkout_lists_what_to_do_and_leaves_nothing_behind(
     reasons = {item["requirement"]: item["reason"] for item in found["to_do"]}
     assert code == 1
     assert reasons["model_clearance"] == "evidence_not_verified"
+    assert reasons["approved_local_backend"] == "specialist_backend_unavailable"
     assert {reasons[need.name] for need in EVIDENCE["benchmark"][1:]} == {"evidence_missing"}
     assert all(item["next"] and item["who"] for item in found["to_do"])
     assert call(capsys, config, "check", "use")[1]["code"] == "subject_required"

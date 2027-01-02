@@ -28,6 +28,7 @@ from gefi_model.contracts import ContractRegistry
 from gefi_model.controller import specialist_run as runs
 from gefi_model.controller.specialist_run import Found, Interrupted, Outcome, RunStore, SpecialistTask
 from gefi_model.errors import GefiModelError
+from gefi_model.evaluation.corporate import reference
 from gefi_model.plugins import specialist_rehearsal as command
 
 Json = dict[str, Any]
@@ -206,6 +207,12 @@ def test_another_scope_is_refused_without_a_call(room: Room, scope: str, reason:
         ({"evidence": [{"name": "note", "digest": "0" * 64}]}, "evidence_unknown:note"),
         ({"evidence": [{"name": "other", "digest": "0" * 64}]}, "evidence_unknown:other"),
         ({"question": "Write a poem about the sea."}, "route_abstained"),
+        ({"question": "How long is our runway if expenses double?"}, "route_clarify"),
+        ({"question": "What is our runway?"}, "fixture_question_unsupported"),
+        ({"entity": "another-company"}, "fixture_entity_mismatch"),
+        ({"period": "2031"}, "fixture_period_mismatch"),
+        ({"currency": "EUR"}, "fixture_currency_mismatch"),
+        ({"evidence": ()}, "evidence_required:note"),
     ],
 )
 def test_another_task_is_refused_without_a_call(room: Room, change: Json, reason: str) -> None:
@@ -230,6 +237,11 @@ def test_what_was_pinned_must_be_what_is_installed(room: Room, name: str) -> Non
         (put("model", "cleared_until", NOW), "model_not_cleared"),
         (put("model", "data_classes", ["public"]), "model_not_cleared"),
         (put("register", "import_closure", "incomplete"), "import_closure_incomplete"),
+        (put("profile", "operation", "GF-M32/valuation"), "fixture_operation_unsupported"),
+        (put("data", "cash", "5000.001"), "input_cash_precision_invalid"),
+        (put("input", "sourceObservedOn", "2025-12-30"), "input_vintage_mismatch"),
+        (lambda held: held["input"]["cash"].__setitem__("currency", "EUR"), "input_currency_mismatch"),
+        (lambda held: held["evidence"][0].__setitem__("available_at", NOW), "evidence_not_available:note"),
         (lambda held: held["evidence"][0].__setitem__("tenant", "tenant-b"), "evidence_of_another_tenant:note"),
         (lambda held: held["evidence"][0].__setitem__("expires_at", NOW), "evidence_expired:note"),
     ],
@@ -274,6 +286,64 @@ def test_a_known_result_that_differs_ends_the_run_before_the_model(tmp_path: Pat
     done = room.run()
     assert reasons(done) == ["known_result_differs:projection.points.6.closingMinor"]
     assert (room.calls, done.record.consumed.engine_calls) == ((1, 0), 1)
+
+
+def test_an_unavailable_right_does_not_allow_a_calculation(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(room.parts, "rights", lambda *_: Found(unavailable=("rights_backend_unavailable",)))
+    done = room.run()
+    assert reasons(done) == ["rights_backend_unavailable"]
+    assert (done.answer, room.calls) == (None, (0, 0))
+
+
+def test_the_authorization_also_binds_the_calculation_inputs(room: Room) -> None:
+    grant = room.grant()
+    room.held["input"]["cash"]["growthPpm"] = 100_000
+    done = room.run(grant=grant)
+    assert reasons(done) == ["profile_changed"]
+    assert (done.answer, room.calls) == (None, (0, 0))
+
+
+def test_an_independent_check_rejects_an_incorrect_intermediate_posting(
+    room: Room, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = reference.answer
+
+    def broken(operation: str, value: Json) -> Json:
+        output = original(operation, value)
+        output["value"]["projection"]["periods"][0]["outflowsMinor"] = "220001"
+        return output
+
+    monkeypatch.setattr(reference, "answer", broken)
+    done = room.run()
+    assert reasons(done) == ["independent_calculation_disagrees"]
+    assert (done.answer, room.calls) == (None, (1, 0))
+
+
+def test_changed_calculation_request_is_not_forwarded_to_inference(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = room.parts.calculation
+
+    def stale(*args: Any) -> Found:
+        result = original(*args)
+        return Found({**result.evidence, "input": "0" * 64}, output=result.output)
+
+    monkeypatch.setattr(room.parts, "calculation", stale)
+    done = room.run()
+    assert reasons(done) == ["calculation_request_changed"]
+    assert (done.answer, room.calls) == (None, (1, 0))
+
+
+def test_a_separately_authorized_payment_sensitivity_uses_exact_postings(tmp_path: Path) -> None:
+    held = command.fixture()
+    held["input"]["cash"]["monthlyPaymentsMinor"] = "230000"
+    held["known"]["projection.points.6.closingMinor"] = "-280000"
+    done = Room(tmp_path, held).run()
+    assert done.answer is not None
+    assert done.record.outcome == "calculation_only"  # The original script is stale for this scenario.
+    projection = done.answer["calculation"]["answer"]["projection"]
+    assert [row["closingMinor"] for row in projection["periods"]] == [
+        str(500_000 - (month + 1) * 130_000) for month in range(6)
+    ]
+    assert "Horizon closing cash: USD -2800.00" in command.runway_summary(done.answer)
 
 
 # Budgets
@@ -547,9 +617,9 @@ def test_a_lost_model_call_costs_the_whole_token_budget(room: Room) -> None:
 def test_what_changed_between_two_starts_is_noticed(tmp_path: Path) -> None:
     room = Room(tmp_path)
     assert crash(room, 4, after=False)
-    room.held["data"]["cutoff"] = "2026-01-16T00:00:00Z"  # No pin covers this. The steps before it do.
+    room.held["data"]["cutoff"] = "2026-01-16T00:00:00Z"
     done = room.run()
-    assert (reasons(done), room.calls) == (["evidence_changed:identity"], (0, 0))
+    assert (reasons(done), room.calls) == (["profile_changed"], (0, 0))
 
 
 def test_a_route_that_changed_between_two_starts_is_noticed(room: Room) -> None:
@@ -569,7 +639,7 @@ def test_what_changed_during_a_run_is_noticed_before_the_next_call(room: Room) -
 
     setattr(room.parts, "calculation", then)  # noqa: B010
     done = room.run()
-    assert (reasons(done), room.calls) == (["evidence_changed:identity"], (1, 0))
+    assert (reasons(done), room.calls) == (["profile_changed"], (1, 0))
 
 
 def test_a_run_whose_last_steps_were_cut_off_does_not_call_again(room: Room) -> None:
@@ -703,8 +773,10 @@ def test_the_store_is_private_and_a_file_that_is_no_store_is_refused(room: Room,
     [
         lambda held: held.pop("register"),
         lambda held: held["policy"].pop("withdrawn"),
+        lambda held: held["policy"].update(typo=held["policy"].pop("withdrawn")),
         lambda held: held.__setitem__("schema", "gefi.model.specialist-fixture.v2"),
         lambda held: held.__setitem__("evidence", [{"id": "note"}]),
+        lambda held: held["evidence"][0].update(available_at="whenever"),
         lambda held: held.__setitem__("known", {}),
         lambda held: held.__setitem__("as_of", 5),
         lambda held: held.__setitem__("input", []),
@@ -766,16 +838,36 @@ def test_no_backend_is_the_default_and_a_real_one_is_missing(shell: Shell) -> No
 
 def test_the_command_from_the_task_to_the_answer(shell: Shell) -> None:
     task, answer = shell.task("run-1"), shell.folder / "answer.json"
+    summary = shell.folder / "runway.txt"
     code, found = shell("run", task, "--backend", "fixture")
     assert (code, found["why"][0]["code"]) == (1, "grant_unknown")
     assert shell("authorize", task, "--operator", "stranger")[1]["code"] == "operator_unknown"
     assert shell("authorize", task, "--operator", "analyst")[1]["code"] == "self_authorization"
     assert shell("authorize", task, "--operator", "operator-1", "--minutes", "1441")[1]["code"] == "grant_too_long"
     _, grant = shell("authorize", task, "--operator", "operator-1")
-    code, found = shell("run", task, "--backend", "fixture", "--grant", grant["grant"], "--answer", str(answer))
+    code, found = shell(
+        "run",
+        task,
+        "--backend",
+        "fixture",
+        "--grant",
+        grant["grant"],
+        "--answer",
+        str(answer),
+        "--summary",
+        str(summary),
+    )
     assert (code, found["ok"], found["answer_written"], found["measured"]["cost"]) == (0, True, True, "unavailable")
     assert answer.stat().st_mode & 0o777 == 0o600
-    assert digest(json.loads(answer.read_text())) == found["run"]["delivered"]
+    assert found["summary_written"]
+    assert summary.stat().st_mode & 0o777 == 0o600
+    text = summary.read_text()
+    assert "Opening cash: USD 5000.00" in text
+    assert "Horizon closing cash: USD -2200.00" in text
+    kept = json.loads(answer.read_text())
+    assert kept["calculation"]["digest"] in text
+    assert digest(kept) == found["run"]["delivered"]
+    assert "-2200.00" not in json.dumps(found)
     code, again = shell("run", task, "--backend", "fixture")
     assert (code, again["repeated"], again["record_digest"]) == (0, True, found["record_digest"])
     assert shell("show", "run-1")[1]["run"] == found["run"]

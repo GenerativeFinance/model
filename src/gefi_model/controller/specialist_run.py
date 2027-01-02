@@ -525,8 +525,8 @@ class _Run:
             raise _Refused([error.code]) from None
         except OSError:
             raise _Refused(["component_unavailable"]) from None
-        if found.refused:
-            raise _Refused(found.refused, found.evidence)
+        if found.refused or found.unavailable:
+            raise _Refused([*found.refused, *found.unavailable], found.evidence)
         return found
 
     def _still(self) -> None:
@@ -539,7 +539,7 @@ class _Run:
 
     def _again(self) -> None:
         """Right before a call and right before the handover: everything that can have ended meanwhile."""
-        for name in ("identity", "rights"):
+        for name in ("identity", "rights", "selection"):
             found = self._ask(name)
             if dict(found.evidence) != self.done[name]["evidence"]:
                 raise _Refused([f"evidence_changed:{name}"], found.evidence)
@@ -571,6 +571,13 @@ class _Run:
             else:
                 found = self.parts.inference(self.task, self.done["calculation"]["output"], key, tokens)
             refused = list(found.refused)
+            if name == "calculation":
+                refused.extend(found.unavailable)
+                if not refused and found.output is None:
+                    refused.append("calculation_output_missing")
+                pinned = self.done["rights"]["evidence"].get("request")
+                if not refused and pinned is not None and found.evidence.get("input") != pinned:
+                    refused.append("calculation_request_changed")
             if not 0 <= found.model_tokens <= tokens:
                 refused.append("budget_exceeded:model_tokens")
             if len(canonical_bytes(found.output)) > budget.output_bytes:
@@ -592,6 +599,11 @@ class _Run:
     def _judge(self) -> Json:
         started = self.clock()
         self._still()
+        inference = self.done["inference"]
+        if inference["open"] or inference["output"] is None:
+            body: Json = {"evidence": {}, "open": inference["open"] or ["inference_output_missing"]}
+            self._keep("explanation", body, started)
+            return body
         try:
             found = self.parts.explanation(
                 self.task, self.done["calculation"]["output"], self.done["inference"]["output"], self.now()
@@ -601,7 +613,7 @@ class _Run:
             # Without a check there is no explanation. The engine's answer does not depend on it.
             code = error.code if isinstance(error, GefiModelError) else "component_unavailable"
             found, reasons = Found(), [code]
-        body: Json = {"evidence": dict(found.evidence), "open": list(dict.fromkeys(reasons))}
+        body = {"evidence": dict(found.evidence), "open": list(dict.fromkeys(reasons))}
         self._keep("explanation", body, started)
         return body
 
@@ -610,9 +622,12 @@ class _Run:
         answer: Json = {"calculation": self.done["calculation"]["output"], "explanation": None}
         if not self.done["explanation"]["open"]:
             # An accepted explanation is judged once more: what it cites can have ended since.
-            found = self.parts.explanation(
-                self.task, answer["calculation"], self.done["inference"]["output"], self.now()
-            )
+            try:
+                found = self.parts.explanation(
+                    self.task, answer["calculation"], self.done["inference"]["output"], self.now()
+                )
+            except (GefiModelError, OSError):
+                raise _Refused(["explanation_no_longer_accepted"]) from None
             if found.refused or found.unavailable:
                 raise _Refused(["explanation_no_longer_accepted"], found.evidence)
             answer["explanation"] = self.done["inference"]["output"]
@@ -715,6 +730,34 @@ HELP: Mapping[str, tuple[str, str]] = {
     "evidence_withdrawn": ("Evidence was withdrawn.", "Make a task without it, or ask its owner."),
     "evidence_expired": ("The permission to use the evidence has ended.", "Ask its owner for a new one."),
     "model_not_cleared": ("The model may not see this data.", "The owner of the clearance decides."),
+    "fixture_question_unsupported": (
+        "The question changes or adds to the rehearsal request.",
+        "Use the recorded question or prepare and authorize a scenario with explicit inputs.",
+    ),
+    "fixture_entity_mismatch": ("The fixture describes a different entity.", "Use a fixture for the requested entity."),
+    "fixture_period_mismatch": ("The fixture covers a different period.", "Use a fixture for the requested period."),
+    "fixture_currency_mismatch": ("The fixture uses another currency.", "Use a fixture for the requested currency."),
+    "fixture_as_of_mismatch": (
+        "The fixture uses another decision time.",
+        "Check the input cutoff and authorize a new task.",
+    ),
+    "evidence_required": ("The task omits required evidence.", "Include its reviewed revision in a new task."),
+    "evidence_not_available": (
+        "The evidence was unavailable at the decision time.",
+        "Use earlier evidence or authorize a later decision time.",
+    ),
+    "input_cash_precision_invalid": (
+        "Opening cash has more precision than the input allows.",
+        "Verify the reported unit and minor-unit precision.",
+    ),
+    "calculation_request_changed": (
+        "The engine receipt binds a different calculation request.",
+        "Review the request and its evidence before retrying.",
+    ),
+    "independent_calculation_disagrees": (
+        "The two calculations disagree about a financial output.",
+        "Have an independent reviewer compare the pinned input and each deterministic derivation.",
+    ),
     "validator_missing": ("The independent check of explanations is not installed.", "Use the calculation alone."),
     "explanation_rejected": ("The check found something wrong in the explanation.", "Use the calculation alone."),
     "explanation_needs_a_reader": ("The explanation holds free text.", "A person reads it before anyone uses it."),
