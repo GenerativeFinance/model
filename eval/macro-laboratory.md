@@ -5,6 +5,8 @@ Its report is marked `integration: mock` and `qualification: unavailable`. The r
 forecast evaluation. Real GF-M01 accuracy, policy effects, execution latency and commercial readiness were unavailable.
 The [independent review](macro-laboratory-independent.md) reproduces the benchmark and tests alternate structures,
 publication stresses and the two partial-support regressions.
+The [v2 panel](macro-laboratory-panel.md) adds employment growth, policy rates, another held-out economy and
+coverage-adjusted scoring through the same benchmark entry point.
 
 ## Reproduce the study
 
