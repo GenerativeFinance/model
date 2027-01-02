@@ -63,6 +63,10 @@ uv run --project /path/to/model gefi-model eval custody exposure --tasks tasks.j
 A clean result covers only the public tasks of this repository. Whether a defect is in a public pull request is for you
 to check.
 
+The protected CLI also requires each private task cutoff to follow the latest development cutoff in the pinned plan.
+It checks known shared failure families, lineages and repeated questions at sealing and scoring. Review unrecognized
+aliases, paraphrases and public fixes before giving a candidate access. Keep findings in private storage.
+
 Then seal the set:
 
 ```bash
@@ -72,7 +76,8 @@ uv run --project /path/to/model gefi-model eval custody seal --tasks tasks.json 
 ## What to publish
 
 Only `sealed.json`. It has the slot names with their commitments, and totals for family, language, difficulty and "cannot
-be decided". Do not say which slot is which: that would give away part of an answer.
+be decided". Record its digest in an independent preregistration note before sending the set to the runner. Keep the
+private case-to-family mapping in custody.
 
 ## When a model is ready
 
@@ -85,10 +90,13 @@ The order protects the result:
 2. You open the set for these answers:
 
 ```bash
-uv run --project /path/to/model gefi-model eval custody score --tasks tasks.json --key custody.key --sealed sealed.json --bound bound.json --custodian your-id
+uv run --project /path/to/model gefi-model eval custody score --tasks tasks.json --key custody.key \
+  --sealed sealed.json --sealed-digest "$NOTED_SEALED_DIGEST" --bound bound.json --custodian your-id
 ```
 
-3. Name every subject that the set was opened for before with `--used`. The result is then blocked.
+3. Name every subject that the set was opened for before with `--used`, including older versions of the same model.
+   Reuse blocks the result. Take that history from the independent custody book. The score command requires the
+   preregistered digest, holds the bound answers outside Git and recomputes the public metadata from the keyed tasks.
 
 This compares typed answers exactly, by the rule in [ANSWERS.md](ANSWERS.md). A repair or a review in free words needs
 the judges. The result shows how many answers were right, wrong, of an invalid type, missing or abstained, not which. It names no threshold, because nobody has approved one, and it always says `qualified: false`.
@@ -117,3 +125,10 @@ qualification thresholds remain required for a release decision.
 For a protected arithmetic comparison, pass the private slot-to-family map with `eval compare --families`.
 The command prints aggregate counts in place of slot IDs and private family names. That diagnostic can expose a
 regression. A positive conclusion requires independent provenance review.
+
+## Release handoff to Session 20
+
+Pass the redacted receipt and the protected set and subject references to the independent reviewer. The reviewer
+checks the exact model and prompt revision, the cutoff and family split, complete observations, the recorded custody
+history and any subgroup regressions. Independently approve the criteria and the reviewer's authority before a release
+decision. Development and mock receipts remain available for troubleshooting while those decisions are pending.

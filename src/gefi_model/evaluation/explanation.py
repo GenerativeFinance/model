@@ -271,6 +271,7 @@ class World:
     receipts: Mapping[str, Json] = field(repr=False)
     texts: Mapping[str, str] = field(repr=False, default_factory=dict)
     revoked: frozenset[str] = frozenset()
+    available_by: str | None = None
 
 
 def _evidence_state(held: Json, item: Json, world: World) -> str | None:
@@ -285,6 +286,8 @@ def _evidence_state(held: Json, item: Json, world: World) -> str | None:
         return "evidence_expired"
     if available.date().isoformat() > item["data_vintage"]:
         return "evidence_after_the_vintage"
+    if world.available_by is not None and available > instant(world.available_by):
+        return "evidence_after_cutoff"
     if available > now:
         return "evidence_not_yet_available"
     text = world.texts.get(held["id"])
@@ -319,6 +322,8 @@ def reasons_to_abstain(item: Json, world: World) -> list[str]:
         return ["calculation_missing"]
     if date.fromisoformat(item["data_vintage"]) > instant(world.now).date():
         return ["data_vintage_in_future"]
+    if world.available_by is not None and date.fromisoformat(item["data_vintage"]) > instant(world.available_by).date():
+        return ["data_vintage_after_cutoff"]
     if (receipt["operation"], receipt["version"]) != (item["operation"], item["engine_version"]):
         return ["calculation_of_another_version"]
     out: list[str] = []

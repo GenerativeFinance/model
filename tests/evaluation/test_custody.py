@@ -34,6 +34,7 @@ def invented() -> list[Json]:
             "slot_id": name,
             "lineage": f"test:{name}",
             "failure_family": f"test-{name}",
+            "cutoff": "2026-12-30T00:00:00Z",
             "prompt": f"Which number belongs to {name}?",
             "form": {"type": "text"},
             "answer": {"type": "text", "value": f"secret-{i}"},
@@ -100,6 +101,21 @@ def test_the_public_half_shows_no_task_and_no_answer() -> None:
     assert (result["accepted"], result["outcomes"]["wrong"], result["by_task"]) == (23, 1, None)
     assert SLOTS[3] not in json.dumps(result)
     assert "secret-" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("change", [{"kind": "practice"}, {"blinded": False}, {"undecidable": 99}])
+def test_opening_rechecks_sealed_disclosure_metadata(change: Json) -> None:
+    body = {k: v for k, v in SEALED.items() if k != "digest"} | change
+    changed = {**body, "digest": digest(body)}
+    code = "custody_key_mismatch" if "kind" in change else "sealed_set_differs"
+    refused(code, lambda: custody.verify(changed, HELD, KEY))
+
+
+def test_protected_cutoffs_follow_every_development_cutoff() -> None:
+    boundary = max(slot["cutoff"] for slot in PUBLIC)
+    cases = [{**HELD[0], "cutoff": boundary}, *HELD[1:]]
+    found = custody.exposure(cases, PUBLIC, chronological=True)
+    assert found == [{"slot_id": SLOTS[0], "code": "cutoff_overlaps_development"}]
 
 
 @pytest.mark.parametrize("field", sorted(custody.TASK - {"slot_id"}))
@@ -201,7 +217,10 @@ def test_the_commands_of_the_custodian(tmp_path: Path, capsys: pytest.CaptureFix
     for name, body in (("sealed", SEALED), ("bound", custody.bind(SEALED, SUBJECT, RIGHT))):
         (tmp_path / name).write_text(json.dumps(body))
         named += [f"--{name}", str(tmp_path / name)]
-    main(["eval", "custody", "score", *named, "--custodian", "keeper"])
+    options = [*named, "--custodian", "keeper", "--sealed-digest"]
+    assert main(["eval", "custody", "score", *options, "0" * 64]) != 0
+    assert "custody_set_not_preregistered" in "".join(capsys.readouterr())
+    main(["eval", "custody", "score", *options, SEALED["digest"]])
     assert json.loads(capsys.readouterr().out)["accepted"] == 24
     main(["eval", "custody", "score", *named])
     assert "argument_missing" in "".join(capsys.readouterr())

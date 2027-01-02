@@ -81,6 +81,7 @@ def configure(parser: argparse.ArgumentParser) -> None:
     custody.add_argument("--tasks", type=Path, help="the custodian's task file, outside every git checkout")
     custody.add_argument("--key", type=Path, help="the custody key, outside every git checkout")
     custody.add_argument("--sealed", type=Path, help="the published set")
+    custody.add_argument("--sealed-digest", help="the set digest from the custodian's independent preregistration note")
     custody.add_argument("--bound", type=Path, help="the bound answers of one subject")
     custody.add_argument("--used", action="append", default=[], help="a subject that this set was opened for before")
     custody.add_argument("--custodian", help="who opens the set")
@@ -431,19 +432,30 @@ def _custody(args: argparse.Namespace) -> dict[str, Any]:
     public = [s for s in plan["slots"] if s["split"] == "development"]
     if args.mode == "practice":
         return custody.practice(slots, public)
-    asked = {"seal": ["key"], "exposure": [], "score": ["key", "sealed", "bound", "custodian"]}[args.mode]
+    asked = {
+        "seal": ["key"],
+        "exposure": [],
+        "score": ["key", "sealed", "sealed_digest", "bound", "custodian"],
+    }[args.mode]
     if missing := [n for n in ("tasks", *asked) if not getattr(args, n)]:
         raise EvalError("argument_missing", ", ".join(missing))
     held = load(custody.private_file(args.tasks))
     tasks = held["tasks"]
     custody.check_tasks(tasks, "protected", slots)
+    found = custody.exposure(tasks, public, chronological=True)
     if args.mode == "exposure":
-        found = custody.exposure(tasks, public)
         return {"findings": found, "state": "failed" if found else "passed"}
+    if found:
+        raise EvalError("custody_split_not_clean", "check the private exposure report")
     key = custody.private_file(args.key).read_bytes()
     if args.mode == "seal":
         return custody.seal(tasks, key, set_id=held["set_id"], kind="protected", slots=slots)
-    return custody.score(load(args.sealed), tasks, key, load(args.bound), used=args.used, custodian=args.custodian)
+    sealed = load(args.sealed)
+    if sealed.get("digest") != args.sealed_digest:
+        raise EvalError("custody_set_not_preregistered")
+    return custody.score(
+        sealed, tasks, key, load(custody.private_file(args.bound)), used=args.used, custodian=args.custodian
+    )
 
 
 def _replay(product: Path, wanted: list[str] | None) -> dict[str, Any]:

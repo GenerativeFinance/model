@@ -131,6 +131,19 @@ def test_paired_readings() -> None:
     assert pair(1, 12, protected=frozenset({NAMES[0]}))["reading"] == "regression"
 
 
+def test_repeated_engineering_variants_are_not_independent_wins() -> None:
+    groups = {name: f"cause-{i % 5}" for i, name in enumerate(NAMES)}
+    won = frozenset(name for name, group in groups.items() if group != "cause-4")
+    before = marks(outcomes("arm-a", won))
+    after = marks(outcomes("arm-b"), "arm-b")
+    report = compare(PLAN, before, after, seed=3, families=groups)
+    assert len(report["gained"]) == len(won)
+    assert report["net_interval_95_bps"][0] > 0
+    assert report["exact_p"] == "1/8"
+    assert report["exact_p_unit"] == "failure_family"
+    assert report["reading"] == "inconclusive"
+
+
 def test_a_partial_wave_cannot_show_improvement() -> None:
     result = pair(0, 12, drop=1)
     assert result["reading"] == "inconclusive"

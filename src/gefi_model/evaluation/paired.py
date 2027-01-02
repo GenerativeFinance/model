@@ -43,6 +43,8 @@ def compare(
         raise EvalError("arm_mismatch", "both sides are the same arm")
     old = {v["slot_id"]: v for v in baseline["verdicts"]}
     new = {v["slot_id"]: v for v in candidate["verdicts"]}
+    if len(old) != len(baseline["verdicts"]) or len(new) != len(candidate["verdicts"]):
+        raise EvalError("verdict_duplicate")
     slots = {s["slot_id"]: s for s in plan["slots"] if s["split"] == baseline["split"]}
     if set(old) != set(new) or set(old) != set(slots):
         raise EvalError("population_mismatch")
@@ -66,7 +68,10 @@ def compare(
             lost.append(name)
             strata[slots[name]["family"]][1] += 1
     n, net = len(slots), len(gained) - len(lost)
-    p_value = mcnemar_exact(len(gained), len(lost))
+    family_changes = [sum(changes) for changes in clusters.values()]
+    family_wins = sum(change > 0 for change in family_changes)
+    family_losses = sum(change < 0 for change in family_changes)
+    p_value = mcnemar_exact(family_wins, family_losses)
     interval = cluster_bootstrap_bps(list(clusters.values()), seed)
     regressed = sorted(name for name, (up, down) in strata.items() if down > up)
     stops = sorted(k for k, v in candidate["hard_stops"].items() if v)
@@ -90,6 +95,9 @@ def compare(
         "net_difference": frac(Fraction(net, n)),
         "net_difference_bounds": [frac(Fraction(net - len(gaps), n)), frac(Fraction(net + len(gaps), n))],
         "exact_p": frac(p_value),
+        "exact_p_unit": "failure_family",
+        "failure_families_improved": family_wins,
+        "failure_families_regressed": family_losses,
         "alpha": frac(ALPHA),
         "bootstrap_seed": seed,
         "failure_families": len(clusters),
