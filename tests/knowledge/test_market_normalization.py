@@ -383,3 +383,58 @@ def test_mark_availability_includes_independent_admission() -> None:
         left_convention=LEFT,
         right_convention=RIGHT,
     )
+
+
+def test_a_split_adjusted_return_requires_consistent_adjustment_horizons() -> None:
+    desk = MarketDesk()
+    spec = market("mixed-horizon", basis="split_adjusted")
+    desk.add(
+        spec.series_id,
+        spec,
+        quote(spec, FRIDAY, "100", adjusted_through=FRIDAY + "T16:00:00Z"),
+        quote(spec, MONDAY, "50", adjusted_through=MONDAY + "T16:00:00Z"),
+        at=RECEIVED,
+    )
+    result = exercise(
+        desk,
+        spec,
+        spec,
+        rules("left", spec, "equity_price", currency="USD"),
+        rules("right", spec, "equity_price", currency="USD"),
+        "return",
+    )
+    assert (result.status, result.reason, result.result) == ("explain_only", "split_adjustment_basis_differs", ())
+
+
+def test_yield_curve_spreads_use_reviewed_equal_conventions_and_exact_basis_points() -> None:
+    desk = MarketDesk()
+    short = market("two-year", asset="rate", unit="basis_points", tenor="2Y", metric="yield")
+    long = market("ten-year", asset="rate", unit="percent", tenor="10Y", metric="yield")
+    prices(desk, short, "160", "210")
+    prices(desk, long, "1.90", "2.03")
+    fixed = {"day_count": "actual_365", "compounding": "annual", "exposure": "synthetic-treasury-curve"}
+    left = rules("left", long, "yield", tenor="10Y", **fixed)
+    right = rules("right", short, "yield", tenor="2Y", **fixed)
+    spread = exercise(desk, long, short, left, right, "spread")
+    assert (spread.status, spread.unit, spread.result) == ("normalize", "basis_points", (Fraction(30), Fraction(-7)))
+    opposite = exercise(
+        desk, short, long, right.model_copy(update={"id": "left"}), left.model_copy(update={"id": "right"}), "spread"
+    )
+    assert opposite.result == tuple(-number for number in spread.result)
+    assert exercise(desk, long, short, left, right.model_copy(update={"exposure": "foreign"}), "spread").reason == (
+        "yield_curves_differ"
+    )
+    assert exercise(desk, long, short, left, right.model_copy(update={"day_count": "actual_360"}), "spread").reason == (
+        "fixed_income_basis_differs"
+    )
+    copy = market("year-alias", asset="rate", unit="basis_points", tenor="24M", metric="yield")
+    prices(desk, copy, "170", "195")
+    equivalent = exercise(
+        desk,
+        short,
+        copy,
+        right.model_copy(update={"id": "left"}),
+        rules("right", copy, "yield", tenor="24M", **fixed),
+        "spread",
+    )
+    assert equivalent.reason == "yield_spread_requires_distinct_comparable_tenors"

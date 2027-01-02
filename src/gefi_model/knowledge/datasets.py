@@ -18,7 +18,7 @@ from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loa
 from gefi_model.contracts.common import Integration, format_timestamp, parse_timestamp
 from gefi_model.knowledge.catalogue import DatasetNeed
 from gefi_model.knowledge.lineage import DatasetMeaning, SourceFamily
-from gefi_model.knowledge.market import MARKET, MarketStore
+from gefi_model.knowledge.market import MARKET, MARKET_CLOCKS, MarketStore
 from gefi_model.knowledge.policy import Refused, identifier, require, same
 from gefi_model.knowledge.products import DERIVED, DataUse, ProductTerms
 from gefi_model.knowledge.quality import Inspection, inspect
@@ -110,7 +110,7 @@ class Receipt:
 
 class DatasetStore(Store):
     system = "datasets"
-    migrations = (SCHEMA, TERMS, LINEAGE, MARKET)
+    migrations = (SCHEMA, TERMS, LINEAGE, MARKET, MARKET_CLOCKS)
 
     def __init__(
         self, path: Path | str, research: ResearchStore, *, integration: Integration = Integration.MOCK
