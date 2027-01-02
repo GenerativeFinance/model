@@ -211,6 +211,35 @@ def test_chart_register_cannot_map_two_experiments_to_one_definition(tmp_path: P
         ChartRepository(Git(repo.path)).build(commit)
 
 
+def test_compact_chart_projection_has_values_but_no_presentation_attestation(tmp_path: Path) -> None:
+    files = tree()
+    manifest = json.loads(str(files[DEFINITIONS]))
+    compact = manifest["models"][MODEL]
+    for field in ("units", "test", "data"):
+        compact.pop(field)
+    document = json.loads(str(files[FILE]))
+    (view,) = document["views"]
+    levels = view.pop("levels")
+    view["levels"] = []
+    repo = Repo(tmp_path)
+    revision = repo.commit(
+        "compact projection", files | {DEFINITIONS: json.dumps(manifest), FILE: json.dumps(document)}
+    )
+    index = ChartRepository(Git(repo.path))
+    answer = index.build(revision).cell(MODEL, VIEW, "yield", 0)
+    assert (answer["status"], answer["presentation_state"]) == ("verified", "unattested")
+
+    published = repo.commit("missing metadata in full manifest", {
+        DEFINITIONS: json.dumps(manifest | {"$comment": "Published chart manifest"}),
+    })  # fmt: skip
+    assert index.build(published).cell(MODEL, VIEW, "yield", 0)["status"] == "unresolved"
+    view["levels"] = levels
+    claimed = repo.commit("unattested level", {DEFINITIONS: json.dumps(manifest), FILE: json.dumps(document)})
+    result = index.build(claimed).cell(MODEL, VIEW, "yield", 0)
+    assert result["status"] == "unresolved"
+    assert "chart_metadata_mismatch" in result["reasons"]
+
+
 def test_synthetic_downstream_handoff(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     held = json.loads(Path(__file__).with_name("data").joinpath("chart-handoff-261.json").read_bytes())
     repo = Repo(tmp_path)
@@ -324,7 +353,7 @@ def test_trial_statement_binds_to_the_declared_source_pointer(tmp_path: Path) ->
     assert chart.build(repaired).view(MODEL, VIEW)["references"]["test_outcome"][0]["pointer"] == "/test/outcome"
 
 
-@pytest.mark.parametrize("mutation", ["title", "periods", "level_label", "level_removed", "unit_pointer"])
+@pytest.mark.parametrize("mutation", ["title", "periods", "level_label", "level_removed", "unit_pointer", "unit_value"])
 def test_presentation_metadata_must_match_the_manifest(tmp_path: Path, mutation: str) -> None:
     files = nested_tree()
     document = json.loads(str(files[FILE]))
@@ -342,7 +371,10 @@ def test_presentation_metadata_must_match_the_manifest(tmp_path: Path, mutation:
         raw.update(unit="basis points", another_unit="basis points")
         source = json.dumps(raw)
         view["sources"][0]["sha256"] = hashlib.sha256(source.encode()).hexdigest()
-        view["units"][0]["stated"] = [{"source": "data", "place": "another_unit", "text": "basis points"}]
+        unit = {"source": "data", "place": "unit", "text": "USD"}
+        if mutation == "unit_pointer":
+            unit.update(place="another_unit", text="basis points")
+        view["units"][0]["stated"] = [unit]
         manifest = json.loads(str(files[DEFINITIONS]))
         manifest["models"][MODEL]["units"]["basis points"] = ["data:unit"]
         files.update({SOURCE: source, DEFINITIONS: json.dumps(manifest)})
@@ -352,7 +384,8 @@ def test_presentation_metadata_must_match_the_manifest(tmp_path: Path, mutation:
     answer = index.cell(MODEL, VIEW, "yield", 0)
     assert answer["status"] == "unresolved"
     assert answer["pointer"] is None
-    assert "chart_metadata_mismatch" in answer["reasons"]
+    code = "source_value_mismatch" if mutation == "unit_value" else "chart_metadata_mismatch"
+    assert code in answer["reasons"]
     assert index.cell("GF-M38", VIEW, "yield", 0)["status"] == "verified"
 
 

@@ -189,6 +189,7 @@ def _index_model(
     blobs: dict[str, SourceBlob],
     reason: str | None,
     no_chart_note: str | None,
+    require_presentation: bool,
 ) -> ModelCharts:
     keys: tuple[str | None, str | None, str | None] = (
         identity.get("slug"),
@@ -210,7 +211,7 @@ def _index_model(
         if len(definitions) != len(view_specs) or ids != list(definitions):
             raise ChartError("chart_view_catalogue_mismatch", "chart views and public definitions differ")
         views = {
-            name: check_view(model, raw_view, definitions[name], spec, blobs)
+            name: check_view(model, raw_view, definitions[name], spec, blobs, strict=require_presentation)
             for name, raw_view in zip(definitions, document.views, strict=True)
         }
     except ChartError as error:
@@ -251,6 +252,7 @@ class _Plan:
     paths: frozenset[str]
     reason: str | None
     no_chart_note: str | None
+    require_presentation: bool
 
     def key(self, tree: dict[str, Entry]) -> tuple[Any, ...]:
         return (
@@ -260,6 +262,7 @@ class _Plan:
             tuple((path, tree.get(path)) for path in sorted(self.paths)),
             self.reason,
             self.no_chart_note,
+            self.require_presentation,
         )
 
 
@@ -270,6 +273,7 @@ class _Inputs:
     no_chart: dict[str, str]
     identities: dict[str, Record]
     specs: Record
+    require_presentation: bool
 
 
 @dataclass(frozen=True)
@@ -299,7 +303,8 @@ class ChartRepository:
         if any(_regular(initial.get(path)) is None for path in _METADATA):
             raise ChartError("chart_catalogue_unavailable", "pinned product revision lacks the public chart inputs")
         inputs = self._inputs(initial)
-        plans = self._plan(initial, inputs.imports, inputs.no_chart, inputs.identities, inputs.specs)
+        plans = self._plan(initial, inputs.imports, inputs.no_chart, inputs.identities,
+                           inputs.specs, inputs.require_presentation)  # fmt: skip
         all_paths = {path for plan in plans.values() for path in plan.paths if _safe_source(path)}
         tree = git.ls_tree(commit, *sorted(all_paths)) if all_paths else {}
         built, reused = self._apply(plans, tree)
@@ -324,7 +329,7 @@ class ChartRepository:
             or not isinstance(manifest.get("models"), dict)
         ):
             raise ChartError("chart_definition_schema_unsupported", "expected the public chart source definitions")
-        self._catalogue = _Inputs(oids, imports, no_chart, identities, manifest["models"])
+        self._catalogue = _Inputs(oids, imports, no_chart, identities, manifest["models"], "$comment" in manifest)
         return self._catalogue
 
     @staticmethod
@@ -334,6 +339,7 @@ class ChartRepository:
         no_chart: dict[str, str],
         register: dict[str, Record],
         specs: dict[str, Any],
+        require_presentation: bool,
     ) -> dict[str, _Plan]:
         files = {
             name.removesuffix(".json").upper(): entry
@@ -349,7 +355,8 @@ class ChartRepository:
             )
             spec = spec if isinstance(spec, dict) else {}
             paths = frozenset(_source_paths(spec))
-            plans[model] = _Plan(register.get(model, {}), files.get(model), spec, paths, reason, no_chart.get(model))
+            plans[model] = _Plan(register.get(model, {}), files.get(model), spec, paths,
+                                 reason, no_chart.get(model), require_presentation)  # fmt: skip
         return plans
 
     def _apply(self, plans: dict[str, _Plan], tree: dict[str, Entry]) -> tuple[dict[str, ModelCharts], int]:
@@ -378,6 +385,7 @@ class ChartRepository:
                     sources,
                     plan.reason,
                     plan.no_chart_note,
+                    plan.require_presentation,
                 )
             )
         # A partial clone may gain the missing object at the very same commit later.
@@ -431,7 +439,9 @@ class ChartIndex:
             ]))  # fmt: skip
             if plan.spec:
                 # The verified tree already rejects duplicate keys in the manifest.
-                yield ChartDependency(DEFINITIONS, *prefix, None, "chart_manifest", digest(plan.spec))
+                yield ChartDependency(DEFINITIONS, *prefix, None, "chart_manifest", digest([
+                    plan.spec, plan.require_presentation,
+                ]))  # fmt: skip
             if plan.entry or experiment in self._imports:
                 yield ChartDependency(f"{DIRECTORY}/{experiment.lower()}.json", *prefix, None, "recorded_chart")
             declared = {path for path in plan.paths if _safe_source(path)}
@@ -546,6 +556,7 @@ class ChartIndex:
             "commit": self.commit,
             "identity": self._models[model].identity(),
             "recorded": deepcopy(view.raw),
+            "presentation_state": view.presentation,
             "reasons": list(view.reasons),
             "sources_unresolved": dict(view.sources_unresolved or {}),
             "references": {
@@ -581,6 +592,7 @@ class ChartIndex:
             "identity": self._models[model].identity(),
             "chart": view_id,
             "axis": deepcopy(view.raw.get("order")) if view.points else None,
+            "presentation_state": view.presentation,
             "fields": list(fields),
             "start": start,
             "stop": stop,
@@ -606,6 +618,7 @@ class ChartIndex:
                     "model": model,
                     "chart": view_id,
                     "source_kind": "recorded_public_example",
+                    "presentation_state": view.presentation,
                     "series": series,
                     "row": row,
                     "status": "unresolved",
@@ -623,6 +636,7 @@ class ChartIndex:
                         "chart": view_id,
                         "version": None,
                         "source_kind": "recorded_public_example",
+                        "presentation_state": view.presentation,
                         "series": series,
                         "row": row,
                         "order": rows[row]["order"],
@@ -783,6 +797,7 @@ def _view_matrix(view: CheckedView) -> Record:
     return {
         "form": view.raw.get("form"),
         "axis": view.raw.get("order"),
+        "presentation_state": view.presentation,
         "counts": dict(_coverage(view)),
         "reasons": list(view.reasons),
         "repeated_display_labels": sum(count > 1 for count in labels.values()),

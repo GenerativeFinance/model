@@ -45,6 +45,7 @@ class CheckedView:
     references: dict[str, tuple[CellTrace, ...]]
     reasons: tuple[str, ...]
     sources_unresolved: dict[str, str] | None = None
+    presentation: str = "unavailable"
 
 
 def _unique(items: list[str]) -> None:
@@ -321,7 +322,23 @@ def _level(level: Level, definition: Record | None, roots: dict[str, Any], probl
     return _statement(level.source, level.place, level.value, roots, problems)
 
 
-def check_view(model: str, raw: Record, definition: Record, spec: Record, blobs: dict[str, SourceBlob]) -> CheckedView:
+def _presentation(view: View, definition: Record, spec: Record, roots: dict[str, Any], strict: bool) -> str:
+    if strict or {"units", "test", "data"} & spec.keys():
+        _metadata(view, definition, spec, roots)
+        return "manifest_bound"
+    # Compact projections can establish quantities and axes. They carry no presentation evidence.
+    if (
+        view.levels or view.periods or view.data.stated or view.test.recorded or view.test.because
+        or view.test.outcome or view.test.source or view.test.place
+        or any(unit.stated for unit in view.units)
+    ):  # fmt: skip
+        raise ChartError("chart_metadata_mismatch", "a compact manifest cannot bind these presentation claims")
+    return "unattested"
+
+
+def check_view(
+    model: str, raw: Record, definition: Record, spec: Record, blobs: dict[str, SourceBlob], *, strict: bool
+) -> CheckedView:
     try:
         view = View.model_validate(raw)
         _validate_shape(view)
@@ -334,8 +351,16 @@ def check_view(model: str, raw: Record, definition: Record, spec: Record, blobs:
     refs: dict[str, tuple[CellTrace, ...]] = {}
     tracks: dict[str, tuple[CellTrace, ...]] = {}
     try:
-        _metadata(view, definition, spec, roots)
-        refs = _checks(view, definition, spec["test"], roots, problems)
+        presentation = _presentation(view, definition, spec, roots, strict)
+        refs = _checks(view, definition, spec.get("test", {}), roots, problems)
+        unverified = {
+            item.reason or "chart_metadata_unresolved"
+            for group in (refs["unit"], refs["data"])
+            for item in group
+            if item.state == "unresolved"
+        }
+        if unverified:
+            return CheckedView(raw, {}, refs, tuple(sorted(unverified | set(problems.values()))), problems)
         if raw["form"] != definition["form"] or raw["unit"] != definition.get("unit"):
             raise ChartError("chart_view_definition_mismatch", "view form or unit differs from definition")
         names = {reference(item["rows"])[0] for item in definition["lists"]}
@@ -369,4 +394,5 @@ def check_view(model: str, raw: Record, definition: Record, spec: Record, blobs:
         refs,
         tuple(sorted(set(problems.values()) | {r for r in reasons if r is not None})),
         problems,
+        presentation,
     )

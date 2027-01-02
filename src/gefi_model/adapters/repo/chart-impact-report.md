@@ -78,7 +78,9 @@ created it, or authority to use it for an account. [Recorded chart loader](https
 Titles, view limits, missing-data descriptions, period rules, level labels and units, data references, and test descriptions
 now have to match the committed source manifest. Unit, data and test-reason statements must use the named source and exact
 resolved location, even when a nearby field holds identical text. A lost binding withholds the cell evidence in the affected
-view. The product audit replayed all 91 chart records, including nested, repeated-label and multi-series examples.
+view. Compact synthetic projections can still prove exact values and axis provenance. Their `presentation_state` is
+`unattested`, and they cannot attach level, period, unit-source, data-source or validation claims without definitions.
+The product audit replayed all 91 chart records, including nested, repeated-label and multi-series examples.
 [Product source-to-chart builder](https://github.com/GenerativeFinance/gefi/blob/f12a5ee394c9de6ccee896e7d6b2ba2d35013789/platform/apps/web/scripts/build-model-charts.mjs#L183-L284)
 
 ## Operational limits

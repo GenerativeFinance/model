@@ -259,6 +259,8 @@ def _model_gaps(model: str, held: Record, charts: Record | None) -> list[Record]
             if view["reasons"]:
                 add("chart_view_unresolved", "Check the manifest and regenerate from the committed sources.",
                     view=name, reasons=view["reasons"])  # fmt: skip
+            elif view["presentation_state"] != "manifest_bound":
+                add("chart_presentation_unattested", "Bind the view's presentation to the product manifest.", view=name)
     elif chart["status"] != "no_chart":
         add("chart_unavailable", "Restore the recorded inputs or document a no-table reason.", reason=chart["reason"])
     return gaps
