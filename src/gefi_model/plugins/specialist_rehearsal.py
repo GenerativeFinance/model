@@ -22,6 +22,7 @@ import sys
 import tempfile
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from fractions import Fraction
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -46,6 +47,7 @@ from gefi_model.controller.specialist_run import Found, RunStore, SpecialistTask
 from gefi_model.errors import GefiModelError
 from gefi_model.evaluation.claims import calculation_receipt
 from gefi_model.evaluation.corporate import reference
+from gefi_model.evaluation.derivation.oracles import second_oracle
 from gefi_model.knowledge.contracts import Right, RightsDecision, SourceRevision
 from gefi_model.knowledge.datasets import Access, DatasetStore
 from gefi_model.knowledge.policy import AdmissionPolicy
@@ -60,6 +62,7 @@ ASSET = "fixtures/gf-m38.json"
 SCHEMA = "gefi.model.specialist-fixture.v1"
 RULE = "gefi.model.explanation-score.v2"
 """The one version of the check whose verdicts are understood here."""
+RUNWAY = "GF-M38/runway"
 SHAPE: Mapping[str, tuple[str, ...]] = {
     "register": ("model", "version", "import_closure"),
     "profile": ("name", "operation", "wanted", "conclusions"),
@@ -74,6 +77,7 @@ SHAPE: Mapping[str, tuple[str, ...]] = {
 }  # fmt: skip
 NOTE = ("id", "text", "tenant", "available_at", "expires_at", "needed")
 NEEDED_FOR_LOCAL = (
+    ("approved_runtime_adapter", "workspace", "Connect the reviewed runtime and rights-checked evidence ports."),
     ("model_clearance", "session A", "An owner approves one exact model revision for this class of data."),
     ("host_evidence", "session B", "The host is measured and its isolation is proven."),
     ("product_engine", "session C", "The engine of the pinned product commit is available, not the reference."),
@@ -93,14 +97,27 @@ def fixture(path: Path | None = None) -> Json:
     bad = GefiModelError("fixture_malformed", "the fixture does not have the form of the packaged one")
     try:
         held = strict_loads(raw)
-        if held["schema"] != SCHEMA or any(set(held[part]) < set(names) for part, names in SHAPE.items()):
+        if held["schema"] != SCHEMA or any(
+            not isinstance(held[part], dict) or not set(names) <= held[part].keys() for part, names in SHAPE.items()
+        ):
             raise bad
-        if any(set(note) != set(NOTE) for note in held["evidence"]) or not held["known"]:
+        notes = held["evidence"]
+        if not isinstance(notes, list) or any(not isinstance(note, dict) or set(note) != set(NOTE) for note in notes):
             raise bad
+        if not isinstance(held["known"], dict) or not held["known"] or not isinstance(held["input"]["cash"], dict):
+            raise bad
+        if len({note["id"] for note in notes}) != len(notes):
+            raise bad
+        for note in notes:
+            if type(note["needed"]) is not bool:
+                raise bad
+            for name in ("available_at", "expires_at"):
+                if format_timestamp(parse_timestamp(note[name])) != note[name]:
+                    raise bad
         for name in ("product_sha", "question", "entity", "period", "currency", "as_of"):
             if not isinstance(held[name], str):
                 raise bad
-    except (GefiModelError, KeyError, TypeError):
+    except (GefiModelError, KeyError, TypeError, ValueError):
         raise bad from None
     return dict(held)
 
@@ -111,8 +128,25 @@ def engine_digest() -> str:
 
 
 def pins(held: Json) -> dict[str, str]:
+    workload = {
+        key: held[key]
+        for key in (
+            "profile",
+            "register",
+            "question",
+            "entity",
+            "period",
+            "currency",
+            "as_of",
+            "data",
+            "input",
+            "known",
+        )
+    }
+    workload["required_evidence"] = [[note["id"], note["needed"], note["available_at"]] for note in held["evidence"]]
+    workload["oracle"] = second_oracle(RUNWAY).digest
     return {
-        "profile": digest([held["profile"], held["register"]]),
+        "profile": digest(workload),
         "engine": engine_digest(),
         "policy": digest(held["policy"]),
         "model": digest(held["model"]),
@@ -230,8 +264,20 @@ class FixtureParts:
             refused.append("profile_unknown")
         elif task.scope.model_version != held["register"]["version"]:
             refused.append("version_not_current")
+        if (
+            held["register"]["model"],
+            held["register"]["version"],
+            held["profile"]["operation"],
+            held["policy"]["operation"],
+        ) != ("GF-M38", "runway-1.0.0", RUNWAY, "cash_runway"):
+            refused.append("fixture_operation_unsupported")
         if task.product_sha != held["product_sha"]:
             refused.append("product_revision_changed")
+        for field in ("entity", "period", "currency"):
+            if getattr(task, field) != held[field]:
+                refused.append(f"fixture_{field}_mismatch")
+        if task.scope.as_of != held["as_of"]:
+            refused.append("fixture_as_of_mismatch")
         if held["register"]["import_closure"] != "complete":
             refused.append("import_closure_incomplete")
         current = pins(held)
@@ -250,6 +296,10 @@ class FixtureParts:
         if "synthetic" not in model["data_classes"] or not now < model["cleared_until"]:
             refused.append("model_not_cleared")
         notes = {note["id"]: note for note in self.held["evidence"]}
+        requested = {item.name for item in task.evidence}
+        refused.extend(
+            f"evidence_required:{name}" for name, note in notes.items() if note["needed"] and name not in requested
+        )
         for item in task.evidence:
             note = notes.get(item.name)
             if note is None or digest(note["text"]) != item.digest:
@@ -258,16 +308,26 @@ class FixtureParts:
                 refused.append(f"evidence_of_another_tenant:{item.name}")
             elif item.name in policy["withdrawn"]:
                 refused.append(f"evidence_withdrawn:{item.name}")
+            elif note["available_at"] > min(now, scope.as_of):
+                refused.append(f"evidence_not_available:{item.name}")
             elif not now < note["expires_at"]:
                 refused.append(f"evidence_expired:{item.name}")
         if policy["dataset"] in policy["withdrawn"]:
             refused.append(f"evidence_withdrawn:{policy['dataset']}")
         if not now < self.held["data"]["usable_until"]:
             refused.append(f"evidence_expired:{policy['dataset']}")
+        if self.held["data"]["cutoff"] > min(now, scope.as_of):
+            refused.append("input_after_task_cutoff")
         if refused:
             return Found({}, refused)
-        view, _ = self._opening()
-        return Found({"input_view": view, "evidence": digest([item.model_dump() for item in task.evidence])})
+        view, value = self._request(task)
+        return Found(
+            {
+                "input_view": view,
+                "request": digest(value),
+                "evidence": digest([item.model_dump() for item in task.evidence]),
+            }
+        )
 
     def _opening(self) -> tuple[str, str]:
         """The opening cash out of session E's store: delivered, admitted, and read through a dated view."""
@@ -282,6 +342,7 @@ class FixtureParts:
             rights_officers=frozenset({"rights-officer"}),
         )
         research = ResearchStore(":memory:", people, guard=None, clock=lambda: at["now"])
+        store = None
         try:
             store = DatasetStore(":memory:", research, integration=Integration.MOCK)
             name, unit = data["dataset"], self.held["currency"]
@@ -327,6 +388,8 @@ class FixtureParts:
                 raise GefiModelError("input_incomplete", "the view does not hold one opening balance")
             return view, found[0]
         finally:
+            if store is not None:
+                store.close()
             research.close()
 
     def selection(self, task: SpecialistTask, now: str) -> Found:
@@ -353,6 +416,8 @@ class FixtureParts:
             now=scope.as_of, expires_at=until, proposed_by="session-inference",
         )  # fmt: skip
         refused = [] if made["state"] == "proposed" else [f"route_{made['state']}", *made["reasons"]]
+        if not refused and task.question.casefold().split() != self.held["question"].casefold().split():
+            refused = ["fixture_question_unsupported"]
         return Found({"route": made["digest"], "question": made["question_digest"]}, refused)
 
     # What the router asks
@@ -367,11 +432,27 @@ class FixtureParts:
 
     # The two calls
 
-    def calculation(self, task: SpecialistTask, key: str) -> Found:
+    def _request(self, task: SpecialistTask) -> tuple[str, Json]:
         view, cash = self._opening()
         value = strict_loads(canonical_bytes(self.held["input"]))
-        whole, _, cents = cash.partition(".")
-        value["cash"]["openingCashMinor"] = str(int(whole + cents.ljust(value["cash"]["minorDigits"], "0")))
+        settings = value["cash"]
+        if settings.get("currency") != task.currency:
+            raise GefiModelError("input_currency_mismatch", "the runway input uses another currency")
+        if value.get("sourceObservedOn") != self.held["data"]["as_of"]:
+            raise GefiModelError("input_vintage_mismatch", "the runway input cites another data vintage")
+        scale = settings.get("minorDigits")
+        if type(scale) is not int or not 0 <= scale <= 6:
+            raise GefiModelError("input_minor_digits_invalid", "the currency precision is invalid")
+        minor = Fraction(cash) * 10**scale
+        if minor.denominator != 1:
+            raise GefiModelError(
+                "input_cash_precision_invalid", "opening cash is not exact in the declared minor units"
+            )
+        settings["openingCashMinor"] = str(minor.numerator)
+        return view, value
+
+    def calculation(self, task: SpecialistTask, key: str) -> Found:
+        view, value = self._request(task)
         self.engine_calls += 1
         answer = reference.answer("runway", value)
         if "error" in answer:
@@ -379,12 +460,13 @@ class FixtureParts:
         wrong = [path for path, amount in self.held["known"].items() if _at(answer["value"], path) != amount]
         if wrong:
             return Found({}, [f"known_result_differs:{path}" for path in wrong])
+        checked = independent_runway(value, answer["value"])
         receipt = calculation_receipt(
             engine="independent-reference", version=task.scope.model_version, source_digest=engine_digest(),
             operation=self.held["profile"]["operation"], value=value, answer=answer["value"],
             state="passed",
         )  # fmt: skip
-        evidence = {"receipt": receipt["digest"], "input": receipt["input_digest"], "input_view": view}
+        evidence = {"receipt": receipt["digest"], "input": receipt["input_digest"], "input_view": view, **checked}
         return Found(evidence, output=receipt)
 
     def inference(self, task: SpecialistTask, calculated: Any, key: str, tokens: int) -> Found:
@@ -485,6 +567,41 @@ class FixtureParts:
         return Found(evidence, (), why)
 
 
+def _financial_output(answer: Json) -> Json:
+    """Compare all financial fields, using a single exact representation of the static ratio."""
+    view = {
+        key: value
+        for key, value in answer.items()
+        if key not in ("assurance", "staticRunwayBasis", "alertDeliveryStatus")
+    }
+    projection = {key: value for key, value in view["projection"].items() if key not in ("method", "numericsVersion")}
+    static = projection["staticRunway"]
+    if static["status"] == "finite":
+        numerator, denominator = static["numerator"], static["denominator"]
+        if not isinstance(numerator, str) or not isinstance(denominator, str) or int(denominator) <= 0:
+            raise ValueError("invalid ratio")
+        ratio = Fraction(int(numerator), int(denominator))
+        projection["staticRunway"] = {
+            **static,
+            "numerator": str(ratio.numerator),
+            "denominator": str(ratio.denominator),
+        }
+    return {**view, "projection": projection}
+
+
+def independent_runway(value: Json, observed: Json) -> dict[str, str]:
+    """Require agreement with Session D's independent derivation before forwarding a result."""
+    oracle = second_oracle(RUNWAY)
+    expected = oracle.answer(value)
+    try:
+        check = digest(_financial_output(expected["value"]))
+        if digest(_financial_output(observed)) == check:
+            return {"calculation_oracle": oracle.digest, "verified_financial_output": check}
+    except (GefiModelError, KeyError, TypeError, ValueError, ZeroDivisionError):
+        pass
+    raise GefiModelError("independent_calculation_disagrees", "the runway calculation failed independent verification")
+
+
 def _at(value: Any, path: str) -> Any:
     for part in path.split("."):
         value = value[int(part)] if isinstance(value, list) else value.get(part)
@@ -514,6 +631,7 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
     start.add_argument("--backend", choices=("disabled", "fixture", "local"), default="disabled")
     start.add_argument("--fixture", type=Path, help="another fixture than the packaged one")
     start.add_argument("--answer", type=Path, help="new private file for the answer; without it no amount is shown")
+    start.add_argument("--summary", type=Path, help="new private file for the analyst-readable runway summary")
     start.add_argument(
         "--timings", type=Path, help="new private file for the times, for `specialist-readiness timings`"
     )
@@ -534,10 +652,57 @@ def _task(name: str) -> SpecialistTask:
     return found
 
 
-def _write_private(path: Path, value: Any) -> None:
+def _write_private(path: Path, value: bytes) -> None:
     handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     with os.fdopen(handle, "wb") as out:
-        out.write(canonical_bytes(value))
+        out.write(value)
+
+
+def runway_summary(answer: Json) -> str:
+    """Render exact amounts and dates from a delivered, independently checked rehearsal answer."""
+    receipt = answer["calculation"]
+    calculated = receipt["answer"]
+    projection = calculated["projection"]
+    units = {name: projection[name] for name in ("currency", "minorDigits")}
+
+    def amount(value: str) -> str:
+        return reference.display({**units, "amountMinor": value})
+
+    static = projection["staticRunway"]
+    ratio = (
+        str(Fraction(int(static["numerator"]), int(static["denominator"]))) if static["status"] == "finite" else None
+    )
+    lines = [
+        "GF-M38 runway rehearsal · synthetic inputs",
+        f"Calculation receipt: {receipt['digest']}",
+        f"Balance observed: {calculated['dataFreshness']['sourceObservedOn']}",
+        f"Funding scenario: {calculated['fundingScenarioId']}",
+        f"Opening cash: {amount(projection['points'][0]['closingMinor'])}",
+        f"Horizon closing cash: {amount(projection['points'][-1]['closingMinor'])}",
+        f"Base monthly net burn: {amount(projection['currentNetBurnMinor'])}",
+        f"Static runway on base recurring flows: {ratio + ' months' if ratio is not None else 'unbounded'}",
+        "Zero cash: " + (projection["zeroCashCrossing"]["date"] or "not reached within the horizon"),
+        "Below threshold: " + (projection["thresholdCrossing"]["date"] or "not observed within the horizon"),
+        "",
+        "Period start\tEnd (exclusive)\tOpening\tInflows\tOutflows\tClosing",
+    ]
+    for row in projection["periods"]:
+        parts = [row["startDate"], row["endExclusive"]]
+        parts.extend(amount(row[name]) for name in ("openingMinor", "inflowsMinor", "outflowsMinor", "closingMinor"))
+        lines.append("\t".join(parts))
+    explained = answer["explanation"]
+    lines += [
+        "",
+        "Explanation: independently checked fixture claims." if explained else "Explanation: calculation only.",
+    ]
+    if explained:
+        for claim in explained["claims"]:
+            if claim["kind"] == "citation":
+                lines.append(f"Evidence: {claim['evidence']} (characters {claim['start']}-{claim['end']})")
+    lines.append(
+        "The projection is conditional on the pinned inputs. A sensitivity requires a separately reviewed scenario."
+    )
+    return "\n".join(lines) + "\n"
 
 
 STAGE: Mapping[str, Stage] = {
@@ -579,8 +744,9 @@ def _run(args: argparse.Namespace, settings: Settings) -> int:
         if args.backend == "local":
             missing = [{"needs": need, "from": who, "what": what} for need, who, what in NEEDED_FOR_LOCAL]
             return _refusal("specialist_backend_unavailable", missing=missing)
-        if any(path is not None and os.path.lexists(path) for path in (args.answer, args.timings)):
-            raise GefiModelError("answer_file_exists", "the answer and the times are written only to new files")
+        targets = [os.path.abspath(path) for path in (args.answer, args.summary, args.timings) if path is not None]
+        if len(set(targets)) != len(targets) or any(os.path.lexists(path) for path in targets):
+            raise GefiModelError("answer_file_exists", "outputs require distinct new files")
         task, held = _task(args.task), fixture(args.fixture)
     elif args.action == "authorize":
         task = _task(args.task)
@@ -626,12 +792,18 @@ def _perform(args: argparse.Namespace, store: RunStore, task: SpecialistTask, pa
             }
         )
         return 1
-    written = False
+    written = summarized = False
+    if args.summary is not None and done.answer is not None:
+        content = runway_summary(done.answer).encode()
+        if len(content) > task.budget.output_bytes:
+            raise GefiModelError("summary_output_too_large", "the analyst summary exceeds the task byte limit")
+        _write_private(args.summary, content)
+        summarized = True
     if args.answer is not None and done.answer is not None:
-        _write_private(args.answer, done.answer)
+        _write_private(args.answer, canonical_bytes(done.answer))
         written = True
     if args.timings is not None and not done.repeated:
-        _write_private(args.timings, timings(task.run_key, done.stage_ms, parts.integration).to_wire())
+        _write_private(args.timings, canonical_bytes(timings(task.run_key, done.stage_ms, parts.integration).to_wire()))
     record = done.record
     reasons = [reason for step in record.steps for reason in (*step.refused, *step.unavailable)]
     emit(
@@ -641,6 +813,7 @@ def _perform(args: argparse.Namespace, store: RunStore, task: SpecialistTask, pa
             "record_digest": record.digest(),
             "why": runs.explain(reasons),
             "answer_written": written,
+            "summary_written": summarized,
             "repeated": done.repeated,
             "starts": done.attempts,
             # These differ from run to run, so they are no part of the record. Amounts of money are unknown here.

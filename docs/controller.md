@@ -422,7 +422,8 @@ reference engine and the check of explanations are the real components of the ot
 ```bash
 uv run gefi-model specialist-rehearsal example run-1 > task.json
 uv run gefi-model specialist-rehearsal authorize task.json --operator you
-uv run gefi-model specialist-rehearsal run task.json --backend fixture --grant <digest> --answer answer.json --timings times.json
+uv run gefi-model specialist-rehearsal run task.json --backend fixture --grant <digest> \
+  --answer answer.json --summary runway.txt --timings times.json
 uv run gefi-model specialist-rehearsal show run-1
 uv run gefi-model specialist-readiness timings run-1 times.json
 ```
@@ -441,8 +442,15 @@ The steps are identity, rights, selection, calculation, inference, explanation a
   the authorization check and successful delivery record. A call whose reservation already committed can still finish.
 - **The engine gives the amounts.** The explanation is shown only when session D's check accepted all of it and it holds no
   free text. Otherwise the outcome is `calculation_only`. The output byte limit also covers the combined answer.
+- **Authorize the exact scenario.** The profile pin covers the approved request, input table and cutoff, required evidence,
+  and independent oracle. Fixture runs also check the entity, period, currency and decision time. An unsupported request for
+  a different assumption requires a new scenario and authorization. Recreate tasks issued before workload pins were added.
+- **Verify every posting.** The fixture calculation and Session D's independent derivation must agree on the cash projection,
+  freshness, scenario and hiring amounts before any inference. Exact ratios can have different integer representations.
+  The calculation step records the independent oracle and verified output digests.
 - **The record is public, the answer is not.** The record holds digests, codes and counts. Question, amounts and texts stay in
-  `specialist-runs.sqlite3` in the state folder and in the answer file, both with mode 0600.
+  `specialist-runs.sqlite3` in the state folder and in newly written private outputs. `--summary` writes a mode-0600
+  analyst note with exact amounts, posting periods, crossings, the funding scenario, and checked evidence references.
 
 To switch all runs off, use `specialist-rehearsal disable`. `cancel` ends one run and `revoke` takes one authorization back.
 All three also stop a run that is under way, before its next step.
@@ -458,6 +466,8 @@ All three also stop a run that is under way, before its next step.
 | `evidence_changed:...` | Something changed since the run began | Look at the change, then make a new task |
 | `evidence_withdrawn:...`, `evidence_expired:...` | The right to use it has ended | Ask its owner |
 | `budget_exceeded:...` | A limit of the task was reached | Authorize a task with another budget |
+| `fixture_question_unsupported`, `route_clarify` | The fixture lacks an approved interpretation or scenario for the question | Review the assumptions and authorize an exact request |
+| `independent_calculation_disagrees` | The independent runway derivation disagrees | Inspect the pinned inputs and projections before any explanation |
 | `request_timeout`, `transport_interrupted` | The model was stopped or broke off | Look at the backend, then use a new run key |
 | `model_reply_malformed`, `tool_call_without_tools` | The reply is no list of claims | Nothing was shown. Use a new run key |
 | `validator_missing` | Session D's check is not installed, or not in version 2 | Use the calculation alone |
@@ -556,6 +566,12 @@ the exact runtime on an approved measured host, and operator authorization. Inde
 custodian-controlled benchmark with paired tool and retrieval comparisons, frozen acceptance thresholds and a
 reviewed cost per accepted task. That cost requires measured energy and reviewer time and includes failed
 attempts. The wheel replay keeps live selection disabled. [GF-M38 qualification dossier](../eval/GF-M38-DOSSIER.md)
+
+For a matched development comparison after the same independently verified fixture calculation, run
+`uv run python tests/integration/benchmark_specialist_controls.py --samples 20`. The fixed template supplies exact
+values. The retrieval control adds the authorized fixture citation. The scripted control uses the guarded synthetic
+runtime. All three are checked by the same evaluator. The report measures local explanation and verification time
+and records actual calls to the scripted runtime. Live latency, analyst acceptance, and cost require the private pilot.
 
 | Owner | Evidence or integration needed |
 | --- | --- |
