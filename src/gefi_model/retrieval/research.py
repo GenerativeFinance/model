@@ -672,6 +672,12 @@ class Library:
                 elif not quote.strip() or quote not in r.text:
                     others = [o.source_id for o in seen.values() if quote.strip() and quote in o.text]
                     code = "quote_misattributed" if others else "quote_not_in_source"
+                elif suspicion(r.title) or not any(
+                    not suspicion("\n".join((section.heading, section.text)))
+                    for span in markdown_sections(r.text)
+                    if quote in (section := Section(r, span.name, span.start, span.end)).text
+                ):
+                    code = "source_context_untrusted"
                 support = quote
             else:
                 code = "no_support_named"

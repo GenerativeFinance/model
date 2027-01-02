@@ -359,3 +359,76 @@ one. On the command line, `--library` needs `--project`. `recheck` compares a pa
 
 **27 engineering questions** (`tests/repo/data/engineering.json`, GeFi at `61d787a`): 22 were right in the first run, with
 no wrong link and no answer without ground. All 27 are right after repairs on the same questions. p50 26 ms, p95 0.62 s.
+
+## Session 13 analyst briefs and source handoffs
+
+Use `retriever.brief(query, scope)` for a deterministic analyst brief with a conclusion and numbered,
+verbatim extracts. Each extract carries its evidence role, source, revision, line and digest. The report
+separately carries the publication cutoff, original series, scope, limitations and any observations that
+could distinguish competing explanations. A supported result indicates direct source evidence. A disputed
+result preserves opposition. A causal identification gap produces an abstention and can still include
+useful evidence. `refresh_brief(saved, current_scope)` repeats the query and rebuilds the text. The
+saved prose and quotations confer no access or evidentiary authority.
+
+A host-reviewed `Passage.passage_type` can distinguish equations, tables, methodology, historical
+context and caveats. Set `EconomicQuery.passage_type` to require one of these. To require a model
+version, provide the chart identity and `EconomicQuery.model_version`. Only a passage with the exact
+chart and version can satisfy that request. Quotes preserve the single reviewed line, including an
+equation or table row, as inert text. Units elsewhere in a table require their own reviewed passages.
+The legacy written-draft verifier also checks the section surrounding a quoted extract for instructions.
+
+### Graph and Drive authority
+
+- Supply `graph_hints(query, scope)` as a trusted host callback when using Session 12. Its records
+  carry `source_id`, `revision`, `sha256`, `locator`, `known_at`, `relationship` and `stance`.
+  Graph mode may nominate a passage without lexical or entity overlap. Source pin, locator and stance
+  must match an already reviewed passage for the exact query scope. Session 12 hints cannot assign
+  its evidence role or upgrade a causal claim. The retriever rechecks hints used in the response
+  before delivery. Hints published after an event appear only in authorized retrospective evidence,
+  with the timing marked. A missing or malformed hint provider leaves ordinary ranking available.
+  [Session 12 handoff](https://github.com/GenerativeFinance/model/pull/357)
+- For a Drive citation, annotate the reviewed passage with a `DriveChunk` containing the private
+  record ID, chunk digest and inclusive first and last lines in the admitted source representation.
+  The selected line must be inside the chunk and the exact joined bytes must match its digest.
+  Supply `drive_review(claim_evidence, scope)` as a trusted host callback. The callback payload
+  uses the Session 03 `ClaimEvidence` shape and the provider must confirm it within that project's
+  current rights. The retriever calls it before selecting a quote and before delivery. Session 03
+  can confirm the receipt with `DriveIndex.confirm_claim_evidence`. A document-wide read grant
+  alone does not confirm the chunk. [Session 03 handoff](https://github.com/GenerativeFinance/model/pull/348)
+
+The synthetic cross-branch replays used the exact interfaces in those two draft PRs. Session 12
+provided three graph hints for a disputed currency and margin explanation. Lexical retrieval selected
+zero of those fixture passages, and graph-assisted retrieval selected three. Session 03 confirmed one
+Word table citation twice and returned zero citations after withdrawal. Private source admission
+and live project-bound callbacks remain an integration requirement.
+
+### Retrieval comparison
+
+Run the paired test set with `PYTHONPATH=tests uv run python tests/repo/bench_economic.py --padding 0 5000 --repeat 12`.
+The dense workload adds 384 documents in the inflation comparison. Run it with
+`PYTHONPATH=tests uv run python tests/repo/bench_economic.py --padding 5000 --dense 384 --repeat 6`.
+The benchmark records mean reciprocal rank and binary nDCG at five over queries with relevant
+judgments, exact quoted extracts and citations, abstention outcomes, coverage of opposing passages,
+authority reads and cold and warm latency. The existing byte budget covers raw quote text.
+Formatted citations add their own text.
+
+| Task class | Mode | Recall@5 | MRR@5 | nDCG@5 | Opposing passages retrieved |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Exact terms and known methodology wording | Lexical | 14/31 | 1.00 | 0.599 | 2/8 |
+| Paraphrases with reliable entity IDs | Entity | 20/31 | 1.00 | 0.747 | 8/8 |
+| Competing hypotheses with reviewed relationships | Graph | 31/31 | 1.00 | 1.000 | 8/8 |
+
+The shared result of 1.00 MRR means each judged question found a relevant first result.
+It does not measure how much competing evidence was missed. Across these fixtures the graph
+mode reproduced all 31 exact brief extracts and all five expected abstentions, with zero
+unsupported causal verdicts. The fixtures are synthetic and the judgments were visible to the
+author. They support comparing the current modes and leave an embedding or reranker decision
+open until there is an independently judged corpus with measured lexical or graph misses.
+
+Only the parsed Markdown layout is cached. Source visibility, parent pins, passage scope and
+rights are checked again for every delivery. The cache is bounded by entry count and estimated
+allocation size. In the 5,432-source dense run, graph warm p95 fell from 170.019 ms to 66.629 ms
+and the maximum count of authority reads stayed at 394. Warm p50 was 0.990 ms on the baseline
+and 1.067 ms on the candidate. Cold p95 increased from 175.228 ms to 210.265 ms. The local runner
+was shared. These measurements include in-memory fixture authority checks and exclude Drive
+latency, model execution and context generation beyond the deterministic extract formatting.
