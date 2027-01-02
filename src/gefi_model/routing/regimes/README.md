@@ -5,7 +5,8 @@ episode. They carry a separately declared source identity and availability time 
 future return. The synthetic episode schedule sets the labels independently of the trailing threshold
 rules, with sparse observations and a separate large distribution shift in the held-out period.
 See the [transfer benchmark](transfer.md) for aligned reference returns, calibration and weak-label
-filters, and the per-market reasons to retain the threshold control.
+filters, and the per-market reasons to retain the threshold control. The [generalization study](generalization.md) adds
+embargoes, price-only comparisons and asset-family holdouts.
 
 ## Observation and fitting boundaries
 
