@@ -48,10 +48,10 @@ _RULES = tuple((operation, meaning, re.compile(pattern)) for operation, meaning,
 _WORDS = frozenset(
     """
 a about after all along an and are as at before between by can chart charts check compute calculate could
-currently describe does did down economic end enough explain first for from full gave get give has have
+currently describe does did down economic end enough exact explain first for from full gave get give has have
 here how in into is it its last look me much of on one our over part period please plot plotted read record recorded
-relative right same see selected selection series short long show since so some start than that the them then there
-view find identify
+precise precisely relative right same see selected selection series short long show since so some start than that
+the them then there view find identify
 these this those through time to together up use using was were what when where which why with within would you
 caption line graph dates date day days months month years year quarter quarters weekly monthly daily quarterly
 details result results actual actuals observed assumption assumptions conditional fall fell rise rose decline declined

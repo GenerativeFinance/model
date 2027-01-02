@@ -60,6 +60,7 @@ def plan(ref: RouteReference, *, calls: int = 4, cells: int = 24) -> ChartRoute:
         ("gf-m04", "Check for inversion by maturity", "curve_inversion", "curve", (7, 9)),
         ("gf-m04", "Find turning points", "turning_points", "curve", ()),
         ("gf-m38", "Quote cash at 2026-02-01 in USD", "observation", "cash", (1,)),
+        ("gf-m38", "Quote the exact cash value at 2026-02-01 in USD", "observation", "cash", (1,)),
         (
             "gf-m38",
             "What was the percentage change in cash from 2026-01-01 to 2026-02-01?",
