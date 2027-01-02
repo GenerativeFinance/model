@@ -1,9 +1,11 @@
-"""Small bounded PNG validator for the mock chart OCR boundary."""
+"""Bound the PNG and optionally decode opaque pixels for local OCR."""
 
 from __future__ import annotations
 
 import struct
 import zlib
+from dataclasses import dataclass
+from itertools import accumulate
 
 from gefi_model.canonical import sha256_hex
 from gefi_model.errors import GefiModelError
@@ -27,13 +29,60 @@ def check(ok: object, reason: str) -> None:
         raise ImageRefusal(reason)
 
 
+@dataclass(frozen=True)
+class Raster:
+    image: LocalImage
+    channels: int
+    pixels: bytes
+
+
 def open_png(png: bytes) -> LocalImage:
     """Bound the stream's decoded size before any OCR port can read it."""
+    return _open(png)[0]
+
+
+def raster(png: bytes) -> Raster:
+    """Decode only checked scanlines. OCR never receives the original encoding or metadata."""
+    samples = bytearray()
+    image, channels = _open(png, samples)
+    stride = image.width * channels + 1
+    previous = bytearray(stride - 1)
+    pixels = bytearray()
+    for offset in range(0, len(samples), stride):
+        mode = samples[offset]
+        row = samples[offset + 1 : offset + stride]
+        if mode == 1:
+            for channel in range(channels):
+                row[channel::channels] = bytes(value & 255 for value in accumulate(row[channel::channels]))
+        elif mode == 2:
+            row = bytearray((value + up) & 255 for value, up in zip(row, previous, strict=True))
+        elif mode:
+            for index in range(len(row)):
+                left = row[index - channels] if index >= channels else 0
+                up = previous[index]
+                corner = previous[index - channels] if index >= channels else 0
+                row[index] = (row[index] + _predict(mode, left, up, corner)) & 255
+        pixels.extend(row)
+        previous = row
+    if channels == 4:
+        check(pixels[3::4].count(255) == image.width * image.height, "chart_image_transparency_unsupported")
+    return Raster(image, channels, bytes(pixels))
+
+
+def _predict(mode: int, left: int, up: int, corner: int) -> int:
+    if mode == 3:
+        return (left + up) // 2
+    guess = left + up - corner
+    dl, du, dc = abs(guess - left), abs(guess - up), abs(guess - corner)
+    return left if dl <= min(du, dc) else up if du <= dc else corner
+
+
+def _open(png: bytes, samples: bytearray | None = None) -> tuple[LocalImage, int]:
     check(type(png) is bytes and len(png) <= MAX_BYTES, "chart_image_bytes_limit")
     check(png.startswith(SIGNATURE), "chart_image_png_required")
     view = memoryview(png)
     at = len(SIGNATURE)
-    width = height = stride = inflated = count = 0
+    width = height = stride = inflated = count = channels = 0
     data = ended_data = finished = False
     inflater = zlib.decompressobj()
     while at < len(png):
@@ -68,6 +117,8 @@ def open_png(png: bytes) -> LocalImage:
             )
             check(all(code <= 4 for code in raw[(-inflated) % stride :: stride]), "chart_image_filter_invalid")
             inflated += len(raw)
+            if samples is not None:
+                samples.extend(raw)
         elif kind == b"IEND":
             check(size == 0 and at == len(png), "chart_image_chunk_invalid")
             finished = True
@@ -76,4 +127,4 @@ def open_png(png: bytes) -> LocalImage:
             check(len(kind) == 4 and 97 <= kind[0] <= 122, "chart_image_encoding_unsupported")
             ended_data |= data
     check(data and finished and inflater.eof and inflated == height * stride, "chart_image_raster_invalid")
-    return LocalImage(png, width, height, sha256_hex(png))
+    return LocalImage(png, width, height, sha256_hex(png)), channels

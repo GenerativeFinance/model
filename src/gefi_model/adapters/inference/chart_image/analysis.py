@@ -77,7 +77,7 @@ def analyze(png: bytes, ocr: OCR) -> Visual:
             problems.add("chart_plot_ambiguous")
         if plot is not None:
             bounds.append(plot)
-        if panel.form == "unsupported":
+        if panel.form == "unsupported" and plot is not None:
             problems.add("chart_form_unsupported")
         if (panel.form == "candlestick" and panel.marks) or (panel.form != "candlestick" and panel.candles):
             problems.add("chart_mark_ambiguous")

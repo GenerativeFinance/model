@@ -1,8 +1,7 @@
 # Local chart-image evidence
 
-This optional adapter accepts local PNG bytes and calls an injected bounded OCR/layout port.
-The supplied port is a deterministic fixture. The text inference interface, tool registry and
-live route catalogue are unchanged.
+This optional adapter accepts local PNG bytes and calls a bounded OCR and layout port. Tests use a
+deterministic fixture. The host can explicitly supply the local Tesseract adapter for optical extraction.
 
 ## Boundary and inputs
 
@@ -67,7 +66,52 @@ checks. Pixel intervals covered all 22 eligible fixture values, and the combined
 fixture table for all 33 requests. These counts establish behavior for the fixture boundary.
 They provide no real OCR accuracy or runtime measurement.
 
-Real OCR, rights-adapter and structured chart integration need separate review and test evidence.
-Consider a vision dependency only if approved screenshot-only cases demonstrate a measurable
-benefit over the structured baseline and justify the added resource and isolation budget. Revert
-this additive package to remove the optional adapter without changing routing or persisted charts.
+## Session 09 local optical replay
+
+This increment covers #259 and #268 in `adapters/inference/chart_image`, `routing/chart_visual.py`,
+`routing/chart_language.py` and `tests/inference`. The optional POSIX adapter runs an explicitly
+configured Tesseract executable with its installed English OCR data. It requires no Python dependency,
+service, asset download or external connection. The replay uses the preinstalled engine in the task
+environment. Production runtime and data approval are separate requirements.
+
+The host can call `analyze(png, Tesseract(executable, tessdata))` and then `plan_image(...)` with an
+explicitly selected panel, series and row. `visual_metadata` supports questions about layout and
+scale. `visual_interval` permits the caller to use `resolve` for the one selected mark. Requests for
+exact values or financial explanations go to the existing structured chart planner only when the
+host has a structured record. That planner still checks access, exact selection and source evidence.
+Unresolved dates, tenor, series, units and compound visual requests prompt clarification. Forecasts
+remain disabled. Name-like chart text supplies labels and cannot grant permission or choose tools.
+
+The adapter checks PNG geometry before OCR and sends only a reconstructed grayscale raster over stdin.
+It caps each OCR response at 256 KiB and uses a shared four-second default deadline across one full pass and
+up to four tick rescans. Opacity is required for optical decoding. Variable PNG compression, colors and
+OCR confidence affect what can be recovered. The supported view is a single Cartesian panel with visible
+rails, explicit ticks and units, and one colored series tied to an observed legend swatch. Numeric
+positions support simple line and bar marks and candle wick extrema. Candle direction needs an
+additional cue. The adapter recovers reversed ordering, detects when zero lies outside the calibrated
+range, and accepts a log scale only when supported unambiguously by the tick positions. A second Y axis
+is flagged without assigning its series from pixels. Cropped panels, missing units, ambiguous legends,
+unattributed text and insufficient landmark contrast can withhold an estimate. A narrow pixel interval
+accounts for sampled geometry and rounding. It has no statistical coverage guarantee on arbitrary charts.
+
+Use the hosted controller's rights-checked source table for exact values. `resolve` checks the pinned
+tenant, chart, revisions and table digest. A disagreement with the image produces an abstention and no
+cell. The optical wrapper describes the chart's presentation. Financial meaning, causation and reliable
+outcomes still require separately verified evidence. [Session 08 chart reasoning cases](https://github.com/GenerativeFinance/model/pull/353)
+
+```bash
+uv run pytest -q tests/inference/test_optical_chart.py tests/inference/test_chart_image.py tests/inference/test_chart_routing.py
+PYTHONPATH=tests uv run python -m inference.benchmark_optical_chart \
+  --tesseract /usr/bin/tesseract --tessdata /usr/share/tesseract-ocr/5/tessdata \
+  --magick /usr/bin/magick --font /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+```
+
+The native benchmark renders invented GF-M04 maturity, GF-M38 cash, GF-M53 candlestick and GF-M55
+scenario examples using two resolutions, two palettes and JPEG round-tripping. Its structured
+routing controls reuse the existing GF-M04 and GF-M38 fixtures and include the maturity-versus-time
+and historical-versus-forecast boundaries from Session 08. The benchmark reports form and label
+accuracy, coverage of returned intervals, matched routing, refusals, p50/p95 and peak resident memory.
+OCR runs on actual rendered pixels while identities, tables and assessment cases are synthetic.
+All findings retain `integration: mock` and qualify nothing. Broad screenshot, multilingual OCR and
+live product rights verification remain unmeasured. Remove the optional OCR adapter and image route
+to roll back this path. Previously generated chart evidence and exact structured routes need no migration.
