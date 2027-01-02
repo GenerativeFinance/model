@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from gefi_model.contracts.common import Digest, Identifier, Integration, Model, inconsistent
 from gefi_model.evaluation.canonical import digest
@@ -25,6 +25,7 @@ Kind = Literal[
     "recovery",
     "price_gap",
     "volume_confirmation",
+    "volume_regime_shift",
     "volatility_cluster",
     "double_top",
     "double_bottom",
@@ -32,7 +33,7 @@ Kind = Literal[
 ]
 BarState = Literal["priced", "missing", "halt", "illiquid", "split", "roll"]
 FieldName = Literal["open", "high", "low", "close", "volume"]
-Revision = Literal["market-patterns.v1"]
+Revision = Literal["market-patterns.v1", "market-patterns.v2"]
 OHLC: tuple[FieldName, ...] = ("open", "high", "low", "close")
 MARKET_ASSETS = ("equity", "fx", "commodity", "rate", "future")
 
@@ -77,6 +78,14 @@ class Bar(Model):
         return digest(self.to_wire())
 
 
+class VolumeShift(Model):
+    """Use traded volume as an activity proxy and require consecutive confirmations."""
+
+    reference_bars: Annotated[int, Field(ge=4, le=128)] = 12
+    confirmation_bars: Annotated[int, Field(ge=2, le=12)] = 3
+    change_percent: Annotated[int, Field(ge=110, le=1000)] = 175
+
+
 class Rules(Model):
     lookback: Annotated[int, Field(ge=3, le=128)] = 8
     confirmation: Annotated[int, Field(ge=1, le=32)] = 2
@@ -91,6 +100,14 @@ class Rules(Model):
     reversal_bps: Bps = 250
     volatility_bps: Bps = 200
     volume_percent: Annotated[int, Field(ge=101, le=1000)] = 150
+    volume_shift: VolumeShift | None = None
+
+    @model_serializer(mode="wrap")
+    def _wire_optional_volume_shift(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        wire: dict[str, Any] = handler(self)
+        if self.volume_shift is None:
+            wire.pop("volume_shift", None)
+        return wire
 
     @model_validator(mode="after")
     def _windows(self) -> Self:
@@ -134,6 +151,7 @@ class Event(Model):
         "new_drawdown",
         "gap_fills",
         "volume_source_corrected",
+        "volume_returns_to_reference",
         "volatility_subsides",
         "pivot_extreme_breached",
         "previous_trend_resumes",
@@ -144,6 +162,8 @@ class Event(Model):
         slots = tuple(c.slot for c in self.evidence)
         if (
             self.market.price_basis != "price"
+            or (self.kind == "volume_regime_shift") != (self.detector == "market-patterns.v2")
+            or (self.kind == "volume_regime_shift" and self.rules.volume_shift is None)
             or self.anchor_slot not in slots
             or slots != tuple(sorted(set(slots)))
             or slots[-1] != self.published_slot
@@ -156,6 +176,20 @@ class Event(Model):
             or (self.confirmation_delay_bars == 0) != (self.confidence_basis == "deterministic_threshold")
         ):
             raise inconsistent("pattern evidence must precede issue time and support its confirmation delay")
+        if self.kind == "volume_regime_shift":
+            rule = self.rules.volume_shift
+            if (
+                rule is None
+                or self.direction == "neutral"
+                or self.level is not None
+                or self.invalidation != "volume_returns_to_reference"
+                or self.confirmation_delay_bars != rule.confirmation_bars - 1
+                or len(slots) != rule.reference_bars + rule.confirmation_bars
+                or self.anchor_slot != slots[rule.reference_bars]
+                or slots[-1] - slots[0] + 1 != len(slots)
+                or any(cell.fields != ("volume",) for cell in self.evidence)
+            ):
+                raise inconsistent("volume shifts require the contiguous configured volume and confirmation windows")
         return self
 
     def identity(self) -> str:

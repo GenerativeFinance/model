@@ -141,3 +141,76 @@ was tested.
 | --- | --- | --- |
 | 10,000 | `de6f9f4450126b765ff2af6eb1e6711f12941b4e97d3818df6dd97771db66d12` | `ff7cb70ae6c5971da4d37228c44b57ad6ef4f8d2e15f4da6fc8c7772f3801fba` |
 | 100,000 | `4b841ed1f0a59e1887f4a9c7f826b00f18b566da7a7009a783a1882b3039afb5` | `a91a94ee5b5484738099385f25af293e1b51b8bde6cddcd51c8b9c02e65afa49` |
+
+## Session 10 volume shifts and Session 04 input
+
+Refs #264 and #266 in `evaluation/patterns` and `tests/evaluation`. The opt-in `Rules.volume_shift`
+compares every bar in a trailing confirmation window with the median of an earlier, disjoint reference
+window. The symmetric ratio test uses exact integers. A single spike has no event. A sustained shift
+records its starting slot, first observable confirmation slot and all causal volume cells. A missing
+or unusable volume breaks confirmation. Volume-specific eligibility and abstention counts are separate
+from the price-rule counts. Traded volume is an activity proxy. The event makes no claim about bid-ask
+spreads, executable depth, price impact or future prices. FX volume describes the declared provider's
+measurement. The option is absent from existing default rule receipts, and its v2 events require
+volume-only evidence and the configured contiguous windows.
+
+`market_input.project_daily` consumes the Session 04 `MarketWindow.to_wire()` interface via an
+injected `open_current` callable. The host implementation reopens all receipts for the same caller and
+checks that the upstream authority snapshot stays current across the read. The pattern adapter does not
+open a market store or grant rights. It verifies the returned receipt identities, canonical series and
+selected-record digests, common tenant/project/request and calendar, and exact field and unit binding.
+Use `as_received`, observed inputs for computation, with explicit event and publication timestamps on
+all required raw OHLC legs. Supply a declared integer ticks-per-unit conversion and an optional volume
+count series with its stated unit. Provider availability, receipt and independent admission contribute
+to the earliest usable time. This accepts the optional Session 04 clock fields from the candidate
+interface in PR #349. [Session 04 point-in-time contract](https://github.com/GenerativeFinance/model/pull/349)
+
+The projection requires a fixed UTC daily close grid and the first vintage. A host should identify
+`Market.price_basis` from the source contract before projecting. The tape requires traded prices for
+the four OHLC fields, including bond prices for rates markets. Quotes with unsupported clocks, revised
+or adjusted prices, and a close-only series require separate ingress support. A weekend or
+incomplete or late OHLC leaves a gap instead of carrying a forward-filled quote.
+Lagged volume cannot change the earlier price bar. Known split, roll or other recorded action boundaries
+reset the detector. A late action can require a new replay. Keep the upstream receipts and input commitment
+and recheck their rights on every reopening. The public Session 04 fixture has close marks and does not
+provide the independent OHLC legs required for this projection.
+
+```bash
+uv run pytest -q tests/evaluation/test_pattern_{market_input,volume_shift,regime_shift}.py
+PYTHONPATH=tests uv run python -m evaluation.benchmark_market_patterns --volume-shift
+PYTHONPATH=tests uv run python -m evaluation.benchmark_pattern_regime_shift \
+  --observations 10000 --register-only > "$OUT/shift-manifest.json"
+PYTHONPATH=tests uv run python -m evaluation.benchmark_pattern_regime_shift \
+  --observations 10000 --registered "$OUT/shift-manifest.json" > "$OUT/shift-result.json"
+```
+
+The structural experiment registers control and shifted synthetic worlds before scoring. The held-out FX
+and futures tapes change only in the final test fold. The stress reverses and amplifies post-boundary
+price moves around the pre-boundary close and changes volume and fill eligibility. The training transforms,
+row commitments, embargoes, baselines, costs and pre-break folds stay paired across worlds. Candidate
+confidence intervals are computed against the training-frequency baseline separately within each world.
+Report any positive mean with its own relative interval and memberships. The comparison does not imply a
+paired population effect between two different market worlds. All outputs qualify nothing, and independently
+approved chronological market data and execution conventions remain necessary for any real-data result.
+
+### Measured Session 10 replay
+
+The existing 100,000-slot campaign returned the same canonical result at the base and candidate.
+It supplied 97,159 observations and reproduced `c38b5ad17d8cce06df68b8cb2060a48e2e942d14b957d04472acc8e3058fd5ee`.
+The opt-in streaming and batch runs each emitted 2,059 events, including 677 volume shifts, over
+99,681 supplied observations. Their event sequence digest was
+`00728b51928583634491b1365d5e545c12dc29647fcda7d11e20ee4319deb8ca`. Scripted rising and falling
+volume episodes matched all eight labels across four asset types, with no false alarms over 216 supplied
+bars. Confirmation took two bars from the initial shift. The single-spike controls produced no shift.
+
+| Scheduled observations per world | Supplied per world | Training fits unchanged | Control Brier improvements | Shifted Brier improvements | Shifted net improvements |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 9,718 | 16 | 0 / 16 | 0 / 16 | 0 / 16 |
+| 100,000 | 97,159 | 16 | 0 / 16 | 4 / 16 | 0 / 16 |
+
+At 100,000 observations, the four-bar FX held-out rows accounted for all four improvements in Brier
+loss relative to training frequency across the predeclared synthetic cases. The compact four-bar FX
+volume arm had 393 scored outcomes and 388 costed opportunities, down from 529 and 521 in the control.
+Its shifted mean net was +2,773.40 ppm. The paired net-gain interval against training frequency was
+[−2,544.67, +11,070.94] ppm on 351 block-representable opportunities. The remaining positive means also
+failed to establish a relative net edge. These are fixture estimates with hypothetical costs.

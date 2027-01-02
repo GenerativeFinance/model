@@ -21,6 +21,7 @@ Invalidation = Literal[
     "new_drawdown",
     "gap_fills",
     "volume_source_corrected",
+    "volume_returns_to_reference",
     "volatility_subsides",
     "pivot_extreme_breached",
     "previous_trend_resumes",
@@ -90,6 +91,8 @@ class Detection:
     rows: int
     eligible: int
     abstained: dict[str, int]
+    volume_eligible: int | None = None
+    volume_abstained: dict[str, int] | None = None
 
 
 class Detector:
@@ -97,9 +100,14 @@ class Detector:
         if market.price_basis != "price":
             raise EvalError("pattern_price_basis_unsupported")
         self.market, self.rules = market, rules
-        self._width = max(rules.lookback + 1, 2 * rules.pivot_delay + 1, rules.confirmation + 1, 4)
+        volume_width = (
+            rules.volume_shift.reference_bars + rules.volume_shift.confirmation_bars if rules.volume_shift else 0
+        )
+        self._width = max(rules.lookback + 1, 2 * rules.pivot_delay + 1, rules.confirmation + 1, 4, volume_width)
         self.rows = self.eligible = 0
         self.abstained: Counter[str] = Counter()
+        self.volume_eligible = 0
+        self.volume_abstained: Counter[str] = Counter()
         self._last: Bar | None = None
         self._reset()
 
@@ -111,6 +119,7 @@ class Detector:
         self._drawn: Candle | None = None
         self._trend_rows: tuple[Candle, ...] = ()
         self._trend: Direction = "neutral"
+        self._volume_direction: Direction = "neutral"
         self._range = self._volatile = False
 
     def _event(
@@ -137,6 +146,7 @@ class Detector:
         )
         delay = now.slot - anchor.slot
         return Event(
+            detector="market-patterns.v2" if kind == "volume_regime_shift" else "market-patterns.v1",
             market=self.market,
             rules=self.rules,
             kind=kind,
@@ -164,6 +174,8 @@ class Detector:
             self._reset()
         if problem := unavailable(self.market, row):
             self.abstained[problem] += 1
+            if self.rules.volume_shift is not None:
+                self.volume_abstained[problem] += 1
             self._reset()
             return ()
         now = candle(row)
@@ -171,6 +183,8 @@ class Detector:
         self._window.append(now)
         if len(prior) < self.rules.lookback:
             self.abstained["warmup"] += 1
+            if self.rules.volume_shift is not None:
+                self.volume_abstained["warmup"] += 1
             if self._peak is None or now.close > self._peak.close:
                 self._peak = now
             return ()
@@ -181,7 +195,34 @@ class Detector:
             *self._breakouts(history, now),
             *self._drawdown(now),
             *self._pivots_at(now),
+            *self._volume_shift(now),
         )
+
+    def _volume_shift(self, now: Candle) -> tuple[Event, ...]:
+        rule = self.rules.volume_shift
+        if rule is None:
+            return ()
+        need = rule.reference_bars + rule.confirmation_bars
+        rows = tuple(self._window)[-need:]
+        observed = [row.bar.volume for row in rows if row.bar.volume is not None]
+        if len(observed) != need:
+            self.volume_abstained["warmup" if len(rows) < need else "volume_unknown"] += 1
+            self._volume_direction = "neutral"
+            return ()
+        self.volume_eligible += 1
+        reference = sorted(observed[: rule.reference_bars])
+        current = observed[rule.reference_bars :]
+        twice_median = reference[(len(reference) - 1) // 2] + reference[len(reference) // 2]
+        side: Direction = "neutral"
+        if min(current) * 200 >= twice_median * rule.change_percent:
+            side = "up"
+        elif max(current) * 2 * rule.change_percent <= twice_median * 100:
+            side = "down"
+        previous, self._volume_direction = self._volume_direction, side
+        if side == "neutral" or side == previous:
+            return ()
+        return (self._event("volume_regime_shift", side, rows[rule.reference_bars], now, rows,
+                            "volume_returns_to_reference", ("volume",)),)  # fmt: skip
 
     def _direction(self, history: tuple[Candle, ...], now: Candle) -> list[Event]:
         events = []
@@ -367,4 +408,8 @@ class Detector:
 def detect(market: Market, rules: Rules, rows: Iterable[Bar]) -> Detection:
     stream = Detector(market, rules)
     events = tuple(event for row in rows for event in stream.push(row))
-    return Detection(events, stream.rows, stream.eligible, dict(stream.abstained))
+    return Detection(
+        events, stream.rows, stream.eligible, dict(stream.abstained),
+        stream.volume_eligible if rules.volume_shift else None,
+        dict(stream.volume_abstained) if rules.volume_shift else None,
+    )  # fmt: skip
