@@ -512,6 +512,7 @@ def _ownership(
         records.append(
             {
                 "path": at.removeprefix(DECLARATIONS),
+                "repository_path": at,
                 "sha256": tree.sha(at),
                 "version": version if isinstance(version, str) else None,
                 "declaration_sha256": pinned if isinstance(pinned, str) and _SHA.fullmatch(pinned) else None,
@@ -788,6 +789,7 @@ def _read(tree: _Tree) -> dict[str, Any]:
         models[model] = {
             "experiment_id": experiment_id,
             "defined_in": {"path": DEFINITIONS, "pointer": f"/{named[0]}"} if named else None,
+            "definition_sha256": digest(_plain(named[1])) if named else None,
             "registered_in": {"path": REGISTER, "pointer": f"/models/{place}"} if place is not None else None,
             "record_sha256": digest(_plain(row)) if row else None,
             "versions": dict(sorted(versions.items())),
@@ -919,7 +921,7 @@ def _whole(
             value = _json(tree.data(path), path)
             if isinstance(value, dict) and "modelDefinitionId" in value:
                 code = "declaration_not_registered" if value["modelDefinitionId"] in models else "declaration_orphaned"
-                out.append({"code": code, "at": path, "versions": []})
+                out.append({"code": code, "at": path, "model": value["modelDefinitionId"], "versions": []})
     for name in sorted(set(table) - claimed):
         out.append({"code": "api_version_not_registered", "at": name, "versions": []})
     used: set[str] = set()

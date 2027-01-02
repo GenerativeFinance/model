@@ -251,3 +251,7 @@ the one-file edit parsed one, and removal parsed zero. Peak RSS was 91 MiB acros
 cases. Timing includes index publication and the synthetic parser. In a separate three-run Git read benchmark,
 the current register took 2.919 s cold and 2.749 s with a reused reader at the median. Both modes read 1,187 Git
 blobs and produced the same register digest.
+
+The [financial catalogue and chart impact audit](chart-impact-report.md) updates coverage to the observed product
+main, records which display metadata must bind to the manifest, and gives commands to trace affected models after a
+source, declaration or shared implementation changes.

@@ -19,6 +19,10 @@ SOURCE = "platform/evaluation/results/gfm04/observations.json"
 def document(model: str, source: str, raw: str, value: str) -> tuple[dict[str, Any], dict[str, Any]]:
     definition: dict[str, Any] = {
         "id": VIEW,
+        "title": "Synthetic yield by maturity",
+        "shows": "A made-up yield curve.",
+        "doesNotShow": "This exercise holds no forecast.",
+        "missing": "One observation has a gap.",
         "form": "line",
         "unit": "basis points",
         "order": {"label": "Tenor", "kind": "size", "unit": "months", "repeats": "Two observations use this tenor."},
@@ -94,7 +98,13 @@ def document(model: str, source: str, raw: str, value: str) -> tuple[dict[str, A
         ],
     }
     return (
-        {"files": {"data": {"path": source}}, "views": [definition]},
+        {
+            "files": {"data": {"path": source}},
+            "views": [definition],
+            "units": {"basis points": []},
+            "test": {"name": view["test"]["name"], "note": view["test"]["note"], "outcome": None},
+            "data": view["data"] | {"stated": None},
+        },
         {"model": model, "slug": model.lower(), "schema": "gefi.web.model-charts.v1", "views": [view]},
     )
 
@@ -164,6 +174,7 @@ def nested_tree(amount: str = "7.50") -> dict[str, str | bytes | None]:
         "number": "decimal", "role": "comparison", "unit": "basis points", "opening": True,
     })  # fmt: skip
     view["units"].append({"label": "USD", "stated": []})
+    spec["units"]["USD"] = []
     view["columns"] = [definition["columns"][0] | {"list": 0, "value": "decimal"}]
     view["rows"] = [
         {"order": "6", "name": "Market north", "at": [0], "values": [amount, "7.50"], "cells": ["95"]},
