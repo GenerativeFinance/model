@@ -549,3 +549,18 @@ def test_equation_is_inert_and_scoped_to_the_pinned_model_version() -> None:
     assert brief.report.evidence[0].quote == formula
     assert brief.report.evidence[0].passage.line == 2
     assert "Opening cash + Inflows" in brief.cited_extracts[0]
+
+
+def test_concurrent_layout_eviction_keeps_citations_bound(monkeypatch: pytest.MonkeyPatch) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    first, a = source("first", "Inflation accelerated during the policy review.")
+    second, b = source("second", "Demand contributed to the inflation rise.")
+    retriever = EconomicRetriever(Library((first, second)), (a, b))
+    query = EconomicQuery(question="Which demand factors affect inflation?", series=INFLATION)
+    monkeypatch.setattr(economic, "MAX_LAYOUTS", 1)
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        reports = list(executor.map(lambda _: retriever.retrieve(query, SCOPE), range(32)))
+    assert all(citations(report) == ["second", "first"] for report in reports)
+    assert len(retriever._layouts) == 1
+    assert retriever._layout_size == sum(row.size for row in retriever._layouts.values())

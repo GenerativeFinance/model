@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from heapq import nsmallest
 from itertools import islice
+from threading import Lock
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, ValidationError, model_validator
@@ -349,6 +350,7 @@ class EconomicRetriever:
         self._drive_review = drive_review
         self._layouts: OrderedDict[SourceIdentity, _Layout] = OrderedDict()
         self._layout_size = 0
+        self._layout_lock = Lock()
         self._passages: dict[EconomicSeries, list[Passage]] = defaultdict(list)
         identities: set[tuple[str, str, int, EconomicSeries]] = set()
         for passage in passages:
@@ -583,23 +585,24 @@ class EconomicRetriever:
             return False
 
     def _layout(self, revision: Revision, size: int) -> _Layout:
-        key = _pin(revision)
-        if key in self._layouts:
-            self._layouts.move_to_end(key)
-            return self._layouts[key]
-        lines = tuple(revision.text.split("\n"))
-        sections = tuple(markdown_sections(revision.text))
-        weight = size + 96 * (len(lines) + len(sections))
-        layout = _Layout(lines, sections, weight)
-        if weight <= MAX_SCOPE_SOURCE_BYTES:
-            while self._layouts and (
-                len(self._layouts) >= MAX_LAYOUTS or self._layout_size + weight > MAX_SCOPE_SOURCE_BYTES
-            ):
-                _, dropped = self._layouts.popitem(last=False)
-                self._layout_size -= dropped.size
-            self._layouts[key] = layout
-            self._layout_size += weight
-        return layout
+        with self._layout_lock:
+            key = _pin(revision)
+            if key in self._layouts:
+                self._layouts.move_to_end(key)
+                return self._layouts[key]
+            lines = tuple(revision.text.split("\n"))
+            sections = tuple(markdown_sections(revision.text))
+            weight = size + 96 * (len(lines) + len(sections))
+            layout = _Layout(lines, sections, weight)
+            if weight <= MAX_SCOPE_SOURCE_BYTES:
+                while self._layouts and (
+                    len(self._layouts) >= MAX_LAYOUTS or self._layout_size + weight > MAX_SCOPE_SOURCE_BYTES
+                ):
+                    _, dropped = self._layouts.popitem(last=False)
+                    self._layout_size -= dropped.size
+                self._layouts[key] = layout
+                self._layout_size += weight
+            return layout
 
     def _eligible(self, passages: Iterable[Passage], query: EconomicQuery, scope: Scope) -> list[_Match] | None:
         scoped = [p for p in passages if _matches_scope(p, query, scope.as_of)]
