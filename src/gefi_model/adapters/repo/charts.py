@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import batched
@@ -18,6 +19,7 @@ from gefi_model.adapters.repo.chart_evidence import CheckedView, SourceBlob, che
 from gefi_model.adapters.repo.chart_rows import CellTrace, ChartError, Record, load
 from gefi_model.adapters.repo.git import Entry, Git, GitError
 from gefi_model.adapters.repo.register import REGISTER
+from gefi_model.canonical import digest
 
 DIRECTORY = "platform/apps/web/src/lib/site/model-charts"
 LOADER = f"{DIRECTORY}/index.ts"
@@ -155,6 +157,8 @@ def _sources(
 
 def _register(document: Any) -> dict[str, Record]:
     rows: dict[str, Record] = {}
+    definitions: set[str] = set()
+    slugs: set[str] = set()
     if not isinstance(document, dict) or not isinstance(document.get("models"), list):
         raise ChartError("chart_register_invalid", "expected the product evidence register")
     for row in document["models"]:
@@ -167,6 +171,11 @@ def _register(document: Any) -> dict[str, Record]:
             isinstance(row.get(key), str) and row[key] for key in ("slug", "family", "definitionId")
         ):
             raise ChartError("chart_register_invalid", "ambiguous or incomplete chart model identity")
+        definition, slug = row["definitionId"].casefold(), row["slug"].casefold()
+        if definition in definitions or slug in slugs:
+            raise ChartError("chart_register_invalid", "multiple chart models share a definition or slug")
+        definitions.add(definition)
+        slugs.add(slug)
         rows[model] = {key: row[key] for key in ("slug", "family", "definitionId")}
     return rows
 
@@ -201,7 +210,7 @@ def _index_model(
         if len(definitions) != len(view_specs) or ids != list(definitions):
             raise ChartError("chart_view_catalogue_mismatch", "chart views and public definitions differ")
         views = {
-            name: check_view(model, raw_view, definitions[name], spec["files"], blobs, spec.get("test", {}))
+            name: check_view(model, raw_view, definitions[name], spec, blobs)
             for name, raw_view in zip(definitions, document.views, strict=True)
         }
     except ChartError as error:
@@ -254,12 +263,32 @@ class _Plan:
         )
 
 
+@dataclass(frozen=True)
+class _Inputs:
+    oids: tuple[str, ...]
+    imports: dict[str, str]
+    no_chart: dict[str, str]
+    identities: dict[str, Record]
+    specs: Record
+
+
+@dataclass(frozen=True)
+class ChartDependency:
+    path: str
+    experiment: str
+    definition: str | None
+    view: str | None
+    kind: str
+    slice_digest: str | None = None
+
+
 class ChartRepository:
     """Rebuild only models whose immutable chart, source, identity or selection inputs changed."""
 
     def __init__(self, git: Git) -> None:
         self.git = git
         self._previous: dict[str, tuple[tuple[Any, ...], ModelCharts]] = {}
+        self._catalogue: _Inputs | None = None
         self.stats = BuildStats(0, 0, 0, 0)
 
     def build(self, revision: str) -> ChartIndex:
@@ -269,7 +298,20 @@ class ChartRepository:
         initial = git.ls_tree(commit, DIRECTORY, *_METADATA)
         if any(_regular(initial.get(path)) is None for path in _METADATA):
             raise ChartError("chart_catalogue_unavailable", "pinned product revision lacks the public chart inputs")
-        metadata = git.blobs(oid for path in _METADATA if (oid := _regular(initial[path])) is not None)
+        inputs = self._inputs(initial)
+        plans = self._plan(initial, inputs.imports, inputs.no_chart, inputs.identities, inputs.specs)
+        all_paths = {path for plan in plans.values() for path in plan.paths if _safe_source(path)}
+        tree = git.ls_tree(commit, *sorted(all_paths)) if all_paths else {}
+        built, reused = self._apply(plans, tree)
+        self.stats = BuildStats(len(plans) - reused, reused, git.read_blobs - before[0], git.read_bytes - before[1])
+        files = sum(_CHART_FILE.fullmatch(path.removeprefix(DIRECTORY + "/")) is not None for path in initial)
+        return ChartIndex(commit, files, len(inputs.imports), built, plans, inputs.imports)
+
+    def _inputs(self, initial: dict[str, Entry]) -> _Inputs:
+        oids = tuple(initial[path][1] for path in sorted(_METADATA))
+        if self._catalogue is not None and self._catalogue.oids == oids:
+            return self._catalogue
+        metadata = self.git.blobs(oids)
         loader = metadata[initial[LOADER][1]].decode("utf-8")
         imports = _table(loader, "FILES", r'"(GF-M[0-9]{2})":\s*\(\)\s*=>\s*import\("\./([a-z0-9.-]+\.json)"\),')
         reasons = _table(loader, "REASONS", r'"(GF-M[0-9]{2})":\s*("(?:[^"\\]|\\.)*"),')
@@ -282,13 +324,8 @@ class ChartRepository:
             or not isinstance(manifest.get("models"), dict)
         ):
             raise ChartError("chart_definition_schema_unsupported", "expected the public chart source definitions")
-        plans = self._plan(initial, imports, no_chart, identities, manifest["models"])
-        all_paths = {path for plan in plans.values() for path in plan.paths if _safe_source(path)}
-        tree = git.ls_tree(commit, *sorted(all_paths)) if all_paths else {}
-        built, reused = self._apply(plans, tree)
-        self.stats = BuildStats(len(plans) - reused, reused, git.read_blobs - before[0], git.read_bytes - before[1])
-        files = sum(_CHART_FILE.fullmatch(path.removeprefix(DIRECTORY + "/")) is not None for path in initial)
-        return ChartIndex(commit, files, len(imports), built)
+        self._catalogue = _Inputs(oids, imports, no_chart, identities, manifest["models"])
+        return self._catalogue
 
     @staticmethod
     def _plan(
@@ -311,7 +348,7 @@ class ChartRepository:
                 model, imports.get(model), files.get(model), model in register, isinstance(spec, dict), no_chart
             )
             spec = spec if isinstance(spec, dict) else {}
-            paths = frozenset(_source_paths(spec)) if reason is None else frozenset()
+            paths = frozenset(_source_paths(spec))
             plans[model] = _Plan(register.get(model, {}), files.get(model), spec, paths, reason, no_chart.get(model))
         return plans
 
@@ -319,7 +356,7 @@ class ChartRepository:
         keys = {model: plan.key(tree) for model, plan in plans.items()}
         reused = {model: saved for model, saved in self._previous.items() if model in keys and saved[0] == keys[model]}
         pending = {model: plan for model, plan in plans.items() if model not in reused}
-        paths = {path for plan in pending.values() for path in plan.paths}
+        paths = {path for plan in pending.values() if plan.reason is None for path in plan.paths}
         objects = {
             oid for plan in pending.values() if plan.reason is None and (oid := _regular(plan.entry)) is not None
         }
@@ -371,13 +408,43 @@ def _trace_data(trace: CellTrace, view: CheckedView) -> Record:
 class ChartIndex:
     """An immutable public-catalogue snapshot. Search includes only the pinned product revision."""
 
-    def __init__(self, commit: str, files: int, listed: int, models: dict[str, ModelCharts]) -> None:
+    def __init__(
+        self, commit: str, files: int, listed: int, models: dict[str, ModelCharts],
+        plans: dict[str, _Plan], imports: dict[str, str],
+    ) -> None:  # fmt: skip
         self.commit = commit
         self._models = models
+        self._plans = plans
+        self._imports = imports
         self._files, self._listed = files, listed
         self._postings: dict[tuple[str, str], set[int]] = defaultdict(set)
         self._fields: list[tuple[str, str, Record]] = []
         self._index_fields()
+
+    def dependencies(self) -> Iterator[ChartDependency]:
+        """Manifest-declared inputs, including sources a damaged chart cannot currently attest."""
+        for experiment, chart in self._models.items():
+            plan = self._plans[experiment]
+            prefix = (experiment, chart.definition_id)
+            yield ChartDependency(LOADER, *prefix, None, "chart_loader", digest([
+                self._imports.get(experiment), plan.no_chart_note,
+            ]))  # fmt: skip
+            if plan.spec:
+                # The verified tree already rejects duplicate keys in the manifest.
+                yield ChartDependency(DEFINITIONS, *prefix, None, "chart_manifest", digest(plan.spec))
+            if plan.entry or experiment in self._imports:
+                yield ChartDependency(f"{DIRECTORY}/{experiment.lower()}.json", *prefix, None, "recorded_chart")
+            declared = {path for path in plan.paths if _safe_source(path)}
+            observed = set()
+            for name, view in chart.views.items():
+                sources = view.raw.get("sources")
+                for source in sources if isinstance(sources, list) else ():
+                    path = source.get("path") if isinstance(source, dict) else None
+                    if isinstance(path, str) and path in declared:
+                        yield ChartDependency(path, *prefix, name, "chart_source")
+                        observed.add(path)
+            for path in sorted(declared - observed):
+                yield ChartDependency(path, *prefix, None, "chart_source")
 
     def _index_fields(self) -> None:
         for model, info in self._models.items():
@@ -513,6 +580,7 @@ class ChartIndex:
             "commit": self.commit,
             "identity": self._models[model].identity(),
             "chart": view_id,
+            "axis": deepcopy(view.raw.get("order")) if view.points else None,
             "fields": list(fields),
             "start": start,
             "stop": stop,
@@ -537,6 +605,7 @@ class ChartIndex:
                     "commit": self.commit,
                     "model": model,
                     "chart": view_id,
+                    "source_kind": "recorded_public_example",
                     "series": series,
                     "row": row,
                     "status": "unresolved",
@@ -553,6 +622,7 @@ class ChartIndex:
                         "model": model,
                         "chart": view_id,
                         "version": None,
+                        "source_kind": "recorded_public_example",
                         "series": series,
                         "row": row,
                         "order": rows[row]["order"],

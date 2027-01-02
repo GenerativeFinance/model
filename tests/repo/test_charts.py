@@ -31,6 +31,7 @@ def test_exact_chart_gaps_levels_and_scoped_query(tmp_path: Path) -> None:
         None,
     )
     assert cell["source"]["path"] == SOURCE
+    assert cell["source_kind"] == "recorded_public_example"
     assert cell["order_evidence"]["pointer"] == "/observations/0/tenor"
     second = index.cell(MODEL, VIEW, "yield", 1)
     assert (second["order"], second["value"], second["pointer"]) == ("6", "8e0", "/observations/2/rate")
@@ -93,7 +94,7 @@ def test_incremental_source_change_invalidates_only_dependents_and_never_promote
     assert indexer.stats.rebuilt_models == 1
     stable = indexer.build(refilled)
     assert stable.coverage() == repaired.coverage()
-    assert (indexer.stats.rebuilt_models, indexer.stats.blobs_read) == (0, 3)
+    assert (indexer.stats.rebuilt_models, indexer.stats.blobs_read) == (0, 0)
 
 
 def test_unavailable_blob_is_retried_at_the_same_commit(tmp_path: Path) -> None:
@@ -199,6 +200,17 @@ def test_scope_rejects_source_of_a_different_model_even_with_same_bytes(tmp_path
     assert "source_model_mismatch" in indexer.build(sha).cell(MODEL, VIEW, "yield", 0)["reasons"]
 
 
+def test_chart_register_cannot_map_two_experiments_to_one_definition(tmp_path: Path) -> None:
+    files = tree()
+    document = json.loads(str(files[register.REGISTER]))
+    first, second, _ = document["models"]
+    second["definitionId"] = first["definitionId"].upper()
+    repo = Repo(tmp_path)
+    commit = repo.commit("ambiguous chart definitions", files | {register.REGISTER: json.dumps(document)})
+    with pytest.raises(ChartError, match="chart_register_invalid"):
+        ChartRepository(Git(repo.path)).build(commit)
+
+
 def test_synthetic_downstream_handoff(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     held = json.loads(Path(__file__).with_name("data").joinpath("chart-handoff-261.json").read_bytes())
     repo = Repo(tmp_path)
@@ -236,6 +248,7 @@ def test_batch_traces_nested_scenarios_strikes_and_repeated_labels(
     fields = ("strike", "late", "yield")
     result = index.cells(MODEL, VIEW, fields, 0, 3)
     assert result["status"] == "complete"
+    assert (result["axis"]["kind"], result["axis"]["unit"]) == ("size", "months")
     assert result["cells"] == [index.cell(MODEL, VIEW, key, row) for row in range(3) for key in fields]
     first, second, third = result["cells"][:3]
     root = "/result/curves~1~0/0/rows/0"
@@ -293,7 +306,7 @@ def test_trial_statement_binds_to_the_declared_source_pointer(tmp_path: Path) ->
     value["test"] = {"outcome": "passed", "another": "passed"}
     source = json.dumps(value)
     definitions = json.loads(str(files[DEFINITIONS]))
-    definitions["models"][MODEL]["test"] = {"outcome": "data:test.outcome"}
+    definitions["models"][MODEL]["test"]["outcome"] = "data:test.outcome"
     document = json.loads(str(files[FILE]))
     (view,) = document["views"]
     view["sources"][0]["sha256"] = hashlib.sha256(source.encode()).hexdigest()
@@ -309,6 +322,38 @@ def test_trial_statement_binds_to_the_declared_source_pointer(tmp_path: Path) ->
     view["test"]["place"] = "test.outcome"
     repaired = repo.commit("use the declared outcome", {FILE: json.dumps(document)})
     assert chart.build(repaired).view(MODEL, VIEW)["references"]["test_outcome"][0]["pointer"] == "/test/outcome"
+
+
+@pytest.mark.parametrize("mutation", ["title", "periods", "level_label", "level_removed", "unit_pointer"])
+def test_presentation_metadata_must_match_the_manifest(tmp_path: Path, mutation: str) -> None:
+    files = nested_tree()
+    document = json.loads(str(files[FILE]))
+    (view,) = document["views"]
+    if mutation == "title":
+        view["title"] = "Forecast with guaranteed higher yields"
+    elif mutation == "periods":
+        view["periods"] = {"by": "rows", "rows": 2}
+    elif mutation == "level_label":
+        view["levels"][0]["label"] = "Regulatory minimum"
+    elif mutation == "level_removed":
+        view["levels"].clear()
+    else:
+        raw = json.loads(str(files[SOURCE]))
+        raw.update(unit="basis points", another_unit="basis points")
+        source = json.dumps(raw)
+        view["sources"][0]["sha256"] = hashlib.sha256(source.encode()).hexdigest()
+        view["units"][0]["stated"] = [{"source": "data", "place": "another_unit", "text": "basis points"}]
+        manifest = json.loads(str(files[DEFINITIONS]))
+        manifest["models"][MODEL]["units"]["basis points"] = ["data:unit"]
+        files.update({SOURCE: source, DEFINITIONS: json.dumps(manifest)})
+    repo = Repo(tmp_path)
+    revision = repo.commit("misleading metadata with the same exact amounts", files | {FILE: json.dumps(document)})
+    index = ChartRepository(Git(repo.path)).build(revision)
+    answer = index.cell(MODEL, VIEW, "yield", 0)
+    assert answer["status"] == "unresolved"
+    assert answer["pointer"] is None
+    assert "chart_metadata_mismatch" in answer["reasons"]
+    assert index.cell("GF-M38", VIEW, "yield", 0)["status"] == "verified"
 
 
 def test_incremental_version_context_and_nested_source_revisions_match_fresh_index(tmp_path: Path) -> None:

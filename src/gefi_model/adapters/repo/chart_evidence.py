@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from gefi_model.adapters.repo.chart_contract import Column, Level, Series, View
+from gefi_model.adapters.repo.chart_contract import Column, Level, Series, Statement, View
 from gefi_model.adapters.repo.chart_rows import (
     CellTrace,
     ChartError,
@@ -215,6 +215,58 @@ def _statement(
     return CellTrace("unresolved", "source_value_mismatch")
 
 
+def _metadata(view: View, definition: Record, model: Record, roots: dict[str, Any]) -> None:
+    def require(matches: bool, label: str) -> None:
+        if not matches:
+            raise ChartError("chart_metadata_mismatch", f"{label} differs from the chart manifest")
+
+    def statements(items: list[Statement], refs: object, label: str) -> None:
+        if not isinstance(refs, list):
+            raise ChartError("chart_definition_unresolved", f"{label} has no list of source references")
+        require(len(items) == len(refs), label)
+        for item, ref in zip(items, refs, strict=True):
+            if not isinstance(ref, str):
+                raise ChartError("chart_definition_unresolved", f"{label} has no source reference")
+            source, place = reference(ref)
+            require(item.source == source, label)
+            if source in roots:
+                require(follow(roots[source], place)[1] == follow(roots[source], item.place)[1], label)
+
+    for label, recorded_value in (
+        ("title", view.title), ("shows", view.shows), ("doesNotShow", view.doesNotShow),
+        ("missing", view.missing), ("periods", view.periods.model_dump() if view.periods else None),
+    ):  # fmt: skip
+        require(recorded_value == definition.get(label), label)
+    levels = _field_map(definition, "levels")
+    require(list(levels) == [level.id for level in view.levels], "levels")
+    for level in view.levels:
+        expected = levels[level.id]
+        require(level.label == expected["label"] and level.unit == expected.get("unit", view.unit), "level")
+
+    units = model["units"] | definition.get("units", {})
+    quantities: tuple[Series | Column | Level, ...] = (*view.levels, *view.series, *view.columns)
+    used = {item.unit for item in quantities if item.unit is not None}
+    if view.unit is not None:
+        used.add(view.unit)
+    require(used == {unit.label for unit in view.units}, "units")
+    for unit in view.units:
+        require(unit.label in units, "unit")
+        statements(unit.stated, units[unit.label], "unit sources")
+
+    test = definition.get("test", model["test"])
+    data = definition.get("data", model["data"])
+    if not isinstance(test, dict) or not isinstance(data, dict):
+        raise ChartError("chart_definition_unresolved", "test and data metadata must have manifest definitions")
+    require(view.test.name == test["name"] and view.test.note == test.get("note"), "test description")
+    statements(view.test.because, test.get("because", []), "test reasons")
+    require(view.data.label == data["label"], "data description")
+    statements(
+        [view.data.stated] if view.data.stated else [],
+        [] if data["stated"] is None else [data["stated"]],
+        "data source",
+    )
+
+
 def _checks(
     view: View, definition: Record, default_test: Record, roots: dict[str, Any], problems: dict[str, str]
 ) -> dict[str, tuple[CellTrace, ...]]:
@@ -269,9 +321,7 @@ def _level(level: Level, definition: Record | None, roots: dict[str, Any], probl
     return _statement(level.source, level.place, level.value, roots, problems)
 
 
-def check_view(
-    model: str, raw: Record, definition: Record, files: Record, blobs: dict[str, SourceBlob], default_test: Record
-) -> CheckedView:
+def check_view(model: str, raw: Record, definition: Record, spec: Record, blobs: dict[str, SourceBlob]) -> CheckedView:
     try:
         view = View.model_validate(raw)
         _validate_shape(view)
@@ -280,11 +330,12 @@ def check_view(
     except ChartError as error:
         return CheckedView(raw, {}, {}, (error.code,))
 
-    roots, problems = _bind(model, view, files, blobs)
+    roots, problems = _bind(model, view, spec["files"], blobs)
     refs: dict[str, tuple[CellTrace, ...]] = {}
     tracks: dict[str, tuple[CellTrace, ...]] = {}
     try:
-        refs = _checks(view, definition, default_test, roots, problems)
+        _metadata(view, definition, spec, roots)
+        refs = _checks(view, definition, spec["test"], roots, problems)
         if raw["form"] != definition["form"] or raw["unit"] != definition.get("unit"):
             raise ChartError("chart_view_definition_mismatch", "view form or unit differs from definition")
         names = {reference(item["rows"])[0] for item in definition["lists"]}

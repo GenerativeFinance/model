@@ -67,3 +67,6 @@ Each current-snapshot cohort spans the 92 definitions. The expected match is the
 | Published example question | 25 / 35 | 89 / 92 | 5.36 / 28.73 ms |
 
 On the example-question cohort, reciprocal rank at five moved from 0.310 to 0.984. Each returned hit on the current snapshot had at least one matching source citation. The baseline's corresponding median was 0.036 ms. Three cold current-snapshot builds took a median 15.18 s (p95 15.63 s) on the shared Linux workspace. Each build read 1,382 Git blobs totalling 88,826,796 bytes, and benchmark peak RSS was 172,453,888 bytes. Warm searches read zero Git blobs. Repeated cold builds produced coverage SHA-256 `93c5297a73245be4130ee7d76c8d21b4e2eee8e833e6113fdabf96e24d041065`.
+
+The [financial catalogue and chart impact audit](chart-impact-report.md) adds an actionable `gaps` report and
+version-, route- and view-scoped reverse dependencies to the pinned catalogue tools.
