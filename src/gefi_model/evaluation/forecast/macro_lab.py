@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from dataclasses import asdict, dataclass
-from datetime import date
+from dataclasses import asdict, dataclass, replace
+from datetime import date, timedelta
 from statistics import mean, pstdev
 from typing import Final
 
 from ..canonical import EvalError, digest
 from .data import INDICATOR, TARGET, quarter, stamp
 from .macro_data import (
+    BRIDGE_SERIES,
     ECONOMIES,
     EVALUATION_START,
     INDICATORS,
+    PANEL_ECONOMIES,
+    PANEL_INDICATORS,
+    PANEL_TARGETS,
     QUARTERS,
     SHIFT,
     SHOCKS,
@@ -37,6 +41,14 @@ ALPHA: Final = 4.0
 LEVEL: Final = 0.8
 MIN_RIDGE_TRAINING: Final = 8
 MIN_CALIBRATION: Final = 8
+PANEL_LOSS_CAP: Final = 2.0
+TARGET_DESCRIPTIONS: Final = {
+    "growth": "real-output quarterly average change from prior quarter average in percent",
+    "inflation": "CPI change from the same quarter end of the prior year in percent",
+    "employment_growth": "employment quarterly average change from prior quarter average in percent",
+    "policy_rate": "quarterly average nominal annual policy rate in percent",
+    "contraction": "negative quarterly growth in the target quarter",
+}
 Vector = tuple[float | None, ...]
 
 
@@ -50,11 +62,11 @@ def _value(snapshot: Snapshot, series: str, period: int) -> float | None:
     return None if row is None else row.value
 
 
-def features(snapshot: Snapshot, q: int, target: str) -> Vector:
+def features(snapshot: Snapshot, q: int, target: str, indicators: tuple[str, ...] = INDICATORS) -> Vector:
     """Quarter means and counts at the given origin, one-quarter lags, and the previous target release."""
     defined: list[float | None] = []
     for period in (q, q - 1):
-        for series in INDICATORS:
+        for series in indicators:
             present = [v for i in range(3) if (v := _value(snapshot, series, 3 * period + i)) is not None]
             defined.extend((mean(present) if present else None, len(present) / 3))
     defined.append(_value(snapshot, target, q - 1))
@@ -120,22 +132,24 @@ class Fit:
     training: tuple[int, ...]
     bridge_rows: tuple[Release, ...]
     weights: Ridge | None
+    indicators: tuple[str, ...] = INDICATORS
 
 
-def fit(tape: Tape, target: str, horizon: str, as_at: date) -> Fit:
+def fit(tape: Tape, target: str, horizon: str, as_at: date, *, panel: bool = False) -> Fit:
     """Only the registered training economy and window can change this fit."""
     rows, labels, periods = [], [], []
+    indicators = PANEL_INDICATORS if panel else INDICATORS
     frozen = tape.snapshot(TRAIN, as_at, TRAIN_END - 1)
     for q in range(TRAIN_END):
         if (value := _value(frozen, target, q)) is not None:
             available = tape.snapshot(TRAIN, min(as_at, origin_for(q, horizon)), q)
-            rows.append(features(available, q, target))
+            rows.append(features(available, q, target, indicators))
             labels.append(value)
             periods.append(q)
-    indicator = "activity" if target == "growth" else "prices"
+    indicator = BRIDGE_SERIES[target]
     bridge_inputs = tuple(frozen[key] for key in sorted(frozen) if key[0] in (target, indicator))
     weights = ridge(rows, labels) if len(rows) >= MIN_RIDGE_TRAINING else None
-    return Fit(as_at, tuple(periods), bridge_inputs, weights)
+    return Fit(as_at, tuple(periods), bridge_inputs, weights, indicators)
 
 
 def _wire(rows: tuple[Release, ...], target: str) -> list[dict[str, object]]:
@@ -144,7 +158,9 @@ def _wire(rows: tuple[Release, ...], target: str) -> list[dict[str, object]]:
             "series": TARGET if row.series == target else INDICATOR,
             "period": quarter(row.period) if row.series == target else stamp(row.period, 1)[:7],
             "vintage": row.vintage,
-            "published_at": row.received.isoformat() + "T00:00:00Z",
+            "published_at": (
+                row.received.isoformat() + "T00:00:00Z" if row.observation is None else row.observation.usable_from
+            ),
             "value": None if row.value is None else format(row.value, ".8f"),
         }
         for row in rows
@@ -156,7 +172,7 @@ def _points(model: Fit, snapshot: Snapshot, q: int, target: str, origin: date) -
     if origin < model.as_at:
         raise EvalError("macro_fit_after_origin")
     simple = tuple(row for row in snapshot.values() if row.series == target and row.period < q)
-    indicator = "activity" if target == "growth" else "prices"
+    indicator = BRIDGE_SERIES[target]
     current = tuple(row for row in snapshot.values() if row.series == indicator and row.period // 3 == q)
     request: Request = {
         "rows": _wire(simple, target),
@@ -173,12 +189,16 @@ def _points(model: Fit, snapshot: Snapshot, q: int, target: str, origin: date) -
         for name, answer in zip(METHODS[:3], answers, strict=True)
     }
     # The ridge can impute missing series; a fold with no current indicator support stays unresolved.
-    available = any(_value(snapshot, series, m) is not None for series in INDICATORS for m in range(3 * q, 3 * q + 3))
+    available = any(
+        _value(snapshot, series, m) is not None for series in model.indicators for m in range(3 * q, 3 * q + 3)
+    )
     if model.weights is None:
         result["ridge_lags"] = "insufficient_training"
     else:
         result["ridge_lags"] = (
-            model.weights.predict(features(snapshot, q, target)) if available else "no_current_indicators"
+            model.weights.predict(features(snapshot, q, target, model.indicators))
+            if available
+            else "no_current_indicators"
         )
     return result
 
@@ -229,14 +249,14 @@ def issue(
     return {method: interval(value, errors[method], growth=target == "growth") for method, value in estimates.items()}
 
 
-def revision(tape: Tape, target: str) -> dict[str, float | str]:
+def revision(tape: Tape, target: str, *, panel: bool = False) -> dict[str, float | str]:
     """A development-fold replay. Change the data first while the fit stays fixed, then refit."""
     q = TRAIN_END - 1
     early, late = (origin_for(q, horizon) for horizon in HORIZONS)
     first, last = (tape.snapshot(TRAIN, moment, q) for moment in (early, late))
     news = first | {key: row for key, row in last.items() if key not in first}
     # Keep feature definitions fixed so the decomposition cannot silently change the horizon specification.
-    old, new = (fit(tape, target, "late", moment) for moment in (early, late))
+    old, new = (fit(tape, target, "late", moment, panel=panel) for moment in (early, late))
     views = ((old, first, early), (old, news, late), (old, last, late), (new, last, late))
     values = [_points(held, snapshot, q, target, at)["ridge_lags"] for held, snapshot, at in views]
     if not all(isinstance(value, float) for value in values):
@@ -291,6 +311,52 @@ def _scores(cells: list[Cell]) -> dict[str, object]:
             }
             for group in bins
         ],
+    }
+
+
+def _panel_scores(cells: list[Cell], references: list[float | None]) -> dict[str, object]:
+    """Score realized errors and a bounded loss that never rewards withholding a difficult forecast."""
+    squared, bounded, intervals = [], [], []
+    available = eligible_direction = scored_direction = correct_direction = 0
+    prepublished = 0
+    for (prediction, actual, _), reference in zip(cells, references, strict=True):
+        if prediction.reason == "target_already_public":
+            prepublished += 1
+            continue
+        if prediction.point is not None:
+            available += 1
+        if actual is None:
+            continue
+        if reference is not None:
+            eligible_direction += 1
+        if prediction.point is None:
+            bounded.append(1.0)
+            continue
+        error = prediction.point - actual
+        squared.append(error**2)
+        bounded.append(min(abs(error) / PANEL_LOSS_CAP, 1.0))
+        if reference is not None:
+            scored_direction += 1
+            observed = (actual > reference) - (actual < reference)
+            expected = (prediction.point > reference) - (prediction.point < reference)
+            correct_direction += int(observed == expected)
+        if prediction.lower is not None and prediction.upper is not None:
+            miss = max(prediction.lower - actual, actual - prediction.upper, 0)
+            intervals.append(prediction.upper - prediction.lower + 2 * miss / (1 - LEVEL))
+    return {
+        "rmse": round(math.sqrt(mean(squared)), 8) if squared else None,
+        "forecast_issued": available,
+        "forecast_coverage": available / len(cells),
+        "target_already_public": prepublished,
+        "penalty_denominator": len(bounded),
+        "coverage_adjusted_loss": _mean(bounded),
+        "direction_eligible": eligible_direction,
+        "direction_scored": scored_direction,
+        "direction_correct": correct_direction,
+        "directional_accuracy": correct_direction / scored_direction if scored_direction else None,
+        "directional_success_per_eligible": correct_direction / eligible_direction if eligible_direction else None,
+        "interval_score": _mean(intervals),
+        "interval_support_per_eligible": len(intervals) / len(bounded) if bounded else None,
     }
 
 
@@ -358,13 +424,51 @@ def _cells(
     return result
 
 
-def evaluate(tape: Tape) -> dict[str, object]:
+def _stability(early: list[Prediction], late: list[Prediction]) -> dict[str, object]:
+    counts: Counter[str] = Counter()
+    revisions = []
+    for before, after in zip(early, late, strict=True):
+        if before.point is not None and after.point is not None:
+            revisions.append(after.point - before.point)
+        else:
+            counts[
+                "early_only" if before.point is not None else "late_only" if after.point is not None else "neither"
+            ] += 1
+    return {
+        "registered": len(early),
+        "both": len(revisions),
+        "early_only": counts["early_only"],
+        "late_only": counts["late_only"],
+        "neither": counts["neither"],
+        "mean_revision": _mean(revisions),
+        "mean_absolute_revision": _mean([abs(value) for value in revisions]),
+    }
+
+
+def evaluate(tape: Tape, *, panel: bool = False) -> dict[str, object]:
     scored, forecasts = [], []
-    for target in TARGETS:
+    targets = PANEL_TARGETS if panel else TARGETS
+    economies = PANEL_ECONOMIES if panel else ECONOMIES
+    early: dict[tuple[str, str, int, str], Prediction] = {}
+    revisions = []
+    training = []
+    for target in targets:
         for horizon in HORIZONS:
-            model = fit(tape, target, horizon, day(3 * TRAIN_END, 1))
+            model = fit(tape, target, horizon, day(3 * TRAIN_END, 1), panel=panel)
             errors = calibration(tape, model, target, horizon)
-            for economy in ECONOMIES:
+            if panel:
+                training.append(
+                    {
+                        "economy": TRAIN,
+                        "target": target,
+                        "horizon": horizon,
+                        "fit_cutoff": model.as_at.isoformat(),
+                        "fit_periods": [quarter(period) for period in model.training],
+                        "calibration_cutoff": day(3 * EVALUATION_START, 1).isoformat(),
+                        "calibration_counts": {method: len(values) for method, values in errors.items()},
+                    }
+                )
+            for economy in economies:
                 predictions = {
                     q: issue(tape, model, errors, economy.name, q, target, horizon)
                     for q in range(EVALUATION_START, QUARTERS)
@@ -374,7 +478,32 @@ def evaluate(tape: Tape) -> dict[str, object]:
                     ("shifted", range(SHIFT, QUARTERS)),
                 ):
                     predicted = [predictions[q] for q in rounds]
+                    if panel and horizon == "late":
+                        for method in METHODS:
+                            revisions.append(
+                                {
+                                    "economy": economy.name,
+                                    "target": target,
+                                    "cycle": cycle,
+                                    "method": method,
+                                    **_stability(
+                                        [early[economy.name, target, q, method] for q in rounds],
+                                        [predictions[q][method] for q in rounds],
+                                    ),
+                                }
+                            )
+                    references = (
+                        [
+                            _value(tape.snapshot(economy.name, origin_for(q, horizon), q - 1), target, q - 1)
+                            for q in rounds
+                        ]
+                        if panel
+                        else []
+                    )
                     for q, estimates in zip(rounds, predicted, strict=True):
+                        if panel and horizon == "early":
+                            for method, prediction in estimates.items():
+                                early[economy.name, target, q, method] = prediction
                         outcomes = {}
                         for label, vintage in (("first_release", 1), ("benchmark_revision", 3)):
                             row = tape.outcome(economy.name, target, q, vintage, day(3 * QUARTERS + 20, 1))
@@ -385,6 +514,7 @@ def evaluate(tape: Tape) -> dict[str, object]:
                                     "value": row.value,
                                     "published": row.published.isoformat(),
                                     "received": row.received.isoformat(),
+                                    **({"observation_clock": asdict(row.observation)} if row.observation else {}),
                                 }
                             )
                         forecasts.append(
@@ -395,6 +525,7 @@ def evaluate(tape: Tape) -> dict[str, object]:
                                 "target": target,
                                 "period": quarter(q),
                                 "origin": origin_for(q, horizon).isoformat(),
+                                **({"direction_reference": references[q - rounds.start]} if panel else {}),
                                 "outcomes": outcomes,
                                 "forecasts": {name: asdict(value) for name, value in estimates.items()},
                             }
@@ -402,6 +533,11 @@ def evaluate(tape: Tape) -> dict[str, object]:
                     for label, vintage in (("first_release", 1), ("benchmark_revision", 3)):
                         reference = _cells(
                             tape, [row[METHODS[0]] for row in predicted], economy.name, target, rounds, vintage
+                        )
+                        bridge_control = (
+                            _cells(tape, [row["bridge"] for row in predicted], economy.name, target, rounds, vintage)
+                            if panel
+                            else []
                         )
                         for method in METHODS:
                             current = _cells(
@@ -424,6 +560,8 @@ def evaluate(tape: Tape) -> dict[str, object]:
                                 )[0]
                             )
                             scores = _scores(current)
+                            if panel:
+                                scores.update(_panel_scores(current, references))
                             scored.append(
                                 {
                                     "economy": economy.name,
@@ -435,6 +573,7 @@ def evaluate(tape: Tape) -> dict[str, object]:
                                     "calibration_count": len(errors[method]),
                                     "metrics": scores,
                                     "paired_vs_last": _paired(current, reference),
+                                    **({"paired_vs_bridge": _paired(current, bridge_control)} if panel else {}),
                                     "turning_points": (
                                         _turning(current, None if prior is None else prior.value, next_cell)
                                         if target == "growth"
@@ -445,7 +584,8 @@ def evaluate(tape: Tape) -> dict[str, object]:
     return {
         "cells": scored,
         "forecast_ledger": forecasts,
-        "revision_example": {target: revision(tape, target) for target in TARGETS},
+        "revision_example": {target: revision(tape, target, panel=panel) for target in targets},
+        **({"horizon_stability": revisions, "fit_and_calibration": training} if panel else {}),
     }
 
 
@@ -463,24 +603,40 @@ def _report_values(value: object) -> object:
     return value
 
 
-def run(seed: int) -> dict[str, object]:
+def run(seed: int, *, panel: bool = False, jobs_receipt_delay_days: int = 0) -> dict[str, object]:
+    if type(jobs_receipt_delay_days) is not int or not 0 <= jobs_receipt_delay_days <= 30:
+        raise EvalError("macro_jobs_receipt_delay_invalid")
+    if jobs_receipt_delay_days and not panel:
+        raise EvalError("macro_jobs_receipt_delay_requires_panel")
     scenarios = {}
     all_rows: list[Release] = []
-    for economy in ECONOMIES:
+    economies = PANEL_ECONOMIES if panel else ECONOMIES
+    for economy in economies:
         baseline = simulate(economy, seed)
-        all_rows.extend(releases(economy, seed, baseline))
+        rows = releases(economy, seed, baseline, panel=panel)
+        if jobs_receipt_delay_days and economy.name != TRAIN:
+            delay = timedelta(days=jobs_receipt_delay_days)
+            rows = tuple(replace(row, received=row.received + delay) if row.series == "jobs" else row for row in rows)
+        all_rows.extend(rows)
         paths = {
             "base": [_wire_month(month) for month in baseline[107:120]],
             **{name: [_wire_month(month) for month in simulate(economy, seed, shock=name)[107:120]] for name in SHOCKS},
         }
+        if panel:
+            paths |= {
+                f"{shock}_half_strength": [
+                    _wire_month(month) for month in simulate(economy, seed, shock=shock, strength=0.5)[107:120]
+                ]
+                for shock in SHOCKS
+            }
         scenarios[economy.name] = {
             "parameters": _report_values(asdict(economy)),
             "months": [stamp(m, 1)[:7] for m in range(107, 120)],
             "paths": paths,
         }
-    results = evaluate(Tape(all_rows))
+    results = evaluate(Tape(all_rows), panel=panel)
     return {
-        "format": "gefi.model.synthetic-macro-lab.v1",
+        "format": "gefi.model.synthetic-macro-lab.v2" if panel else "gefi.model.synthetic-macro-lab.v1",
         "integration": "mock",
         "qualification": "unavailable",
         "seed": seed,
@@ -488,12 +644,21 @@ def run(seed: int) -> dict[str, object]:
         "train_end_exclusive": quarter(TRAIN_END),
         "calibration_end_exclusive": quarter(EVALUATION_START),
         "shifted_cycle_start": quarter(SHIFT),
-        "held_out_economy": ECONOMIES[1].name,
-        "targets": {
-            "growth": "real-output quarterly average change from prior quarter average in percent",
-            "inflation": "CPI change from the same quarter end of the prior year in percent",
-            "contraction": "negative quarterly growth in the target quarter",
-        },
+        **(
+            {
+                "held_out_economies": [item.name for item in economies[1:]],
+                "targets": dict(TARGET_DESCRIPTIONS),
+                "capped_error_pp": str(PANEL_LOSS_CAP),
+                "held_out_jobs_receipt_delay_days": jobs_receipt_delay_days,
+                "scenario_evidence": "conditional_synthetic",
+                "scenario_strengths": ["1.0", "0.5"],
+            }
+            if panel
+            else {
+                "held_out_economy": ECONOMIES[1].name,
+                "targets": {key: TARGET_DESCRIPTIONS[key] for key in (*TARGETS, "contraction")},
+            }
+        ),
         "calendar": {name: {"month_offset": month, "day": number} for name, (month, number) in HORIZONS.items()},
         "nominal_coverage": "0.80",
         "ridge_penalty": str(ALPHA),
@@ -508,6 +673,7 @@ def run(seed: int) -> dict[str, object]:
                     r.received.isoformat(),
                     None if r.value is None else format(r.value, ".8f"),
                     r.basis,
+                    *([asdict(r.observation)] if r.observation is not None else []),
                 ]
                 for r in all_rows
             ]
