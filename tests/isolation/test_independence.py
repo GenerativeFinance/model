@@ -18,17 +18,18 @@ from collections.abc import Callable, Iterator
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from isolation import image
 from isolation.bench import FIXED, SOURCE, Bench
 from isolation.test_languages import on_host
+from isolation.world import stamp
 
 from gefi_model.canonical import canonical_bytes, sha256_hex
 from gefi_model.contracts import CandidateBinding, FailureReason, Principal, ToolRequest, ToolResult
 from gefi_model.controller.independence import Witness
+from gefi_model.policy.common import seconds
 from gefi_model.policy.grants import Grant
 from gefi_model.ports import ProtectedFile, TestManifest
 from gefi_model.runner import independence, recorder
@@ -621,13 +622,14 @@ def test_a_verdict_counts_only_for_its_own_run(bench: Bench) -> None:
     assert "independence_differs" in codes
 
 
-def test_the_executor_hands_the_verdict_on(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
-    receipts: dict[str, Any] = {"a": run(bench, "good", {"app/calc.py": FIXED}), "b": {"state": "refused"}}
-    monkeypatch.setattr(bench.supervisor.journal, "receipt_of", receipts.get)
-    executor = object.__new__(IsolatedExecutor)
-    executor._supervisor = bench.supervisor
-    asked = {name: executor.independence(SimpleNamespace(digest=lambda n=name: n)) for name in "abc"}  # type: ignore[arg-type]
-    assert asked == {"a": receipts["a"]["independence"], "b": None, "c": None}
+def test_the_executor_hands_the_verdict_on(bench: Bench) -> None:
+    executor, grant, request, _ = executed(bench, {"app/calc.py": FIXED})
+    receipt = bench.supervisor.journal.receipt_of(request.digest())
+    assert receipt is not None
+    assert executor.independence(request) == receipt["independence"]
+    assert executor.independence(request.model_copy(update={"request_id": "unseen"})) is None
+    bench.world.revoke(grant.digest())
+    assert executor.independence(request) is None
 
 
 RUNNER = Principal(kind="service", id="runner-1")
@@ -695,6 +697,8 @@ def test_the_controller_gets_a_statement_about_exactly_this_result(bench: Bench,
     for change in (
         {"status": "failed", "failure": FailureReason(code="tests_not_passed", message="x")},
         {"exit_code": 1},
+        {"started_at": stamp(seconds(result.started_at) - 1)},
+        {"finished_at": stamp(seconds(result.finished_at) + 1)},
     ):
         assert executor.statement(request, result.model_copy(update=change), RUNNER) is None
     late = result.model_copy(update={"finished_at": grant.expires_at})
@@ -710,7 +714,7 @@ def test_the_statement_cannot_relabel_the_grant_or_base(bench: Bench, monkeypatc
         {"grant_digest": "0" * 64},
         {"independence": receipt["independence"] | {"base_sha": "0" * 40}},
     ):
-        monkeypatch.setattr(journal, "receipt_of", lambda _: receipt | update)  # noqa: B023 - called before next update
+        monkeypatch.setattr(journal, "receipt_of", lambda _, **kw: receipt | update)  # noqa: B023 - called before next update
         assert executor.statement(request, result, RUNNER) is None
 
 

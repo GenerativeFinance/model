@@ -567,17 +567,51 @@ before any dataset is read. A separate authorized tenant can still finish using 
 copy, use the same restart procedure before resuming healthy work. If the old owner is still live or cleanup fails,
 stop and inspect the private directory rather than reconciling it by hand.
 
-The review of [PR #311 at `8b8c7d9`](https://github.com/GenerativeFinance/model/pull/311/commits/8b8c7d9de8ee709ee0ab0bd82552f1d4a178c7f3)
+The review of [PR #311 at `8b8c7d9de8ee709ee0ab0bd82552f1d4a178c7f3`](https://github.com/GenerativeFinance/model/pull/311/commits/8b8c7d9de8ee709ee0ab0bd82552f1d4a178c7f3)
 checked that the proposed source binding refuses a different repository or revision. Its raw setup diagnostic covers
 selection and setup. Its controller statement leaves a positive setup verdict `undetermined`. The broker tests also
 require a separate reviewer and bind an approval to an exact candidate, command and test selection. A recorded guest
-result still needs outcome evidence from a trusted process. Vitest has no pinned independent harness. The regular
-test supervisor's final authority check and its cleanup ordering need a separate review in #162.
+result still needs outcome evidence from a trusted process. Vitest has no pinned independent harness.
+
+The test supervisor destroys the scratch directory before sealing an exited result. It holds the authority ledger
+writer lock while the run journal checks cancellation and the task's fencing token. It observes the clock again
+before the journal commits. A withdrawal, halt, expired grant or request, backwards clock, cancellation or newer
+lease can withhold the pending result. The terminal refusal leaves the guest report and artifacts out. If a
+cancellation or revocation arrives after the commit, the original receipt stays in the journal for audit.
+
+The executor checks live authority and the current lease before delivering any stored guest result. Its replay
+uses the receipt's timestamps and execution boundary. An independence statement must match the complete recorded
+result, including both timestamps. Keep the original result identity and the independent journal checkpoint outside
+the candidate's worktree. A stale refusal is sufficient to stop processing, and an operator should use the
+checkpointed journal when deciding what already ran.
+
+For review, run the synthetic lifecycle tests and result load benchmark in a privately owned temporary directory
+outside any Git worktree. The benchmark reports cold supervisor runs and executor replays separately and checks
+that duplicate delivery leaves the guest invocation count unchanged.
+
+```bash
+uv run pytest tests/isolation/test_runner.py tests/isolation/test_research_isolation.py tests/isolation/test_broker.py
+PYTHONPATH=tests uv run python -m isolation.result_load --history 10000 --cold 30 --repeats 1000
+```
 
 The simulator exercises state, budgeting, withdrawal and receipt handling with fixture code in the host process.
 Real work requires independently approved hardware and boot and image identities, independent host observations of
 effective network, resource, storage and cleanup boundaries, and a trusted outcome judge outside the candidate's
 process.
+
+For #44 review, check consent revision, expiry, withdrawal, conflicting and incomplete evidence, interrupted
+publication and restart with the fixture-only assurance and federated-round suites. Product contract citations and
+shape fixtures are pinned to `a81d26931d59006789e1157a0260df00c39da205`. The product reference
+assurance document at `f12a5ee394c9de6ccee896e7d6b2ba2d35013789` also describes its execution as simulated.
+Live federation remains withheld pending independently verified participant identities and consent, approval of the
+specific backend and release, and independent verification of the deployed assurance controls.
+[Pinned product reference](https://github.com/GenerativeFinance/gefi/blob/a81d26931d59006789e1157a0260df00c39da205/infrastructure/cloudflare/packages/federation/REFERENCE-ASSURANCE.md#L1-L8)
+· [Product main snapshot](https://github.com/GenerativeFinance/gefi/blob/f12a5ee394c9de6ccee896e7d6b2ba2d35013789/infrastructure/cloudflare/packages/federation/REFERENCE-ASSURANCE.md#L1-L8)
+
+```bash
+uv run pytest tests/isolation/test_assurance.py tests/isolation/test_federated_independent.py \
+  tests/isolation/test_federation_rounds.py tests/isolation/test_study_time.py
+```
 
 ### Synthetic authorization measurements
 

@@ -239,11 +239,11 @@ def test_cancel_before_terminal_commit_withholds_the_artifact(tmp_path: Path, mo
         finish = runner._journal.finish
         plan_id = plan.identity()
 
-        def hold_publication(run_id: str, receipt: dict[str, object], **options: bool) -> bool:
+        def hold_publication(run_id: str, receipt: dict[str, object], *, unless_cancelled: bool = False) -> bool:
             if receipt.get("plan") == plan_id:
                 ready.set()
                 assert release.wait(5)
-            return finish(run_id, receipt, **options)
+            return finish(run_id, receipt, unless_cancelled=unless_cancelled)
 
         monkeypatch.setattr(runner._journal, "finish", hold_publication)
         active = pool.submit(runner.run, COMPANY, plan, "same-label")
