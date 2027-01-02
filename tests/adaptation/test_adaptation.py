@@ -209,6 +209,13 @@ def test_a_comparison_that_changes_two_things_is_refused() -> None:
     refuses("manifest_unknown", study.check_manifests, plan(), [manifest()])
 
 
+def test_prompt_change_cannot_hide_a_calibration_change() -> None:
+    control = manifest()
+    candidate = manifest("prompt", calibration_digest=H("new calibration"))
+    pair = {"name": "main", "control": control.digest(), "candidate": candidate.digest()}
+    refuses("comparison_not_controlled", study.check_manifests, plan(comparisons=(pair,)), [control, candidate])
+
+
 def test_a_real_plan_refuses_mock_arms() -> None:
     real = plan(integration="integrated")
     refuses("mock_in_real_plan", study.check_manifests, real, [manifest(), manifest("prompt")])

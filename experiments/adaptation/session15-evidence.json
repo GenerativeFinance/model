@@ -1,0 +1,161 @@
+{
+  "format": "gefi.model.finance-adaptation-development.v1",
+  "integration": "mock",
+  "qualification": "unavailable",
+  "training_authorized": false,
+  "effective": false,
+  "source_revisions": {
+    "evaluation": "69d8f0aec7a6f96bb5f166da857b4fa6f89de5ce",
+    "patterns": "e1f50dce1955613bbf28c166b236448c0e94376f",
+    "regimes": "bdfc73cd9f5fd59c918cef232e334d8a7127d20b",
+    "forecasts": "78c886eb76e22102d5900158ffe58ced4817d067"
+  },
+  "upstream_aggregates": {
+    "integration": "mock",
+    "qualification": "unavailable",
+    "raw_sha256": {
+      "evaluation": "d2920294d655f1e23497ed96abd62dabf6c3a1e32854722c061e69d24ad2f471",
+      "patterns": "59c01a53b1af1b8787b43c937dd7bf967caa226e0248576bdd0deb17de88d90b",
+      "regimes": "4329876314d38b91e42b3a045a4fd75e334e93c8cdaeaa68c20e0f0c11a216a7",
+      "forecasts": "724c082b47d3f5eef19f27265d7e39a0f0a81297e6dec6bf5376227513743a16"
+    },
+    "evaluation": {
+      "cases": 1000,
+      "retrieval_extra_answers": 80,
+      "specialist_extra_answers_over_retrieval": 0
+    },
+    "patterns": {
+      "manifest": "97090e5edd9325e648b93d44f7552d53ef752fe75cb39dae56e98ede8cec8e53",
+      "shifted_brier_improvements": 4,
+      "shifted_economic_improvements": 0
+    },
+    "regimes": {
+      "evidence": "3e275f0c74440b9281788e4173c938e43ca8001938c11a26f5ed5178cdb6cc06",
+      "disposition": "keep_control_candidate_disabled",
+      "verified_fold_artifacts": 2
+    },
+    "forecasts": {
+      "report": "cbcf508e6c189ed9471e29557fc6c4aee93cf813f2d97376b2bfa556ea641440",
+      "late_groups": 24,
+      "simpler_wins": 17
+    }
+  },
+  "diagnostics": [
+    {
+      "cases": 32,
+      "seeds": 3,
+      "registered_runs": 96,
+      "diagnostics_sha256": "a5d275ac846f71f92ae6e279d61a222f22aa9928ecc641a231e36157c1725c7d",
+      "runs": {
+        "passed": 12,
+        "failed": 84,
+        "unavailable": 0
+      },
+      "checks": {
+        "retrieval": {
+          "passed": 6,
+          "failed": 12,
+          "unavailable": 3
+        },
+        "reasoning": {
+          "passed": 6,
+          "failed": 12,
+          "unavailable": 3
+        },
+        "classification": {
+          "passed": 6,
+          "failed": 12,
+          "unavailable": 0
+        },
+        "numerical_interpretation": {
+          "passed": 3,
+          "failed": 12,
+          "unavailable": 3
+        },
+        "tool_selection": {
+          "passed": 3,
+          "failed": 12,
+          "unavailable": 3
+        }
+      },
+      "unattributed_failures": 24,
+      "rollback_sha256": "cdfc6a7e27f3ff9156bcd5de410e13391be76b347e14933e2c9fa9e13e5c51e0",
+      "protected_losses": {
+        "prompt": 4,
+        "context": 4
+      },
+      "adapter_outcome": "no_go"
+    },
+    {
+      "cases": 512,
+      "seeds": 3,
+      "registered_runs": 1536,
+      "diagnostics_sha256": "cd60d149b7b3df7b15b1f0381fc1a084a1d4d7469ebd752cf1ff3c567f879f95",
+      "runs": {
+        "passed": 192,
+        "failed": 1344,
+        "unavailable": 0
+      },
+      "checks": {
+        "retrieval": {
+          "passed": 78,
+          "failed": 192,
+          "unavailable": 39
+        },
+        "reasoning": {
+          "passed": 78,
+          "failed": 192,
+          "unavailable": 39
+        },
+        "classification": {
+          "passed": 78,
+          "failed": 192,
+          "unavailable": 36
+        },
+        "numerical_interpretation": {
+          "passed": 75,
+          "failed": 192,
+          "unavailable": 39
+        },
+        "tool_selection": {
+          "passed": 75,
+          "failed": 192,
+          "unavailable": 39
+        }
+      },
+      "unattributed_failures": 384,
+      "rollback_sha256": "66b0bc2f477f18597e3943d967c7b9878e753fea17d0dc321672250a6f649f64",
+      "protected_losses": {
+        "prompt": 64,
+        "context": 64
+      },
+      "adapter_outcome": "no_go"
+    }
+  ],
+  "selection_loss_replays": {
+    "normal": {
+      "baseline_loss": "1/2",
+      "candidate_loss": "0",
+      "artifact_bytes": 27,
+      "attempts": 3,
+      "decision_sha256": "06c5e0306e21b651243df378cd858af4f7afad087ce7ce38f2ec0879aa8f8f4f"
+    },
+    "reversal": {
+      "baseline_loss": "0",
+      "candidate_loss": "1/2",
+      "artifact_bytes": 27,
+      "attempts": 3,
+      "decision_sha256": "c6bc572a3531a44b47a01c03bcb922937df4c647f9f1a76c88f59ca3087b4c82"
+    }
+  },
+  "clean_wheel": {
+    "sha256": "fc08f062f6a8d4ff54e18ce5b76e1bb4719766c5bbcdc788d32273705141899e",
+    "timed_primary_runs": 1536,
+    "repetitions": 5,
+    "median_cpu_ms_before": 2690.274,
+    "median_cpu_ms_after": 631.824,
+    "median_wall_ms_before": 3127.102,
+    "median_wall_ms_after": 775.487,
+    "report_sha256": "cd60d149b7b3df7b15b1f0381fc1a084a1d4d7469ebd752cf1ff3c567f879f95"
+  }
+}

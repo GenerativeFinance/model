@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, BinaryIO, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -174,6 +176,11 @@ class Review(Model):
 
 
 ReadReview = Callable[[Digest], Review | None]
+ReadArtifact = Callable[[Access, Digest, Digest], AbstractContextManager[BinaryIO] | None]
+"""Open an immutable, scoped artifact snapshot by trial and digest. The host supplies the bytes."""
+
+MAX_REVIEW_ARTIFACT_BYTES = 64 * 1024 * 1024
+ARTIFACT_CHUNK_BYTES = 1024 * 1024
 
 
 class FinanceRollback(Model):
@@ -367,6 +374,7 @@ class FinanceRegistry(Store):
         candidate: Candidate,
         limits: Limits,
         read_review: ReadReview | None = None,
+        read_artifact: ReadArtifact | None = None,
         read_methodology: ReadMethodology | None = None,
     ) -> Decision:
         """Recheck data before reporting the result of the established portfolio gate."""
@@ -398,7 +406,15 @@ class FinanceRegistry(Store):
         if review is None:
             reasons.add("independent_review_missing")
         else:
-            reasons.update(_review_problems(review, dataset, plan, attempts, baseline, candidate, now))
+            problems = _review_problems(review, dataset, plan, attempts, baseline, candidate, now)
+            reasons.update(problems)
+            if audit.allowed and not problems & {
+                "review_binding_mismatch",
+                "review_artifact_mismatch",
+                "evaluation_not_independent",
+                "independent_review_expired",
+            }:
+                reasons.update(_artifact_problems(access, name, review, attempts, read_artifact))
         if problem := _methodology_problem(read_methodology, access, name, method):
             reasons.add(problem)
         # Verify again after external review and before returning a decision that could be retained.
@@ -447,6 +463,44 @@ class FinanceRegistry(Store):
                 plan=name, dataset=plan.dataset, keep=plan.fallback_manifest, retire=candidate.manifest_digest
             ),
         )
+
+
+def _artifact_problems(
+    access: Access, name: Digest, review: Review, attempts: tuple[Attempt, ...], read: ReadArtifact | None
+) -> set[str]:
+    if read is None:
+        return {"review_artifact_unavailable"}
+    reasons = set()
+    for artifact in sorted({review.control_artifact, review.candidate_artifact}):
+        sizes = {attempt.artifact_bytes for attempt in attempts if attempt.artifact == artifact}
+        if len(sizes) != 1:
+            reasons.add("review_artifact_size_mismatch")
+            continue
+        (size,) = sizes
+        if size > MAX_REVIEW_ARTIFACT_BYTES:
+            reasons.add("review_artifact_limit")
+            continue
+        try:
+            stream = read(access, name, artifact)
+            if stream is None:
+                reasons.add("review_artifact_unavailable")
+                continue
+            with stream as source:
+                checksum = hashlib.sha256()
+                remaining = size
+                while remaining:
+                    chunk = source.read(min(ARTIFACT_CHUNK_BYTES, remaining))
+                    if not isinstance(chunk, bytes) or not chunk or len(chunk) > min(ARTIFACT_CHUNK_BYTES, remaining):
+                        break
+                    checksum.update(chunk)
+                    remaining -= len(chunk)
+                if remaining or source.read(1) != b"":
+                    reasons.add("review_artifact_size_mismatch")
+                elif checksum.hexdigest() != artifact:
+                    reasons.add("review_artifact_digest_mismatch")
+        except (OSError, sqlite3.Error, GefiModelError):
+            reasons.add("review_artifact_unavailable")
+    return reasons
 
 
 def _methodology_problem(read: ReadMethodology | None, access: Access, name: Digest, expected: Digest) -> Code | None:
