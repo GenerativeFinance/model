@@ -17,12 +17,13 @@ from typing import Any
 
 from gefi_model import private
 from gefi_model.canonical import canonical_bytes, digest, sha256_hex, strict_loads
+from gefi_model.controller import workflow
 from gefi_model.controller.history import BASELINE, CHANGE, TRACKED, VOIDED, Replay, TaskHistory
 from gefi_model.controller.history import corrupt as _corrupt
 from gefi_model.controller.states import TERMINAL
 from gefi_model.errors import GefiModelError, ReasonCode
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 GENESIS = "0" * 64
 _DDL = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
@@ -73,6 +74,9 @@ CREATE INDEX events_of_task ON events (task_id, sequence);
 INSERT INTO meta VALUES ('epoch', 0);
 """
 
+# An old process cannot write a four-column event after the workflow gate is introduced.
+_DDL_4 = "ALTER TABLE events ADD COLUMN workflow_digest TEXT REFERENCES documents(digest);"
+
 _FINAL = frozenset(str(state) for state in TERMINAL)
 # These kinds in `permits` record who works and what was said. Without them a task would have fewer limits, so they stay
 # when permissions end. Every other kind lets somebody act.
@@ -88,6 +92,19 @@ def _head(sql: sqlite3.Connection, table: str) -> tuple[int, str]:
 
 def _columns(sql: sqlite3.Connection, table: str) -> tuple[str, ...]:
     return tuple(row["name"] for row in sql.execute(f"PRAGMA table_info({table})"))
+
+
+def _workflow_digest(body: dict[str, Any]) -> str | None:
+    if body["event"] != "submit":
+        return None
+    refs = body.get("refs", [])
+    if not isinstance(refs, list) or len(refs) > 2:
+        raise _corrupt("a submission has invalid document references")
+    if len(refs) == 2:
+        if not isinstance(refs[1], str):
+            raise _corrupt("a submission has an invalid workflow reference")
+        return refs[1]
+    return None
 
 
 class Transaction:
@@ -132,7 +149,8 @@ class Transaction:
         full = {**body, "sequence": sequence, "task_id": task_id, "previous": previous, "at": self.now}
         identity = digest(full)
         self.sql.execute(
-            "INSERT INTO events VALUES (?, ?, ?, ?)", (sequence, task_id, canonical_bytes(full).decode(), identity)
+            "INSERT INTO events VALUES (?, ?, ?, ?, ?)",
+            (sequence, task_id, canonical_bytes(full).decode(), identity, _workflow_digest(full)),
         )
         return identity
 
@@ -164,12 +182,12 @@ class Journal:
                 sql.execute("INSERT INTO meta VALUES ('token', 0), ('time', 0)")
             elif version not in range(1, SCHEMA_VERSION + 1):
                 raise GefiModelError(ReasonCode.CONFLICT, f"journal version {version} is not supported")
-            for number, script in ((2, _DDL_2), (3, _DDL_3)):
+            for number, script in ((2, _DDL_2), (3, _DDL_3), (4, _DDL_4)):
                 if version < number:
                     for statement in _statements(script):
                         sql.execute(statement)
             self._watch()
-            if 0 < version < SCHEMA_VERSION:
+            if 0 < version < 3:
                 self._baseline()
             if version < SCHEMA_VERSION:
                 sql.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -355,7 +373,7 @@ class Journal:
         """
         with self._snapshot() as sql:
             _same_schema(sql)
-            states, events = self._check_events(sql)
+            states, events, schedules = self._check_events(sql)
             replay = Replay({table: _columns(sql, table) for table in TRACKED})
             count, head, known, seen = 0, GENESIS, expected_head in (None, GENESIS), 0
             baseline = False
@@ -378,6 +396,11 @@ class Journal:
             if states != {key: row["state"] for key, row in replay.rows["tasks"].items()}:
                 raise _corrupt("a task state disagrees with its last event")
             _check_references(replay)
+            tx = Transaction(sql, replay.at)
+            for identity, named in schedules.items():
+                linked = workflow.rows(tx, identity, workflow.load(tx, identity))
+                if linked.keys() != named:
+                    raise _corrupt("workflow submissions and schedule members disagree")
         if not known:
             raise GefiModelError(
                 "journal_behind", "the journal does not contain the noted head: it is another or older one"
@@ -394,12 +417,15 @@ class Journal:
             self.verify()
 
     @staticmethod
-    def _check_events(sql: sqlite3.Connection) -> tuple[dict[str, str], list[str]]:
+    def _check_events(sql: sqlite3.Connection) -> tuple[dict[str, str], list[str], dict[str, set[str]]]:
         history, hashes = TaskHistory(), []
+        schedules: dict[str, set[str]] = {}
         for raw, body in _chain(sql, "events"):
             history.apply(body)
             hashes.append(sha256_hex(raw.encode()))
-        return history.states, hashes
+            if (identity := _workflow_digest(body)) is not None:
+                schedules.setdefault(identity, set()).add(body["task_id"])
+        return history.states, hashes, schedules
 
     @staticmethod
     def _check_documents(sql: sqlite3.Connection) -> set[str]:
@@ -437,7 +463,7 @@ def _delta(old: dict[str, Any] | None, new: dict[str, Any] | None) -> dict[str, 
 
 def _chain(sql: sqlite3.Connection, table: str) -> Iterator[tuple[str, dict[str, Any]]]:
     previous = GENESIS
-    named = ", task_id" if table == "events" else ""
+    named = ", task_id, workflow_digest" if table == "events" else ""
     rows = sql.execute(f"SELECT sequence, body, hash{named} FROM {table} ORDER BY sequence")  # noqa: S608
     for expected, row in enumerate(rows, start=1):
         raw = row["body"]
@@ -447,7 +473,7 @@ def _chain(sql: sqlite3.Connection, table: str) -> Iterator[tuple[str, dict[str,
             not sound
             or body["sequence"] != expected
             or body["previous"] != previous
-            or (named and body["task_id"] != row["task_id"])
+            or (named and (body["task_id"] != row["task_id"] or _workflow_digest(body) != row["workflow_digest"]))
         ):
             raise _corrupt("the event chain is broken" if named else "the history is broken", sequence=expected)
         previous = row["hash"]
@@ -475,7 +501,7 @@ def _same_schema(sql: sqlite3.Connection) -> None:
     query = "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
     fresh = sqlite3.connect(":memory:")
     try:
-        for script in (_DDL, _DDL_2, _DDL_3):
+        for script in (_DDL, _DDL_2, _DDL_3, _DDL_4):
             for statement in _statements(script):
                 fresh.execute(statement)
         if {tuple(row) for row in sql.execute(query)} != set(fresh.execute(query)):

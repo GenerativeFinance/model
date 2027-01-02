@@ -71,7 +71,17 @@ def test_mixed_task_is_split_into_disjoint_children_within_budget() -> None:
     assert [c.task_id for c in children] == ["task-1/typescript", "task-1/python-quant"]
     assert sorted(p for c in children for p in c.allowed_paths) == sorted(task.allowed_paths)
     assert sum(c.budget.model_tokens for c in children) <= task.budget.model_tokens
+    assert [c.budget.max_attempts for c in children] == [1, 1]
     assert decompose(make_task(), {}) == (make_task(),)
+
+
+def test_decomposition_refuses_to_reserve_an_extra_attempt() -> None:
+    task = factories.rebuild(
+        make_task(attempts=1), allowed_paths=("platform/apps/api", "platform/services/quant-engine")
+    )
+    with pytest.raises(PolicyError, match="budget is too small") as refused:
+        decompose(task, {"typescript": (CHECK,), "python-quant": (CHECK,)})
+    assert refused.value.detail == {"fields": ["max_attempts"]}
 
 
 def test_plan_roles_are_enforced() -> None:

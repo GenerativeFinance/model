@@ -206,7 +206,7 @@ def test_a_commit_between_the_reads_is_not_corruption(harness: Harness, monkeypa
 
     thread = threading.Thread(target=writer)
 
-    def slowly(sql: sqlite3.Connection) -> tuple[dict[str, str], list[str]]:
+    def slowly(sql: sqlite3.Connection) -> tuple[dict[str, str], list[str], dict[str, set[str]]]:
         found = real(sql)
         if not thread.ident:
             thread.start()
@@ -277,6 +277,7 @@ def older(path: Path, version: int) -> None:
     with sqlite3.connect(path) as connection:
         connection.executescript("".join(f"DROP TABLE {name};" for name in gone))
         connection.executescript("DROP INDEX events_of_task; DELETE FROM meta WHERE key = 'epoch';")
+        connection.execute("ALTER TABLE events DROP COLUMN workflow_digest")
         connection.execute(f"PRAGMA user_version = {version}")
     connection.close()
 

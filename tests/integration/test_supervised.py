@@ -223,6 +223,7 @@ def test_a_version_1_journal_is_extended_and_keeps_its_events(tmp_path: Path) ->
     with closing(sqlite3.connect(path)) as connection:
         connection.executescript(
             "DROP TABLE permits; DROP TABLE effects; DROP TABLE changes; DROP INDEX events_of_task;"
+            "ALTER TABLE events DROP COLUMN workflow_digest;"
             "DELETE FROM meta WHERE key = 'epoch'; PRAGMA user_version = 1;"
         )
     h.open()
@@ -231,9 +232,9 @@ def test_a_version_1_journal_is_extended_and_keeps_its_events(tmp_path: Path) ->
     assert h.journal.verify()["tasks"] == 1
     h.journal.close()
     with closing(sqlite3.connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (3,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (4,)
         assert connection.execute("SELECT count(*) FROM permits").fetchone() == (0,)
-        connection.execute("PRAGMA user_version = 4")
+        connection.execute("PRAGMA user_version = 5")
     refused("conflict", Journal, path)
 
 

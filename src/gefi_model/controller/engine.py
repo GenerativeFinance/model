@@ -29,6 +29,7 @@ from gefi_model.contracts import (
     EvidenceClass,
     ExecutionReceipt,
     FailureReason,
+    GitHubLocator,
     Integration,
     Isolation,
     ModelIdentity,
@@ -45,6 +46,7 @@ from gefi_model.contracts import (
     parse_timestamp,
 )
 from gefi_model.contracts.registry import CORE_CONTRACTS
+from gefi_model.controller import workflow as workflows
 from gefi_model.controller.documents import (
     CONTROLLER_CONTRACTS,
     Authorization,
@@ -164,34 +166,125 @@ class Controller:
                 if snapshot is not None and snapshot.digest() != row["snapshot_digest"]:
                     raise PolicyError(ReasonCode.CONFLICT, "this task already records another intake snapshot")
                 return self._view(row)
-            check_task(task, self._settings, tx.moment)
-            tx.sql.execute(
-                "INSERT INTO tasks (task_id, repo, task_digest, state, expires_at, snapshot_digest)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    task.task_id,
-                    task.repo.casefold(),
-                    tx.put(task.canonical()),
-                    State.RECEIVED,
-                    int(parse_timestamp(task.expires_at).timestamp()),
-                    tx.put(snapshot.canonical()) if snapshot else None,
-                ),
-            )
-            self._record(tx, task.task_id, "submit", None, State.RECEIVED, 0, task.requested_by, [task.digest()])
+            self._submit(tx, task, snapshot)
             self._fault("before-commit:submit")
             return self._view(self._row(tx, task.task_id))
+
+    def _submit(self, tx: Transaction, task: Task, snapshot: Contract | None, schedule: str | None = None) -> None:
+        check_task(task, self._settings, tx.moment)
+        identity = tx.put(task.canonical())
+        tx.sql.execute(
+            "INSERT INTO tasks (task_id, repo, task_digest, state, expires_at, snapshot_digest)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                task.task_id, task.repo.casefold(), identity, State.RECEIVED,
+                int(parse_timestamp(task.expires_at).timestamp()), tx.put(snapshot.canonical()) if snapshot else None,
+            ),
+        )  # fmt: skip
+        refs = [identity] if schedule is None else [identity, schedule]
+        self._record(tx, task.task_id, "submit", None, State.RECEIVED, 0, task.requested_by, refs)
+
+    def submit_workflow(
+        self, items: tuple[workflows.WorkItem, ...], budget: workflows.WorkflowBudget, operator: Principal
+    ) -> workflows.WorkflowView:
+        """Atomically register a scoped repair graph. This does not authorize or execute its members."""
+        self._require_operator(operator)
+        schedule = workflows.build(items, budget, operator)
+        raw = canonical_bytes(schedule.to_wire())
+        identity = sha256_hex(raw)
+        by_id = {item.task.task_id: item for item in items}
+        with self._journal.transaction() as tx:
+            self._sweep(tx)
+            present = [
+                member.task_id
+                for member in schedule.members
+                if tx.sql.execute("SELECT 1 FROM tasks WHERE task_id = ?", (member.task_id,)).fetchone()
+            ]
+            if present:
+                if len(present) != len(items) or any(workflows.binding(tx, task) != identity for task in present):
+                    raise PolicyError(ReasonCode.CONFLICT, "a task already belongs to another submission")
+                return workflows.read(tx, identity, workflows.load(tx, identity))
+            self._check_workflow_conflicts(tx, schedule, items)
+            tx.put(raw)
+            for entry in schedule.members:
+                item = by_id[entry.task_id]
+                self._submit(tx, item.task, item.snapshot, identity)
+            self._fault("before-commit:workflow")
+            return workflows.read(tx, identity, schedule)
+
+    def workflow(self, identity: str) -> workflows.WorkflowView:
+        """Read the scheduling projection from one journal snapshot, applying regular task expiries first."""
+        with self._journal.transaction() as tx:
+            if tx.sql.execute("SELECT 1 FROM documents WHERE digest = ?", (identity,)).fetchone() is None:
+                raise GefiModelError(ReasonCode.NOT_FOUND, "no such workflow")
+            self._sweep(tx)
+            return workflows.read(tx, identity, workflows.load(tx, identity))
+
+    def _check_workflow_conflicts(
+        self, tx: Transaction, schedule: workflows.Schedule, items: tuple[workflows.WorkItem, ...]
+    ) -> None:
+        paths = [path for item in items for path in item.task.allowed_paths]
+        issues = {item.snapshot.issue for item in items if item.snapshot is not None}
+        for row in tx.sql.execute("SELECT task_id, task_digest, state FROM tasks WHERE repo = ?", (schedule.repo,)):
+            if State(row["state"]) not in ACTIVE:
+                continue
+            other = self._load(tx, Task, row["task_digest"])
+            shared_issue = any(
+                isinstance(source.locator, GitHubLocator) and source.locator.item == "issue"
+                and source.locator.repo.casefold() == schedule.repo and source.locator.number in issues
+                for source in other.sources
+            )  # fmt: skip
+            if shared_issue or (
+                Capability.PATCH_PROPOSE in other.capabilities and any_overlap(other.allowed_paths, paths)
+            ):
+                raise PolicyError(
+                    "workflow_active_work", "an active task already covers this issue or path",
+                    detail={"task_id": row["task_id"]},
+                )  # fmt: skip
 
     def scope(self, task_id: str) -> TaskView:
         """Confirm limits and that exactly one specialist can own the work."""
         with self._journal.transaction() as tx:
             row = self._begin(tx, task_id)
             task = self._load(tx, Task, row["task_digest"])
-            if self._repeated(tx, row, Event.SCOPE, SERVICE, [task.digest()]):
+            receipts, mock = self._prerequisites(tx, row)
+            refs = [task.digest(), *receipts]
+            if self._repeated(tx, row, Event.SCOPE, SERVICE, refs):
                 return self._view(row)
             check_task(task, self._settings, tx.moment)
             if Capability.PATCH_PROPOSE in task.capabilities:
                 select_writer(task)
-            return self._apply(tx, row, Event.SCOPE, SERVICE, [task.digest()])
+            return self._apply(tx, row, Event.SCOPE, SERVICE, refs, mock=int(bool(row["mock"]) or mock))
+
+    def _prerequisites(self, tx: Transaction, row: sqlite3.Row) -> tuple[tuple[str, ...], bool]:
+        if (identity := workflows.binding(tx, row["task_id"])) is None:
+            return (), False
+        schedule = workflows.load(tx, identity)
+        current = workflows.rows(tx, identity, schedule)
+        member = next((entry for entry in schedule.members if entry.task_id == row["task_id"]), None)
+        if member is None:
+            raise GefiModelError("journal_corrupt", "a task is absent from the schedule it names")
+        if waiting := [name for name in member.after if current[name]["state"] != State.ACCEPTED]:
+            raise PolicyError(
+                "workflow_dependency_pending", "a prerequisite has no accepted packet",
+                detail={"tasks": waiting},
+            )  # fmt: skip
+        receipts = []
+        mock = False
+        for name in member.after:
+            parent = current[name]
+            if (decision_digest := parent["decision_digest"]) is None:
+                raise GefiModelError("journal_corrupt", "an accepted prerequisite lacks its decision")
+            decision = self._load(tx, Decision, decision_digest)
+            if (decision.task_id, decision.packet_digest, decision.verdict, decision.candidate.base_sha) != (
+                name, parent["packet_digest"], "accepted", schedule.base_sha
+            ):  # fmt: skip
+                raise GefiModelError(
+                    "journal_corrupt", "a prerequisite decision does not bind its exact reviewed packet"
+                )
+            mock = mock or decision.integration is not Integration.INTEGRATED
+            receipts.append(decision_digest)
+        return tuple(receipts), mock
 
     def plan(
         self, task_id: str, planner: Planner, manifest: TestManifest, sources: tuple[RetrievedSource, ...] = ()
