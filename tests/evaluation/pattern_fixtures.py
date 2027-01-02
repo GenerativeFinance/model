@@ -74,6 +74,22 @@ def false_break(target: Market) -> tuple[tuple[Bar, ...], tuple[Annotation, ...]
     return tuple(rows), labels
 
 
+def sustained_volume(target: Market) -> tuple[tuple[Bar, ...], tuple[Annotation, ...]]:
+    # One isolated spike is a hard negative. The two later changes persist by construction.
+    sizes = [100] * 22 + [250] * 17 + [35] * 15
+    sizes[14] = 400
+    rows = tuple(
+        bar.model_copy(update={"volume": size})
+        for bar, size in zip(prices(target, [10_000] * len(sizes)), sizes, strict=True)
+    )
+    return rows, (
+        Annotation(market=target.id, step_seconds=target.step_seconds, kind="volume_regime_shift",
+                   direction="up", observable_slot=24),
+        Annotation(market=target.id, step_seconds=target.step_seconds, kind="volume_regime_shift",
+                   direction="down", observable_slot=41),
+    )  # fmt: skip
+
+
 def pivot_path(*, invert: bool = False) -> list[int]:
     highs = [10_000] * 8 + [
         10_100,
