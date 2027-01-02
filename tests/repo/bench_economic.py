@@ -9,9 +9,10 @@ from statistics import median
 from time import perf_counter_ns
 from typing import Any
 
-from repo.economic_cases import ALIASES, SCOPE, cases, world
+from repo.economic_cases import ALIASES, SCOPE, Owner, cases, source, world
 
 from gefi_model.retrieval.economic import EconomicReport, EconomicRetriever, Mode
+from gefi_model.retrieval.research import Library
 
 BUDGET = 4_096
 LIMIT = 5
@@ -25,14 +26,26 @@ def _ms(samples: list[int]) -> dict[str, float]:
     }
 
 
-def comparison(padding: int, repeat: int) -> dict[str, Any]:
+def comparison(padding: int, repeat: int, dense: int = 0) -> dict[str, Any]:
     library, metadata, owner = world(padding=padding)
+    if dense:
+        appendix = "".join(
+            f"\n## Ledger note {j}\nInvented reconciliation detail for unrelated municipal assets." for j in range(24)
+        )
+        neighbors = tuple(
+            source(f"dense-{i:04}", "Archive note with context." + appendix, stance="context") for i in range(dense)
+        )
+        revisions = (*library.revisions, *(row for row, _ in neighbors))
+        metadata = (*metadata, *(passage for _, passage in neighbors))
+        owner = Owner(list(revisions))
+        library = Library(revisions, relations=library.relations, admission=owner)
     corpus = {(row.source_id, row.revision): row for row in library.revisions}
     questions = cases()
 
     def arm(mode: Mode) -> dict[str, Any]:
         results: list[EconomicReport] = []
         cold, warm, access = [], [], []
+        brief_search = EconomicRetriever(library, metadata, aliases=ALIASES)
         for iteration in range(repeat):
             for case in questions:
                 started = perf_counter_ns()
@@ -53,6 +66,9 @@ def comparison(padding: int, repeat: int) -> dict[str, Any]:
         causal_unsupported = 0
         completed = []
         counter_hits = alternative_hits = 0
+        reciprocal, discounted = [], []
+        outcome_hits = 0
+        grounded_extracts = total_extracts = 0
         by_question = {}
         for case, report in zip(questions, results, strict=True):
             retrieved: set[str] = set()
@@ -90,9 +106,34 @@ def comparison(padding: int, repeat: int) -> dict[str, Any]:
             causal_unsupported += any(row.level == "verified_causal" for row in report.evidence) or (
                 case.question.requires_causality and not refused
             )
+            outcome_hits += refused == case.abstain
+            if case.relevant:
+                order = [row.passage.source_id for row in report.evidence]
+                positive = [
+                    i for i, name in enumerate(order, 1) if name in case.relevant and name not in order[: i - 1]
+                ]
+                reciprocal.append(1 / min(positive) if positive else 0)
+                ideal = sum(1 / math.log2(i + 1) for i in range(1, min(LIMIT, len(case.relevant)) + 1))
+                discounted.append(sum(1 / math.log2(i + 1) for i in positive) / ideal)
+            if hasattr(brief_search, "brief"):
+                brief = brief_search.brief(case.question, SCOPE, mode=mode, limit=LIMIT, context_byte_limit=BUDGET)
+                for extract, item in zip(brief.cited_extracts, brief.report.evidence, strict=True):
+                    p = item.passage
+                    total_extracts += 1
+                    grounded_extracts += (
+                        json.dumps(corpus[p.source_id, p.revision].text.split("\n")[p.line - 1], ensure_ascii=False)
+                        in extract
+                        and f"[{p.source_id}@{p.revision}, line {p.line}, sha256 {p.sha256}]" in extract
+                    )
         citations = sum(len(report.evidence) for report in results)
         return {
             "recall_at_5": {"retrieved": hits, "relevant": sum(len(case.relevant) for case in questions)},
+            "mrr_at_5": round(sum(reciprocal) / len(reciprocal), 6),
+            "ndcg_at_5": round(sum(discounted) / len(discounted), 6),
+            "matching_abstention_outcomes": outcome_hits,
+            "grounded_brief_extracts": (
+                {"exact": grounded_extracts, "returned": total_extracts} if total_extracts else None
+            ),
             "citation_accuracy": {"exact": correct_locators, "returned": citations},
             "citation_support": {"relevant": hits, "returned": citations},
             "evidence_completeness": {
@@ -124,8 +165,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--padding", type=int, nargs="+", default=[0, 5_000])
     parser.add_argument("--repeat", type=int, default=15)
+    parser.add_argument("--dense", type=int, default=0, help="Additional documents in the inflation comparison")
     options = parser.parse_args()
-    if options.repeat < 1 or any(n < 0 for n in options.padding):
+    if options.repeat < 1 or options.dense < 0 or any(n < 0 for n in options.padding):
         parser.error("use positive repetitions and nonnegative corpus padding")
     print(json.dumps({
         "integration": "mock",
@@ -134,7 +176,8 @@ def main() -> None:
         "estimated_quote_token_cap_at_four_bytes_per_token": BUDGET // 4,
         "questions": len(cases()),
         "repetitions": options.repeat,
-        "comparisons": [comparison(n, options.repeat) for n in options.padding],
+        "dense_padding": options.dense,
+        "comparisons": [comparison(n, options.repeat, options.dense) for n in options.padding],
     }, indent=2))  # fmt: skip
 
 
