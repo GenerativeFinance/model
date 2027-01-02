@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from inference.benchmark_queue_deadlines import run as deadline_work
 from inference.benchmark_queue_selectivity import JoinedPending, contention
 from inference.support import GIB, sha
 
@@ -200,6 +201,45 @@ def test_pending_index_is_optional_for_ordered_placement(tmp_path: Path) -> None
 def names(queue: Coordinator) -> set[str]:
     found = queue.db.execute("SELECT name FROM sqlite_master WHERE type = 'index'")
     return {row[0] for row in found} & INDEXES.keys()
+
+
+def test_idle_deadline_work_is_bounded() -> None:
+    found = deadline_work(finished=1000, active=1000, rounds=1)
+    assert found["current"]["sqlite_steps"] < found["scan"]["sqlite_steps"] // 10
+
+
+@pytest.mark.parametrize("make", [Coordinator, Plain])
+def test_due_jobs_keep_submission_order_across_restart(tmp_path: Path, make: type[Coordinator]) -> None:
+    site = Site(tmp_path / "queue.db", make, policy="fifo")
+    for name, lease_ms in (("first", 1500), ("second", 1000)):
+        site.queue.submit(manifest(name, lease_ms=lease_ms, max_attempts=2))
+    for name in ("w1", "w2"):
+        assert site.call(name, lambda client: client.call("register"))["status"] == "registered"
+        assert site.call(name, lambda client: client.claim()) is not None
+    for name, within in (("early-position", 1500), ("late-position", 1000), ("no-deadline", None)):
+        site.queue.submit(manifest(name), start_within_ms=within)
+
+    site.queue.close()
+    site.open()
+    site.now = 999
+    assert site.queue.next_expiry_ms() == site.queue.next_due_ms() == 1000
+    assert site.queue.expire() == 0
+    # Both times have elapsed, in the reverse order of submission.
+    site.now = 1500
+    assert site.queue.expire() == 4
+    assert site.queue.next_due_ms() is None
+    assert site.queue.expire() == 0
+    transitions = [(event["kind"], event["job_id"]) for event in site.queue.events()][-4:]
+    assert transitions == [
+        ("requeued", "first"),
+        ("requeued", "second"),
+        ("expired", "early-position"),
+        ("expired", "late-position"),
+    ]
+    patient = site.queue.job("no-deadline")
+    assert patient is not None
+    assert patient["state"] == "queued"
+    site.queue.close()
 
 
 def test_a_file_without_indexes_is_brought_up_to_date_and_back(tmp_path: Path) -> None:

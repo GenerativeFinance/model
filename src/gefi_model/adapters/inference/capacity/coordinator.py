@@ -91,9 +91,8 @@ _ADDED = (
     ("workers", "rest_until_ms", "INTEGER NOT NULL DEFAULT 0"),
     ("workers", "seen_ms", "INTEGER"),
 )
-# What a claim and an estimate read from the finished jobs. The kind of a job is read from its manifest, so there is no
-# second copy that could disagree. SQLite changes an index together with its row. Without the indexes every answer is
-# the same and only takes longer, and an earlier version of this file can go on using the queue.
+# Claims, estimates and deadline sweeps use indexes maintained with the job rows. A job kind is read from its
+# manifest. With or without the indexes the queue has one source of truth and the same answers.
 _KIND = "json_extract(manifest, '$.kind')"
 _QUEUE_PROFILE = "COALESCE(json_extract(manifest, '$.profile_digest'), '')"
 INDEXES = {
@@ -101,6 +100,9 @@ INDEXES = {
     "jobs_tenant_turn": "(tenant, started_ms)",
     "jobs_project_turn": "(tenant, project, started_ms)",
     "jobs_waiting_profile": f"({_QUEUE_PROFILE}, position) WHERE state = 'queued'",
+    "jobs_lease_due": "(state, expires_ms) WHERE state = 'leased' AND expires_ms IS NOT NULL",
+    "jobs_start_due": "(state, start_by_ms) WHERE state = 'queued' AND start_by_ms IS NOT NULL",
+    "jobs_retry_due": "(state, failed_ms) WHERE state = 'queued' AND failed_ms IS NOT NULL",
 }
 MAX_SAMPLES = 1000
 
@@ -469,14 +471,18 @@ class Coordinator:
         ]
 
     def next_expiry_ms(self) -> int | None:
-        due: int | None = self.db.execute("SELECT MIN(expires_ms) FROM jobs WHERE state = 'leased'").fetchone()[0]
+        due: int | None = self.db.execute(
+            "SELECT MIN(expires_ms) FROM jobs WHERE state = 'leased' AND expires_ms IS NOT NULL"
+        ).fetchone()[0]
         return due
 
     def next_due_ms(self) -> int | None:
         """When to wake for a start deadline, lease expiry, rest or retry."""
         times = [
             self.next_expiry_ms(),
-            self.db.execute("SELECT MIN(start_by_ms) FROM jobs WHERE state = 'queued'").fetchone()[0],
+            self.db.execute(
+                "SELECT MIN(start_by_ms) FROM jobs WHERE state = 'queued' AND start_by_ms IS NOT NULL"
+            ).fetchone()[0],
         ]
         if self.rules is not None:
             now = self.now_ms()
@@ -848,12 +854,12 @@ class Coordinator:
 
     def _expire(self) -> int:
         rows = self.db.execute(
-            "SELECT * FROM jobs WHERE state = 'leased' AND expires_ms <= ?", (self.now_ms(),)
+            "SELECT * FROM jobs WHERE state = 'leased' AND expires_ms <= ? ORDER BY position", (self.now_ms(),)
         ).fetchall()
         for row in rows:
             self._requeue(row, "lease_expired")
         late = self.db.execute(
-            "SELECT * FROM jobs WHERE state = 'queued' AND start_by_ms <= ?", (self.now_ms(),)
+            "SELECT * FROM jobs WHERE state = 'queued' AND start_by_ms <= ? ORDER BY position", (self.now_ms(),)
         ).fetchall()
         for row in late:
             self._finish(row, "expired", "not_started_in_time")

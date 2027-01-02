@@ -168,6 +168,19 @@ def test_the_whole_operation_has_a_limit_too() -> None:
     assert refusal(batches.plan, "embedding", ["x" * (batches.MAX_BYTES + 1)], 1 << 30) == "batch_too_large"
 
 
+def test_mixed_text_preserves_order_and_exact_reservation() -> None:
+    query = "変動率"
+    texts = ["2026-01-01,USD", "yield 🟢", "Café", "2026-01-01,USD"]
+    sizes = [len(query.encode()) + len(text.encode()) for text in texts]
+    required = max(sizes) + batches.SPARE_TOKENS
+    found = batches.plan("reranking", texts, required, query)
+    assert found.texts == tuple(texts)
+    assert found.parts == [(0, len(texts), sum(sizes) + len(texts) * batches.SPARE_TOKENS)]
+    assert found.bytes == sum(sizes)
+    assert refusal(batches.plan, "reranking", texts, required - 1, query) == "context_exceeded"
+    assert refusal(batches.plan, "reranking", texts, required, "\ud83e") == "batch_malformed"
+
+
 def test_one_item_and_repeated_query_must_fit_the_wire_limit() -> None:
     limit = batches.BATCH_BYTES
     largest = "é" * (limit // 2)

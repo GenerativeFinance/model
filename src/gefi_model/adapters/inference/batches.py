@@ -80,8 +80,11 @@ def plan(task: str, texts: Sequence[str], context_tokens: int, query: str | None
 def _size(text: Any) -> int:
     if not isinstance(text, str) or not text:
         raise Refusal("batch_malformed")
-    if len(text) > MAX_BYTES:  # before it is copied
+    characters = len(text)
+    if characters > MAX_BYTES:  # before it is copied
         raise Refusal("batch_too_large")
+    if type(text) is str and text.isascii():  # exact UTF-8 length without a temporary copy
+        return characters
     try:
         return len(text.encode())
     except UnicodeEncodeError:
