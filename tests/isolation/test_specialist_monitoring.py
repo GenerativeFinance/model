@@ -485,7 +485,12 @@ def test_half_window_transition_with_one_empty_half_is_unknown(tmp_path: Path) -
 def test_legacy_policy_identity_omits_the_optional_controls() -> None:
     policy = template(minority=True)
     legacy = policy.model_dump(
-        mode="json", exclude={"qualification": True, "cohorts": {"__all__": {"reliability", "operational"}}}
+        mode="json",
+        exclude={
+            "qualification": True,
+            "cohorts": {"__all__": {"reliability", "operational"}},
+            "feed": {"prediction_policy_sha256"},
+        },
     )
     assert MonitorPolicy.model_validate_json(canonical_bytes(legacy)).to_wire() == legacy
     assert policy.identity() == digest(legacy)

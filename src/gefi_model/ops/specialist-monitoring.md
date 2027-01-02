@@ -90,6 +90,8 @@ and uses the existing receipt and cooldown design associated with [#126](https:/
 Opt in with `MonitorPolicy.qualification` (an exact `Source` pin) and `Cohort.operational` on at least the
 aggregate cohort. Sign the new policy and bind the broker grant to its digest. Legacy observations, policies,
 and report bodies retain their original canonical representation, and historical decision rows stay immutable.
+An operational feed also pins the policy revision that produced its forecasts. A change to that revision
+creates a different feed identity, so observations from the two producing policies cannot share the same store.
 
 Attach `RunTelemetry` to an attempt with the existing forecast identifier and separate host-attested evidence.
 A failed call or deliberate abstention has no probability. A reviewed answer records whether it contained
@@ -136,13 +138,13 @@ Each arm appends 50,000 binary attempts and 50,000 outcomes over five windows an
 independently retained head. The operational arm exercises slower calls, failed calls, assessed unsupported
 claims, withheld qualification evidence, and recovery. The legacy arm provides an observation-count and
 storage comparison. The following measurements come from two separate processes on a shared Linux x86-64
-host with Python 3.12.14. Median and maximum use five decisions per arm.
+host with Python 3.12.14 while the repository tests were running. Median and maximum use five decisions per arm.
 
 | Measure | Legacy | Operational |
 | --- | ---: | ---: |
-| Median / maximum decision | 460.22 / 936.53 ms | 540.45 / 740.71 ms |
-| Verified reopen / receipt replay | 1,626.27 / 533.51 ms | 1,944.57 / 1,033.79 ms |
-| Peak process RSS | 33.77 MiB | 34.78 MiB |
+| Median / maximum decision | 635.53 / 1,709.34 ms | 1,052.39 / 1,339.32 ms |
+| Verified reopen / receipt replay | 3,955.07 / 731.93 ms | 3,289.77 / 1,387.85 ms |
+| Peak process RSS | 33.54 MiB | 34.89 MiB |
 | Store on disk | 64.00 MiB | 90.04 MiB |
 | Repeated alerts after reopen | 0 | 0 |
 

@@ -27,9 +27,16 @@ class Feed(Model):
     detector_sha256: Digest
     target_sha256: Digest
     horizon_seconds: Annotated[int, Field(ge=1, le=366 * 86400)]
+    prediction_policy_sha256: Digest | None = None
 
     def identity(self) -> str:
         return digest(self.to_wire())
+
+    def to_wire(self) -> dict[str, Any]:
+        wire = super().to_wire()
+        if self.prediction_policy_sha256 is None:
+            del wire["prediction_policy_sha256"]
+        return wire
 
 
 class Source(Model):
@@ -210,6 +217,8 @@ class MonitorPolicy(Model):
             self.qualification is not None and aggregate.operational is None
         ):
             raise inconsistent("the aggregate operational policy and qualification pin must be supplied together")
+        if self.qualification is not None and self.feed.prediction_policy_sha256 is None:
+            raise inconsistent("operational monitoring requires the producing policy revision")
         return self
 
     def identity(self) -> str:
@@ -218,6 +227,8 @@ class MonitorPolicy(Model):
     def to_wire(self) -> dict[str, Any]:
         wire = super().to_wire()
         # Preserve the signature and grant identity of policies issued without this opt-in.
+        if self.feed.prediction_policy_sha256 is None:
+            del wire["feed"]["prediction_policy_sha256"]
         if self.qualification is None:
             del wire["qualification"]
         for cohort in wire["cohorts"]:

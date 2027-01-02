@@ -227,6 +227,7 @@ def operational_policy(*, until: int = NOW + 1000, minority: bool = False) -> Mo
     )
     return policy.model_copy(
         update={
+            "feed": policy.feed.model_copy(update={"prediction_policy_sha256": digest("synthetic prediction policy")}),
             "qualification": source("qualification-evidence", until=until),
             "cohorts": tuple(cohort.model_copy(update={"operational": limits}) for cohort in policy.cohorts),
         }

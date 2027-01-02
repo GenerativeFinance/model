@@ -12,7 +12,7 @@ from isolation.monitoring_cases import Harness, batch, operational_policy, repor
 from isolation.test_specialist_monitoring import at, metric
 from pydantic import ValidationError
 
-from gefi_model.canonical import canonical_bytes
+from gefi_model.canonical import canonical_bytes, digest
 from gefi_model.ops.monitoring_records import Forecast, MonitorPolicy, RunTelemetry, Source
 from gefi_model.ops.monitoring_store import MonitorError
 from gefi_model.policy.common import Denied
@@ -202,6 +202,22 @@ def test_typed_call_telemetry_cannot_change_observation_meaning() -> None:
         Forecast.model_validate({**wire, "probability_bps": None})
     with pytest.raises(ValidationError, match="must be supplied together"):
         MonitorPolicy.model_validate_json(canonical_bytes({**policy.to_wire(), "qualification": None}))
+    policy_wire = policy.to_wire()
+    del policy_wire["feed"]["prediction_policy_sha256"]
+    with pytest.raises(ValidationError, match="producing policy revision"):
+        MonitorPolicy.model_validate_json(canonical_bytes(policy_wire))
     prior, _ = next(rows(policy.feed.identity(), 0))
     assert "telemetry" not in prior.to_wire()
     assert Forecast.model_validate(prior.to_wire()) == prior
+
+
+def test_observation_cannot_move_across_prediction_policy_revisions(tmp_path: Path) -> None:
+    h = Harness.create(tmp_path, policy=operational_policy())
+    different = h.policy.feed.model_copy(update={"prediction_policy_sha256": digest("different policy")})
+    row, outcome = next(reported_calls(different.identity(), 0))
+    h.world.now = at(0)
+    monitor = h.monitor(qualification_current=lambda *_: True)
+    saved = h.head()
+    with pytest.raises(MonitorError, match="monitor_feed_mismatch"):
+        monitor.append((row, outcome))
+    assert h.head() == saved
