@@ -101,3 +101,61 @@ None passed. Across three 1,200-question runs, the median run statistics were **
 host with repository tests. The timed section scores already-parsed records and includes
 pin checks, exact arithmetic and score reporting. CLI startup, fixture construction and any source adapter are
 outside the timing.
+
+## Session 08 structured financial reasoning
+
+The v3 score rule adds cases whose interpretation depends on financial units, recorded roles, or more than one
+selected series. Older operations continue to use their existing score rules when the reference does not exercise
+the new semantics. All calculations use exact rational values from rights-checked cells.
+
+| Task | Evidence and interpretation required |
+| --- | --- |
+| `rate_change_pp` | Two dates of the same selected rate series. Convert the later rate minus the earlier rate to percentage points. A rise from 2% to 3% is 1 percentage point and a relative rise of 50%. The `spread_bp` operation remains first yield minus second yield. |
+| `expected_value` | A discrete outcome and a separate probability series with complete rows and total mass exactly one. Percent and ratio weights are accepted. Missing mass, negative weights and numeric summaries of continuous bins require a refusal. |
+| `rate_sensitivity` | Two ordered values of the reviewed rate driver and the corresponding prices or cash results of the same recorded scenario series. Return the change in the outcome per percentage point of the driver, conditional on the selected scenarios. |
+| `effective_duration` | A positive base price and positive repriced observations under equal and opposite shocks, with the base shock zero. The reviewed plan interprets the driver as an annual parallel yield shift and uses `(Pdown − Pup) / (2 × Pbase × rate_shift)`. The result is a local duration estimate in years. A plot cannot establish that the shock methodology or its cash-flow assumptions were appropriate. |
+| `sampled_inflections` | At least four observations on a date or maturity axis. Use each interval's actual elapsed days or declared maturity units to compute slopes. Report a bracket between sample centers where nonzero slope changes reverse sign. A bracket cannot establish the exact location or existence of a continuous inflection between observations. |
+| Forecast request | A selected forecast series is required to answer. An observed cash slope used as a forecast now yields `forecast_evidence_missing`. A selected stored forecast can support a statement about what was recorded. |
+
+The matched experiment uses one fixed set of twelve deliberately constructed synthetic families, with 100 numeric
+variations per family. The template supports simple exact observations and like-unit differences. The second control
+retrieves the matching method card by typed operation and view, and applies explicit arithmetic and explanatory
+conventions. Both receive the same pinned chart tables and plans. The model arm is `not_run` while an approved
+runtime, independently selected questions and qualification thresholds are unavailable. This comparison measures
+the coverage of those two rule sets on controlled tasks. It supplies no estimate of open-ended language-model skill.
+
+```sh
+PYTHONPATH=tests uv run python -m evaluation.chart_comparison_benchmark --repeats 100
+```
+
+| Control | Accepted / 800 answerable | Correct refusals / 400 unanswerable | Unjustified or mismatched refusals | False confidence |
+| --- | ---: | ---: | ---: | ---: |
+| Exact template | 100 | 200 | 900 | 0 |
+| Retrieval-assisted rules | 800 | 400 | 0 | 0 |
+| Approved model | Not run | Not run | Not run | Not run |
+
+The scorecard reports numeric, semantic, evidence, uncertainty, answer coverage, abstention and conclusion results
+separately. The false-confidence column counts unsupported asserted answers. Wrongly refusing an answerable
+question or giving an inappropriate refusal reason is counted separately. In a shared Linux run, template
+p50/p95 were 0.905/3.516 ms and retrieval-assisted p50/p95 were 1.127/2.806 ms, including the local evaluator.
+The benchmark includes no foundation-model loading, token costs, network search or human review.
+
+### Recorded-product evidence
+
+```sh
+PYTHONPATH=tests uv run python -m evaluation.chart_product_campaign \
+  --repo /path/to/hydrated/read-only/gefi --index-cli /path/to/session07/wheel/bin/gefi-model
+```
+
+The product replay consumes the `chart-index cells` batch envelope from Session 07 at
+`98333efd02f4cd6090c8d8ca6ba5578d3eea4acf` and reads GeFi product commit
+`f12a5ee394c9de6ccee896e7d6b2ba2d35013789`. It independently rehashes the Git source bytes and resolves the exact
+JSON pointers before constructing the mock evaluation reference. It checks recorded values and comparisons across
+GF-M01 macro nowcast, GF-M04 yield curves, GF-M32 valuation, GF-M38 cash runway, GF-M53 breakouts, GF-M55 macro
+signals, and GF-M89 implied-volatility studies. It accepted all 14 grounded claims and refused all seven versions
+that kept the exact numbers while asserting causation. The replay checks example evidence and role labels at the
+pinned commit. It keeps the product model version unattested and makes no live claim about the simulated GF-M01
+quarter labels, the GF-M53 trading result, or the GF-M89 surface. [Session 07 producer](https://github.com/GenerativeFinance/model/pull/352) · [GeFi recorded chart loader](https://github.com/GenerativeFinance/gefi/blob/f12a5ee394c9de6ccee896e7d6b2ba2d35013789/platform/apps/web/src/lib/site/model-charts/index.ts#L74-L183)
+
+Product runs, source rights decisions, independent free-text review, real forecast calibration and independent
+model qualification remain separate. Existing chart routing and image interfaces are outside this evaluation change.
