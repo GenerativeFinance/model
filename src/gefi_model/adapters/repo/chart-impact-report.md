@@ -41,6 +41,11 @@ changed paths. The index maps 366 of them and reports 3,508 without an observed 
 chart catalogue is `unavailable`, with the register still indexed. A change matched through a static link is a
 review target, independent of any actual financial result change.
 
+The existing per-version register comparison independently counted 111 added declarations, 62 changed version
+fields, 48 added route entries and 182 changed model fields. Its change digest is
+`84de9bcac2179ded3a75d37b0cecb013be63eb7bfb5be72f572f24c5102b9a8a`. Run `uv run gefi-model register --repo "$repo"
+--old "$locked" --new "$sha"` to produce the two product positions and their exact differences.
+
 ## Recomputed coverage and gap register
 
 | Measure | Locked revision | Current main |
@@ -82,6 +87,25 @@ view. Compact synthetic projections can still prove exact values and axis proven
 `unattested`, and they cannot attach level, period, unit-source, data-source or validation claims without definitions.
 The product audit replayed all 91 chart records, including nested, repeated-label and multi-series examples.
 [Product source-to-chart builder](https://github.com/GenerativeFinance/gefi/blob/f12a5ee394c9de6ccee896e7d6b2ba2d35013789/platform/apps/web/scripts/build-model-charts.mjs#L183-L284)
+
+## Scaling measurements
+
+```sh
+previous=e62af91fd9ab877c823b44fadaacdde7d2f4d2b1
+PYTHONPATH=tests uv run python tests/repo/bench_charts.py --repo "$repo" --old "$previous" --new "$sha" --repeat 5
+uv run python tests/repo/bench_financial_impact.py --repo "$repo" --previous "$previous" --sha "$sha"
+```
+
+A five-repeat comparison with the base measured identical cold work of 296 Git blobs and 78,661,634 bytes.
+The two benchmark chart snapshots have the same chart input objects, so the refresh and same-commit reopen now
+both read zero Git blobs instead of three blobs and 845,010 bytes. Coverage and scoped lookups matched the cold
+build. The one-source edit, source removal and declaration addition controls also matched clean builds.
+The before/after wall timings ran under different CPU contention and do not support a latency gain claim.
+
+The separate warm impact benchmark ran 1,000 batches of 32 exact paths over 1,169 indexed paths. It read zero Git
+blobs during the queries. Observed p50 and p95 were 4.58 and 58.24 ms on the shared Linux host while other tests
+were active. The register plus reverse lookup build took 18.83 s with the chart evidence cached. Those observations
+describe this machine and benchmark workload.
 
 ## Operational limits
 
